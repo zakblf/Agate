@@ -1,0 +1,325 @@
+# Agate design system
+
+This file holds Agate's interface rules, on Mac and on iPhone. **Anyone, person or AI, who touches the interface reads it before writing code**, and follows every rule below. When in doubt, this file wins over habit; if a rule has to change, change it here first.
+
+The brand (the écrin icon, the eight colors and their tones, type, and use outside the app) is in [BRAND.md](BRAND.md). This file applies it to the interface.
+
+The rules also live in the code:
+
+| | Mac | iPhone |
+| --- | --- | --- |
+| Tokens (colors, radii, sizes, fonts) | `App/Agate/Theme.swift` | `App/AgateMobile/Theme.swift` |
+| Shared components | `App/Agate/Views/Components.swift` | `App/AgateMobile/Views/Components.swift` |
+| Accent, Boring Mode and app icon | `App/Shared/AccentChoice.swift`, `App/Shared/PageTint.swift`, `App/Shared/AppIconChoice.swift`, `App/Agate/Appearance.swift` | the same shared files, `App/AgateMobile/Appearance.swift` |
+| Screenshots to check | `App/Agate/SnapshotMode.swift` | `App/AgateMobile/SnapshotMode.swift` |
+
+## The spirit
+
+- **The system first.** Agate follows macOS 26 and iOS 26: window, sidebar, toolbars, menus, confirmations, settings sheets and popovers are the system's, with Liquid Glass, the accent color and the user's settings. We only draw what the system doesn't provide: the views (list, cards, table), cards, tiles, chips and the floating windows, on the system's glass.
+- **Flat and calm.** Gray surfaces with no border or shadow, little color, one way to do each thing.
+- **The same product on both devices.** A rule applies to the Mac and the iPhone; only sizes change. The same screen has the same sections, in the same order, with the same words.
+
+## Where the design is going
+
+Home is the reference: depth instead of flat gray, glass capsules for tabs, cards that lift. The rest of the app is being brought to it in steps. Until a step lands, the rules below stay in force for the screens it hasn't reached. Each step updates this file as it lands.
+
+**Decided targets, to apply step by step:**
+
+1. **One neutral scale, the same values on Mac and iPhone**, in `App/Shared/Palette.swift`, replacing every hand-written gray (`.secondary`, `.primary.opacity(x)`, `Color(white:)`, system fills in views):
+
+   | Token | Role | Light | Dark |
+   | --- | --- | --- | --- |
+   | `ink` | Main text | black 88% | white 92% |
+   | `inkSecondary` | Secondary text, icons | black 58% (5.3:1 on white) | white 60% |
+   | `inkTertiary` | Placeholders, chevrons, disabled; never text to be read | black 40% | white 40% |
+   | `surface` | Cards, groups | black 5% | white 8% |
+   | `surfaceStrong` | Fields, fills, hover | black 8% | white 12% |
+   | `line` | Separators, grid lines | black 12% | white 16% |
+   | `chosen` | Chosen option | white, with `line` and a short shadow | white 18% |
+
+2. **Contrast**: text passes 4.5:1, a control or a choice's state 3:1, in light, dark, Boring Mode and tinted. The chosen option of a capsule stands out by elevation (white, a short shadow, a `line` edge, as iOS's segmented control), never by a lighter gray alone: today it is 1.10:1 in Boring Mode and 1.04:1 tinted. Text and links in the accent take `accentInk` in light mode: the core tone of the color's icon from [BRAND.md](BRAND.md) (`AccentChoice.iconCore`, Apricot `#B73701`, 5.9:1 to 9.4:1 on white, Honey's at 4.2:1); in dark mode the accent itself (4.5:1 to 9.3:1 on black).
+3. **Elevation**: the cards of the views (Cards, a board) and Home's favorite folders carry no shadow: they stand on their soft fill, and under the pointer grow a little. Groups of rows, fields and fills stay flat.
+4. **Radii**: `cardRadius` 14 on both devices (the wall's), `smallRadius` 8 shared.
+5. **Motion** (done): four named motions, built around the slide a note opens with, and Home's spring as `Theme.motion`; the folders keep `FolderMetrics.spring`. See "Motion" below.
+6. **Options** (proposed, waiting for Zak's go): one glass panel on Mac and iPhone, the object set at its top, tabs View · Base (Home on Home) on `GlassTabs`, settings in groups of cards, the layout picked from three thumbnails.
+
+## The six rules
+
+1. **Cards are gray and flat.** Cards, groups of rows and tiles take `Theme.card`: no border, no shadow, no glass. On iPhone, `.cardBackground()` does it.
+2. **Glass only on what floats.** Liquid Glass is kept for what passes over the content: toolbars, the view tabs, the header's round buttons, menus, the search field, the conflict banner, the selection bar, the "/" menu, ⌘K, the floating windows (a name's capsule, a panel such as Import Notes), the vault bar, and on iPhone the bar above the editor's keyboard, the search row and its panel, and the search results, which float over the blurred page. Glass is never tinted with the accent: its buttons and bars keep the system's color. **One intended exception**: Home's folders (`FavoriteFolderArt`), whose glass is tinted with the accent. Don't add another until "Where the design is going" names it.
+3. **The accent only to act or to choose.** The accent color (`Theme.accent`, Apricot unless another is picked in Settings) is for the default button, the outline of a choice, a link, a switch, a checked box. Icons stay gray (`Theme.secondaryText`), stars take the text color. A row that performs an action has a black title and a gray icon, not the accent. The accent is set on each control that takes it (`.accentTint()`), never on a window's root, which would tint every glass button.
+4. **One way to show what is chosen, per kind of element.**
+   - A chosen card or tile: an outline in the accent, `choiceOutline(isChosen)`.
+   - A segmented choice (a few options side by side): a gray capsule, the chosen option on a lighter capsule that slides, `CapsulePicker`. The view tabs follow the same model.
+   - A choice in a list (iPhone): a checkmark on the right, as in iOS.
+   - Mac only: an open content row takes a light fill of the accent (`Theme.accentFill`), the selected row of the sidebar the flat gray of `Theme.hover`, and whatever is under the pointer the same gray, fainter. A row's highlight is always a rounded rectangle at `controlRadius` (`Theme.rowShape`), never a capsule: the selected base in the sidebar, the chosen line of ⌘K and of the "/" menu, a panel's row under the pointer or dragged, a row lit by a drop. In the Options and Views panels, a control reached with Tab takes the same gray as under the pointer, not macOS's focus ring, which macOS draws in its own gray (`.focusEffectDisabled()` on the panel).
+   - Mac only: a focus ring, or that gray, shows only once Tab or ⇧Tab has moved the focus, as a browser's `:focus-visible`, and a click hides it again. Never on the control a window, a floating window, a sheet or Settings opens on, nor around a clicked field: the focus is there, unringed (`KeyboardFocus`). Each window's, sheet's and hosting view's root takes `.keyboardFocusRings()`, which a hosting view of its own does not inherit; an AppKit field of Agate's follows it with `KeyboardFocus.shared.follow(_:)`.
+   - On both devices, the place where a dragged note, base or file will land takes `Theme.accentFill`. On iPhone, a drop moves without a green "+" (`MoveDrop`).
+5. **Few radii, always continuous.** Only the Theme's radii (table below) and the capsule, always with `style: .continuous`.
+6. **Fields, buttons and boxes.**
+   - A text field is gray with no border: `.textFieldStyle(.gray)`. In the content (a cell, a title), in-place editing has no background.
+   - The default button is the system's, in the accent: `.buttonStyle(.borderedProminent)` with `.accentTint()`, even in a small popover's Done: a button left in the default style with `.defaultAction` is drawn by macOS in its nearest color, not the accent. A graphical date picker takes `.accentTint()` too. A full-width action on iPhone uses `PrimaryCapsuleButtonStyle` (in the accent) or `SecondaryCapsuleButtonStyle` (gray).
+   - A checkbox is square: `CheckBox`, or `.toggleStyle(.box)` for a `Toggle`. It is round only in the List's lines, on both devices.
+   - Switches take the chosen accent: `.toggleStyle(.switch)` with `.accentTint()` on Mac, `.toggleStyle(.accentSwitch)` on iPhone, set on the app's root and again on each sheet's root, which doesn't inherit it.
+
+## Tokens
+
+Never write a color, a radius, a font size or a duration by hand: take the Theme's token. If one is missing, add it to the Theme with a comment saying where it is used, then add it here.
+
+### Colors
+
+All are semantic colors: they follow light or dark mode, increased contrast and the accent color.
+
+| Token | Role |
+| --- | --- |
+| `Theme.page` | The background of the page and of notes. White in light mode, **black** in dark mode, on both devices. Out of Boring Mode, tinted with the accent (`PageTint`): 10% into white or black for the eight colors, or 4% soft paper `#F5F5F5` in light mode and 8% matte charcoal `#141414` in dark mode for Ink. |
+| `Theme.card` | Cards, groups, tiles: a soft gray, darker than the page in light mode, lighter in dark mode. |
+| `Theme.fill` | Quiet fills: fields, icon wells, small pills, kanban columns. |
+| `Theme.chosen` | The chosen option of a segmented choice, the tab in front and the open view: pure white in light mode (in and out of Boring Mode, `PageTint.chosenAmount = 0`), light gray in dark mode (translucent, taking the tint on its own). |
+| `Theme.border` | Lines between rows and columns. On iPhone, `Theme.hairline` thick (0.5 pt). |
+| `Theme.secondaryText`, `Theme.tertiaryText` | Secondary, then tertiary, text and icons. |
+| `Theme.star`, `Theme.emptyStar` | Given stars (text color) and empty ones (light gray). |
+| `Theme.accent` | The accent picked in Settings, Apricot by default: to act or to choose, nothing else (rule 3). For Ink, black in light mode and white in dark mode. |
+| `Theme.onAccent` | Ink drawn on top of an accent-filled surface (buttons, arrows, checkmarks): white on the eight colors and Ink in light mode, black on Ink in dark mode. |
+| `Theme.switchTint` | Tint of system switches whose thumb stays white: the accent color, or mid-gray (`#636366`) for Ink in dark mode. |
+| `Theme.highlight` | The soft honey background of `==highlighted==` text in a note: `#FFCC73`, at 38% in light mode, 32% in dark mode. |
+| `Theme.accentFill` | The light accent of the place where a dragged item will land; on Mac, also the open row (15%, or 18% for Ink in dark mode). |
+| Mac: `Theme.hover`, `Theme.gridLine`, `Theme.well`, `Theme.raised` | Hover, table lines, the views' background, the label that follows a dragged note. |
+
+The 9 accent choices (`AccentChoice`) are those of [BRAND.md](BRAND.md): eight colors sharing the same lightness (2.8:1 to 3.3:1 on white, 6.3:1 to 7.5:1 on black, so one value serves light and dark mode; Honey is lighter by choice at 2.6:1 on white, 8.0:1 on black), plus **Ink**, which adapts to black in light mode and white in dark mode (21:1).
+
+| Accent | Value | Replaces |
+| --- | --- | --- |
+| Apricot, default | `#FF5A1F` | orange |
+| Coral | `#EE412F` | red |
+| Rose | `#E93D9A` | pink |
+| Lilac | `#8B4CF6` | purple |
+| Sky | `#2F7BFF` | blue |
+| Mint | `#18A957` | green |
+| Honey | `#E0A100` | yellow |
+| Ash | `#A88779` | graphite |
+| Ink | `#000000` (light) / `#FFFFFF` (dark) | monochrome |
+
+Each takes the place of one of the system's colors and keeps its saved value, so a color picked in an earlier version stays picked. On Mac, what the app draws and SwiftUI's controls take the exact value, selected text included. What macOS draws itself (the highlight of every menu, the menu bar's, a context menu, the vault switcher, a focused field's ring) keeps the Mac's own accent, as in every other app: Agate never changes it.
+
+Base and tag colors come from `BaseColor` (`App/Shared/BaseColor.swift`, shared by both apps): the eight colors above, at the same values, plus Lagoon `#29A9AF`, a ninth color for labels only, since nine colors are offered. The menus and pickers show the colors' names. They are labels, not actions, and stay apart from the accent: a base keeps its color whatever accent is picked. Each keeps the raw value of the system color it replaces (`blue` is Sky, `teal` Lagoon, `gray` Ash…), so the colors saved in `base.json` and `vault.json` stay picked. A tag or a Select value shows as a `TagChip`: a light fill of its color, the text in a deeper shade of the same color. Never use the system's `.blue`, `.green`… for a base, a tag or a status: take `BaseColor`, for example `BaseColor.green` (Mint) for the check of a finished import.
+
+### Radii
+
+| | Mac | iPhone |
+| --- | --- | --- |
+| Small | `cellRadius` 4: in a cell, a box | `smallRadius` 8: a cover in a row, a cell of the icon picker, a chip |
+| Control | `controlRadius` 8: fields, icon wells, a row's highlight (selected, under the pointer, dragged, lit by a drop) | — |
+| Card | `cardRadius` 14: cards, tiles, choices, settings groups | `cardRadius` 14: cards, tiles, choices, fields |
+| Cover | `coverRadius` 8: a cover inside a card, inset 8 (a concentric 6 reads too sharp) | `coverRadius` 8, the same |
+| Block | `blockRadius` 16: Home blocks, the welcome card, the drop zone, the outline of a chosen app icon | `blockRadius` 16: a note's properties, welcome choices, the outline of a chosen app icon |
+| Panel | `panelRadius` 22: the glass of a floating window (`floatingPanel`) | — |
+| Group | — | `groupRadius` 20: groups of rows (bases, recent notes, search results) |
+| Capsule | Pills, chips, a file's badge, segmented choices, tabs | Pills, chips, a file's badge, segmented choices, tabs, a collection lit by a drop |
+
+### Sizes
+
+| | Mac | iPhone |
+| --- | --- | --- |
+| Margin | `wellPadding` 16 in the views | `margin` 16 from the screen's edge |
+| Home's column | `homeWidth` 880, at most | — |
+| Controls | `smallControlHeight` 22, `controlHeight` 28 | `buttonSize` 44 (round buttons, tabs, fields), `pillHeight` 28 |
+| Checkbox | `boxSize` 14 | `boxSize` 18 |
+
+### Text
+
+- **Only the system's text styles** (`.body`, `.subheadline`, `.footnote`, `.caption`…), with `.weight()` for weight and `.monospacedDigit()` for aligned numbers. Never `.system(size:)` on iPhone, except for the exceptions listed in "Text size".
+- Shared tokens: `Theme.pageTitle` (large bold title), `Theme.body`, `Theme.bodyMedium`, `Theme.small`, `Theme.sectionTitle`.
+- **Group title**: `SectionTitle("Today")`, small, semibold, gray, **never uppercase** (no `.textCase(.uppercase)`), like the Mac sidebar's sections.
+
+### Motion
+
+Four motions, the same numbers on Mac and iPhone, all in the Theme. No other curve or duration is written in a view; AppKit and UIKit code takes the same numbers (`Theme.slideDuration`, `slideTiming`, `motionResponse`, `quickDuration`…).
+
+| Token | Curve | For |
+| --- | --- | --- |
+| `Theme.slide` / `slideBack` | 0.22 s, cubic (0.27, 0.75, 0.22, 1): fast, then slowing to rest, no bounce; `slideBack` is the same path backwards | What comes in from the side: a note opening over the page (from 46 points to the right, `slideDistance`, fading in, the page under it stepping 22 points aside, `slideAside`), the note panel beside a view (from its own width), a page of Options (from the right going forward, from the left going back), the toolbar's tabs sliding aside as one is dragged |
+| `Theme.motion` | spring, response 0.35, damping 0.85 (Home's) | What moves in place: a tab's or a choice's capsule, a card under the pointer, cards gliding to their places as notes are sorted or filtered, Home's wall, a dragged row's neighbours sliding aside |
+| `Theme.settle` | spring, response 0.30, damping 0.86 | What comes back to rest: a card let go after a press, the cards and the List's lines arriving as a view shows (from 14 points lower, fading in), a floating panel arriving (`Theme.arrival`) |
+| `Theme.quick` | ease-out, 0.14 s | A hover, a check, a press, a drop target lighting up, the page an Options page replaces fading out |
+
+- **One slide for every note.** Opened full page or beside the view, from Home, Cards, List, Table or a board, a note slides in on `slide` and leaves on `slideBack`, the same path backwards. `NotePageTransition` drives the full page; `NotePanel` the panel. A note no longer grows out of its card.
+- A card or a pill that opens something gives under a press: it shrinks to `Theme.pressScale` (0.97) on `Theme.quick` and comes back on `Theme.settle` (`.buttonStyle(.pressable)`).
+- A choice's light capsule slides from one option to the next with `matchedGeometryEffect`, on `motion`.
+- Home's folders open on their own spring, `FolderMetrics.spring`, the one intended exception. Two other things are not motion and keep their own timing: the pulse of a loading placeholder, and the fading highlight on text found in a note (iPhone).
+- **Reduce Motion**: nothing slides, glides or arrives; it changes at once, or fades on `quick`. Check `accessibilityReduceMotion` (`CardMotion.reducesMotion` in AppKit) wherever a slide or a spring is started.
+- On iPhone, pushing a screen stays the system's navigation slide.
+
+## The app icon
+
+- Ten icons in Settings' gallery plus adaptive Ink, from [BRAND.md](BRAND.md): `App/Shared/AppIcon.icon` (Apricot, the app's own) and `App/AgateMobile/Icons/AppIcon-<Name>.icon` (the seven other accent colors plus `AppIcon-Ink.icon`, `AppIcon-White.icon` and `AppIcon-Black.icon`), built into both apps.
+- The icon follows the accent color until one is picked in Settings › Appearance (`AppIconChoice`, with `AppIconOption` covering the eight accent icons, adaptive `.accent(.ink)`, plus fixed `.white` and `.black`). The gallery shows the ten icons in two rows of five, the chosen one outlined (`choiceOutline`, `Theme.blockRadius`); with Ink following the accent, the gallery highlights White in light mode and Black in dark mode.
+- Each `.icon` has three glass layers without translucency (`Pierre.svg`, the stone, 808 px wide on a 1024 px canvas; `Bande.svg`, the band; `Coeur.svg`, the core; each centered) in the accent, its band tone and its core tone, over a flat background of 12% of the accent in white (white and black, the band in the background's color, for the monochrome icons), and grays for tinted mode. When the icons' pictures change, `AppIconChoice.artwork` goes up by one, so an iPhone showing an alternate icon draws the new one.
+- Colored icons, White and Black stay the same in light and dark mode; `AppIcon-Ink.icon` adapts natively (black on white in light mode, white on obsidian in dark mode).
+- On iPhone, the Home Screen icon changes with `setAlternateIconName`, and iOS tells the user each time. On Mac, the Dock shows the chosen icon while Agate runs; the Finder keeps Apricot until Agate is distributed outside the App Store.
+
+## Components
+
+Before writing a control, check whether it exists here. Only create a new one if nothing fits, and put it in `Components.swift`.
+
+| Component | Use | Where |
+| --- | --- | --- |
+| `.cardBackground(radius)` | Gray surface of a card, tile or group | iPhone |
+| `choiceOutline(isChosen)` | Accent outline of the chosen card or tile | Mac, iPhone |
+| `.accentTint()` | The accent on one control that takes it: the default button, a switch, a checkbox, a slider | Mac, iPhone |
+| `TileStyle` / `.buttonStyle(.tile(chosen:))` | A panel's tile, darker on hover | Mac |
+| `PressableStyle` / `.buttonStyle(.pressable)` | A card or a pill that gives under a press: the Cards view on iPhone. The Mac's Cards view, drawn by AppKit, does the same with Core Animation (`Theme.quickDuration`, `Theme.settleResponse`), and its hover fades on `Theme.quickDuration` | Mac, iPhone |
+| `Theme.arrival` | How a floating panel arrives: from 0.97, fading in, from its top, on `Theme.settle` (⌘K, the floating windows) | Mac |
+| `MasonryLayout` | Columns of different heights, each child under the shortest: the pictures of ⌘K and of the iPhone's search | Mac, iPhone (`App/Shared`) |
+| `CapsulePicker` | A choice between a few options, as text or symbols (`symbol:`, the theme in Settings › Appearance on both devices) | Mac, iPhone |
+| `CapsuleTab` + `ChosenCapsule` | View tabs on a glass capsule | iPhone |
+| `.textFieldStyle(.gray)` | Gray field with no border | Mac, iPhone |
+| `CheckBox`, `.toggleStyle(.box)` | The app's square checkbox | Mac, iPhone |
+| `.toggleStyle(.accentSwitch)` | Switch in the accent color, set on the app's root and on each sheet | iPhone |
+| `PrimaryCapsuleButtonStyle`, `SecondaryCapsuleButtonStyle` | Full-width action, in the accent or gray | iPhone |
+| `AccentSwatch` | A round swatch of an accent choice in Settings, ringed when chosen (diagonally split black/white for Ink), its name under it | Mac |
+| `AccentGallery` | The nine accent choices (eight colors plus Ink) in one quiet row, in Settings › Appearance and Make Agate Yours: a small round swatch each, the chosen one ringed, its name once under the row | iPhone |
+| `PebbleRow` | Make Agate Yours on iPhone: the ten icons (eight accents plus White and Black) in one row that scrolls sideways, small, shown only when Match Accent Color is off | iPhone |
+| `PebbleGallery` | The ten app icons (eight accents plus White and Black) in Settings › Appearance, in two rows of five, the chosen one outlined | Mac, iPhone |
+| Property eye (`FieldEyeButton`) | Right of a property in a note, a PDF or an image on Mac, on hover (always visible when the property is hidden): a click hides it or shows it again in the base's notes. Drag a property's name up or down to move it, Modified and Created included | Mac |
+| Edit under the properties (`FieldsOrderSheet`) | On iPhone, opens the base's list of properties, Modified and Created included: drag them to reorder, and the eye on the right hides them or shows them again in the notes | iPhone |
+| `SectionTitle` | Title above a group of rows | Mac, iPhone |
+| `EmptyState` | A page or view with nothing to show (empty, filtered out, locked, missing): a small thin icon, one gray line, a small button in the accent if there is something to do (`StateButtonStyle`) | Mac, iPhone |
+| `QuietHint` | A pane with nothing open in it: one gray line, a shortcut in medium weight, no icon | Mac, iPhone |
+| `LockedPlaceholder` | A locked base, note or file: `EmptyState` with the padlock, "Base 2 is locked." and Unlock | Mac, iPhone |
+| `FloatingWindow` | A window floating over the page where ⌘K opens: its title small and gray above, its glass, then `EscKey` ("to cancel", "to close"), or nothing for a window only its own button closes | Mac |
+| `.floatingPanel()` | The glass of a floating window that holds more than a name, `panelRadius` corners | Mac |
+| `NameCapsule` | A floating window that asks for a name: one glass capsule, the icon of what is named, the name typed in place, `ArrowButton` | Mac |
+| `EscKey` | The esc key drawn as a key, then what it does in gray; a click presses it | Mac |
+| `ArrowButton` | The round button in the accent with a white arrow that ends a name's capsule, gray while the name is empty | Mac |
+| `.nameCapsule(…)` | A name asked over the blurred page: its title small and gray, a glass capsule just above the keyboard with the name and the round arrow, the glass cross beside it | iPhone |
+| `CloseButton` | The cross that closes a settings sheet | iPhone |
+| `.labelStyle(.row)` | Action row of a sheet: gray icon, black title | iPhone |
+| `.pageBackground()` | Form or list on the page color; rows in `listRowBackground(Theme.card)` | iPhone |
+| `PageHeader`, `RoundButton` | Large page title and round glass buttons | iPhone |
+| `TagChip` | Tag or Select value | Mac, iPhone |
+| `KindMark` | After a title: "PDF", an image's extension ("PNG", "JPG"…) or a padlock | Mac, iPhone |
+| `StarsView` | Rating in stars | iPhone |
+| `BaseIcon` | A base's emoji or symbol, in its color | Mac, iPhone |
+| `ItemRow`, `ItemCard` | A note as a row or a card | iPhone |
+| `TableEditor` | A note's table, edited in place: cells to type in, a gray "+" for a column or a row, a cell's menu to insert or delete; it scrolls sideways when wider than the page. Its Markdown never shows | Mac, iPhone |
+| `MoveDrop` | Drop target that moves (no green "+") and lights up in `Theme.accentFill` | iPhone |
+| `BarKey`, `BarPanel` | Key of the glass bar above the editor's keyboard, and the panel that opens above that bar or the search row | iPhone |
+
+## Views
+
+A base's notes show in one of three layouts: **List**, **Cards** and **Table**. The rest is a setting of the view, never a layout of its own, the same on Mac and iPhone:
+
+- **List**: one line per note across the page (`ChecklistController`, `ChecklistLayout`), its title then its fields packed at the end, side by side with the same spacing (`CardFields.drawList`, as Compact), on up to 60% of the line; what does not fit ends in "…", never dropped unseen. Under the pointer, a capsule on `Theme.card`; open, a capsule in `Theme.accentFill`. No cover, no text, no card, no field to add notes (New Note does).
+
+- **Group**: sections in a List, columns in Cards (a board, by a Select field, cards dragged from one to another), groups in a Table. `ViewConfig.layout` (`ViewLayout`) names what shows: `.board` for grouped Cards, `.checklist` for a List with a checkbox. A view's icon is always its layout's. Older `kanban` and `checklist` views are read as such, and one still named Kanban, Board or Checklist takes its layout's name (`BaseConfig.merged`).
+- **Checkbox** (List): a round box before each title; checked notes come last, under a "Done" that folds, or not at all with Hide Checked.
+- **Fields** (Cards, a board): how a card shows its fields, `FieldStyle`: **Labels** (each type's symbol and name over its value, the cards' default), **Icons** (each value after its type's symbol), **Compact** (the values one after another, wrapping). Drawn once, by `CardFields` on each device. A field the note has no value for does not show; nothing goes past the card's edge.
+- **Cover** (Cards, a board): rounded, inside the card's edge (8 points, 7 on the board), never cut at it; its format Landscape, Square, Portrait or Original (the picture whole, at its own proportions). In the Cards grid, a note without a cover keeps its room, empty (a quiet fill, no symbol), so the cards line up; on the board it keeps none.
+- **Columns** (Cards): how many columns of cards fill the view's width, a slider from 1 to 10 with a reset to 4, as Home's Columns; the cards stretch to the width, and a narrow window shows fewer columns rather than cards under 150 pt. A card size saved by an earlier build reads as the columns it held in a usual window, until a count is picked. On iPhone, Columns offers 1 to 3 for the phone's own width.
+- **Card Size** (a board): how wide the cards are, a slider of notches, offered with or without covers; Cover Format only once the view shows covers.
+- **A note locked on its own** (in a base that is not locked) carries a small padlock right after its title wherever it shows: the List's line, a card, the Table's title, Home's page of it; closed (`lock.fill`) while locked, open (`lock.open`) while unlocked for now, in the secondary color (`CellDrawing.kindMark` on Mac, `KindMark` in SwiftUI). A note of a locked base carries none: the base shows the lock.
+- **Open Notes**: beside or full page, the same in every layout, both sliding in on `Theme.slide`.
+- **Reordering in Options** (Mac): the views (Options › Views) and the shown fields (Options › Fields) are moved as the sidebar moves a base (`PanelReorder`): the row lifts on a `Theme.chosen` capsule with a short shadow and follows the pointer, the others slide aside on `motion`, and the place it will land shows as a capsule in `Theme.accentFill`. No system drag, no blue line.
+
+## Screen patterns
+
+- **Welcome** (no vault open): kept simple, one decision at a time, and on the page: no extra window or step for what can sit beside the button. The very first time, on both devices, "Make Agate Yours" comes first, once (`didPersonalize`): the pebble of the icon chosen, then the theme (`CapsulePicker`), the accent color (the round swatches) and the app icon (Match Accent Color; the icons only when it is off, on iPhone in a small row that scrolls sideways), saved as in Settings › Appearance and seen at once, and "Continue" in the accent. It comes before the vault so the rest of the welcome already shows in the colors picked. On iPhone, the pebble of the accent color, "Agate" and one line in the middle; at the bottom, within thumb's reach, "Create a Vault" in the accent and "Open a Vault…" in gray, then a quiet "Import Notes…". Vaults opened before show above the buttons. "Create a Vault" puts the name field where the buttons were, with "Create Vault"; the vault goes next to the vaults made before, and only the first one asks where in Files. On the Mac, the screen sits on the page: the pebble, "Welcome to Agate" and one line, then three doors side by side (`WelcomeDoor`): "Create a Vault", "Open a Vault…" and "Import Notes…", gray tiles in `Theme.card` with a gray symbol, a title and one line, darker under the pointer. Return takes "Create a Vault". The Import door has a dashed `Theme.border` edge: a folder can be dropped anywhere on the window, and while one is held over it the door takes `Theme.accentFill` and the accent outline. "Create a Vault" keeps the doors: it takes the accent outline and the two others fade (a click on one leaves the name behind). Under them comes one capsule in `Theme.card`: the name, typed in place; the place as a quiet button (its symbol, "iCloud Drive › Agate" and a chevron, `VaultLocationLine`, whose popover lists iCloud Drive › Agate and Other Location…); and at its end a round button in the accent with a white arrow (`ArrowButton`, drawn by the app). The name starts empty, with the caret in it and "Vault Name" as its placeholder; the arrow stays gray until a name is typed. Under the capsule: `EscKey`, "to go back". Return creates, Escape goes back to the doors. While no vault is open the window's toolbar shows only Back and Forward (no sidebar button, tabs or Search), and they go through the welcome's steps: the preview or the name back to the doors, the doors back to Make Agate Yours, Forward to the step just left. No back button sits on the page.
+- **Home** (`App/Agate/Views/Home/`, `App/AgateMobile/Views/HomeView.swift` and `HomeParts.swift`, `App/Shared/FavoriteFolder.swift` and `HomeWallParts.swift`): the reference for the rest of the app (see "Where the design is going"). The same sections in the same order on both devices: Favorites, then the wall titled Recent. Each favorite base is a folder (`FavoriteFolderArt`): a back and a front of glass tinted with the accent, the base's last three notes standing in it as small cards, the count large in the front's corner, a lock for a locked base; under the pointer or a finger it opens, the cards rise and spread (`FolderMetrics.spring`). The wall (`WallLayout`) lays the recent notes in columns (five on Mac, fewer as the window narrows; two on iPhone), each in the shortest column; a picture or page square or wider takes two. A picture carries its title, base and date at its foot on a rising blur; a note without a picture is a page of its text on `Theme.card`. Wall cards have no shadow, and under the pointer grow a little. The kinds of notes (All, Pictures, Notes, Files) are tabs on the same glass capsule as a base's views: in the toolbar's views bar on Mac, `GlassTabs` on iPhone. On Mac, Options on Home opens Home's settings (`HomeOptionsPanel`: columns, spacing, sort, what cards show).
+- **Import**: one way in, "Import Notes…", for a folder of notes or an Obsidian vault: the app tells which it is. On the Mac welcome screen it is the third door; over a vault, the Import Notes window floats with two doors of the same kind, side by side and sized to them: "Import Notes…" with its dashed edge, and "Folders of This Vault". On iPhone, Settings › Import has the same two rows. The new vault's place is a `VaultLocationLine` under the preview, never a pop-up menu. The preview is quiet: the title is the new vault's name, edited in place; the bases are one-line rows in a gray card (checkbox, icon in its color, name, fields in gray, count), those of a collection under its name. When the folders go deeper than one level, one sentence says which folders become bases: "Make a base of each second-level folder, with the folders above as an Area property." The words that change are tokens in the accent with a small chevron, always on a quiet `Theme.fill` capsule; under the pointer the capsule darkens (`Theme.hover`) and the chevron dips: on Mac each opens a popover with a `CapsulePicker` and one line on what it does; on iPhone each is a menu, and the sentence wraps (`SentenceLayout`). Deeper folders go in a Folder property; the folders above are collections, or an Area property that merges the bases of the same name. Beside the bases (on iPhone, behind a Bases / Folders `CapsulePicker`), the folders show as a tree: a folder that becomes a base takes the base's icon in its color, the others say in gray Folder, Area or Collection. On Mac, a base under the pointer lights its folders in `Theme.accentFill`. Folders of code projects' dependencies (`node_modules`, a Python environment) are never read. Reading and copying take a fraction of a second: no waiting step. Once done, the app is in the vault, and a toast says what was imported ("Garden imported: 7 bases, 38 notes."), with Details when files stayed behind. No note is made for the user.
+- **Settings**: the same sections in the same order on both devices: Vault, Appearance, Security, Import (and Shortcuts on Mac). Appearance holds the theme, the accent color, Boring Mode and the app icon. **Boring Mode**, a switch under the accent color, is on by default: the page stays white or black. Turned off, the accent tints the page (`Theme.page`, `PageTint`: 10% for the eight colors, or 4% soft paper / 8% matte charcoal for Ink) and the toolbar's veil over it; what is white over it in light mode (`Theme.chosen`, `Theme.raised`) stays pure white (`PageTint.chosenAmount = 0`) so chosen controls keep clear contrast. Cards, fields and fills are translucent grays that take the tint on their own; glass and the accent stay as they are. A new white surface over the page takes `Theme.chosen` or `PageTint.chosenWhite`, never `.white`. **Vault** is a list: every vault on one row, the open one checked in the accent with its notes and iCloud state, each with a chevron that opens its own page; New Vault… and Open Vault… end the list. On Mac the list is Settings › Vault, followed only by At Launch (Reopen Last Session's Tabs, which is the app's); the vault's page opens in the pane, with a "Vaults" button back. On iPhone the list is the top of Settings' first page, above Appearance, Security and Import: there is no separate Vault page. A vault's page has its name (typed in place), its folder (Location and Show in Finder on Mac), its contents and iCloud state once open, or Open Vault, then "Forget This Vault…" (destructive, asked to confirm; Close Vault above it on iPhone). Forgetting the open vault closes it and Settings, back to the welcome screen, and Agate no longer lists it or reopens it, even when it is the only one; its files stay where they are. On iPhone the welcome's list of vaults has "Forget Vault" in each row's context menu. **Descriptions are rare**: a setting gets a gray second line only when its effect isn't obvious or can't be seen (a privacy risk, files that stay, where notes come from), in a few words. Never explain what the user finds by trying it, as Boring Mode. The words are always "Forget", never "Remove" or "Delete", since nothing is deleted.
+- **The vault switcher** (Mac) is in the toolbar, by the sidebar's button, as Safari's Tab Groups: the vault's name and a chevron on a native toolbar button (`VaultToolbarButton`), no glass of Agate's own, on a capsule of its own apart from the sidebar's button. It opens, below it, a panel laid out as a menu but drawn as Options (`VaultPanel`, `CheckRow` and `PanelRow`), so it takes Agate's accent: the vaults, the open one checked, with ⌃1 to ⌃9; then New Vault… and Open Vault…; then, once encryption is on, Lock Everything or Unlock Everything. No gear: Settings is in the app menu (⌘,). A menu Agate opens from its own button is such a panel, never a macOS menu; only the menu bar's menus and right clicks are macOS's. No + in the bar: a base or a collection is made from a right click in the sidebar, the File menu, ⇧⌘N or ⌘K.
+- **The Mac sidebar**: Home, Favorites, then the bases by category. The chosen row is a flat gray rounded rectangle (`Theme.hover`, `Theme.rowShape`), no glass; a row under the pointer, across its whole width, the same gray, fainter (the same gray as under the pointer everywhere: the views' rows and cells, panels, buttons). Under the pointer, a base's icon gives way to an arrow on a small gray circle, set in from the row's highlight as much on the left as above and below (`UnfoldArrow`); a click on it turns the arrow down and unfolds the base's views under it, set in past the icon, each its icon and name. A click on a view opens the base on it; a click on the base's name still opens the base. Unfolded, the open view's row is the chosen one, not the base's. A view's row is dragged among its base's views to put them in another order. Each row remembers whether it is unfolded, a favorite apart from its twin in its category. A base whose notes are locked has no arrow. Notes dropped on a view's row go into its base.
+- **The Mac toolbar**: the sidebar's button, the vault switcher, then the window's tabs, Back and Forward at the start of their glass bar, as Safari's (`TabsToolbarView`; with no vault open, Back and Forward stand alone for the welcome); on the right, the open base's views with Options at the end of their bar, then New Note on its own, then Search on its own: `[views | Options]  [New Note]  [Search]`. Options sets the open view, so it shares the views' glass bar; New Note, the main action, stands apart, as the button to write in Notes or Mail. The views (`ViewsToolbarView`), as the tabs: each is its icon, the open one on the lighter capsule with its name, so one click changes the view; a right click on a view renames, moves or deletes it, and Options › Views lists them all, with no check: a click opens a view's options, and New View adds one. Short of room, the tabs narrow first, then the views leave the bar from its end, the open one always staying (Options › Views still lists them). On iPhone the views stay named tabs under the bar.
+- **iPhone pages**: large title with `PageHeader`, content at `Theme.margin` from the edge, `Theme.page` background.
+- **Settings sheets** (Options, Settings, icon, import report): a `CloseButton` cross at the top right, no Done button.
+- **Floating windows**: what opens over a vault to name, import or set up something floats over the page, never in a system sheet. On Mac it floats where ⌘K opens, under the toolbar, over the page blurred and veiled; on iPhone, a name's capsule floats just above the keyboard, as the search row. Its title is small and gray above the glass (`Theme.sectionTitle`), never in it: no icon in a circle, no large title, no line above the buttons, no Cancel. Under the glass, `EscKey` closes it ("to cancel", or "to close" when nothing is lost); a click beside it does too. On iPhone, the glass cross beside the capsule closes it.
+  - **A name** (New Base, New Collection, Rename Base, Rename Collection, Rename Note, Rename Vault; on iPhone also New Field and Name Your Vault): one glass capsule (`NameCapsule`, `.nameCapsule`), the icon of what is named if it has one, the name typed in place (selected when it is changed, empty with a placeholder such as "Base Name" when it is made), and `ArrowButton`, gray until a name is typed. Return takes it. Never an alert with a field.
+  - **More than a name** (Import Notes and its preview, Import Details, Turn On Encryption, Your Recovery Key, Enter Your Recovery Key): `.floatingPanel()`, its content directly on the glass, its buttons capsules at the bottom (`.buttonBorderShape(.capsule)`), the action in the accent on the right, Back in gray on the left. The recovery words have no `EscKey`: only "I Wrote Them Down" closes them.
+  - Confirmations (Move to Trash, Delete View, Forget Vault, errors) stay the system's: `confirmationDialog` and `NSAlert` on Mac, `alert` on iPhone. The iPhone's large sheets (Settings, Options, an icon, an import's preview and report) stay sheets with `CloseButton`.
+- **iPhone forms**: `.pageBackground()`, each `Section` in `.listRowBackground(Theme.card)`, rows in `.labelStyle(.row)`.
+- **Destructive actions**: in red with the trash symbol, as every row of a panel or sheet has its symbol: `PanelRow(title: "Delete View", isDestructive: true)` on Mac, which adds the trash, and `Button(role: .destructive) { … } label: { DestructiveLabel("Delete View") }` on iPhone, which keeps the trash red where `.row` would gray it. The buttons of a confirmation and swipe actions stay text only. They ask for confirmation when they can't be undone: `confirmationDialog` on Mac, `alert` with a `Cancel` button (`role: .cancel`) on iPhone, where iOS 26 hides the Cancel button of a `confirmationDialog` opened as a popover.
+- **A note's swipe and context menu**: `ItemActionButtons`, Move to Trash first so a full swipe moves to the Trash.
+- **States**: see "Quiet states" below.
+- **Tables**: a table is edited in its grid (`TableEditor`), never as Markdown. Grid with `Theme.cardRadius` corners, bold header on a quiet fill, gray lines, cells never cut: the table scrolls sideways.
+- **The caret and selected text** are in the accent in every text view and field on Mac (`Carets`, in `App/Agate/Appearance.swift`; the selection at `Carets.selectionOpacity`), and through the windows' tint on iPhone; macOS would draw them in its own accent. Menus' highlight and a field's focus ring stay the system's, in the Mac's own accent.
+- **Notes**: only links and checked boxes are in the accent, never underlined, in Ink too. Tags, footnotes, quote and callout bars stay gray; a callout's title is bold, in the text color. On iPhone, the editor takes the system's text styles (`.body`, `.title1`…).
+- **iPhone search**: in search mode, the tab bar gives way to a single row: the "Search" field, the # key (hidden when the vault has no tag), the bases key and the cross, which goes back to the previous tab. They are glass `RoundButton`s; the tags or bases panel (`BarPanel`) opens just above the row, which follows the keyboard.
+- **Icons**: SF Symbols, in gray. A base has either an emoji or a symbol in its color.
+
+## Quiet states
+
+A page with nothing to show says so as little as it can: no title, no second sentence, no large icon. Every such page, on Mac and iPhone, is one of these:
+
+| Case | Shows | Example |
+| --- | --- | --- |
+| Nothing open yet | `QuietHint`: one line and the shortcut that starts something, no icon | "Choose a note, or press ⌘N to start one." |
+| Empty | `EmptyState`: the icon of what is missing, one line, the button that creates it | `doc`, "No notes yet.", New Note |
+| Nothing matches | `EmptyState`: the icon of what hid it, one line, a button only if it undoes something | `line.3.horizontal.decrease`, "No notes match these filters.", Clear Filters |
+| Locked | `LockedPlaceholder`, or `EmptyState` with `lock` for the app | `lock`, "Base 2 is locked.", Unlock |
+| Missing | `EmptyState`: the icon, one line, no button | `doc.text.magnifyingglass`, "This note was moved or deleted." |
+
+- **The icon** is an SF Symbol in its outline form (`lock`, never `lock.fill`), `Theme.stateIcon`, in `Theme.secondaryText`, never in a circle or in color.
+- **The line** is a sentence ending with a period, in `Theme.body` and `Theme.secondaryText`, as short as it can be.
+- **The button** is a capsule in the accent (`StateButtonStyle`): the system's default button at its large size on Mac, a pill in `Theme.bodyMedium` about 36 points tall on iPhone that still answers a touch `Theme.buttonSize` tall.
+- Never `ContentUnavailableView` or a hand-made empty page in a view: always these components.
+
+## Text size (iPhone)
+
+Text follows the size chosen in Settings › Display & Brightness › Text Size, up to the accessibility sizes.
+
+- **Always a text style.** These keep a fixed size, and only these: the round glass buttons (settings, back, +, options, the search's cross), the bar above the keyboard, the icon picker's grid, and large illustrations (the lock screen's padlock, the welcome screen's pebble). That is what iOS does with its bar buttons.
+- **No fixed height on what holds text.** Use `.frame(minHeight:)` rather than `.frame(height:)` so rows and pills grow instead of cutting.
+- **Measurements tied to text grow with it**: `@ScaledMetric(relativeTo:)`, like the Table's rows and columns.
+- **At accessibility sizes** (`dynamicTypeSize.isAccessibilitySize`), the layout changes instead of truncating:
+  - the date or time moves under the title;
+  - a name takes up to two lines with `.nameLines()`;
+  - grids go to fewer columns (favorites and Cards to one);
+  - a property puts its name above its value.
+
+  To switch from one layout to the other, use `AnyLayout(HStackLayout…)` / `AnyLayout(VStackLayout…)`.
+- **Fixed-width controls stop growing**:
+  - view tabs: `.dynamicTypeSize(...Theme.controlTypeLimit)`;
+  - the Table: `.dynamicTypeSize(...Theme.cardTypeLimit)`.
+
+  Set the limit where the view is created, not in its `body`, so its `@ScaledMetric`s see it too.
+- On Mac too, text takes the system's styles. A fixed size is only allowed for an icon or an illustration that must keep its exact size.
+
+## Light, dark and accessibility
+
+- Every screen must be right in light **and** dark mode. In dark mode, the page is black and cards dark gray.
+- Only semantic colors or Theme tokens, never `.white` or `.black` for a background, except in the Theme itself.
+- A button with only an icon gets an `.accessibilityLabel`. A chosen element gets `.accessibilityAddTraits(.isSelected)`.
+- Tap targets are at least 44 points on iPhone.
+
+## Interface text
+
+- The interface is **in English**, with the same words on Mac and on iPhone.
+- **Title Case** for titles, buttons, menus, tabs and settings labels: "New Note", "Move to Trash", "Remove from List", "No Matching Notes", "Match Accent Color".
+- **Sentences** ending with a period for messages and explanations: "Notes you add to Reads show up here, in every view."
+- **An ellipsis** when the action opens one more step: "Open a Vault…", "New Option…".
+- No exclamation marks, no technical jargon: say what happens and what can be done.
+
+## Writing code
+
+- Take the Theme's tokens and the existing components. A hard-coded value in a view is a defect to fix.
+- A rule applies to both apps: if you change a component on Mac, look at its counterpart on iPhone, and the reverse.
+- Every type and every token has a `///` comment saying what it is and where it is used, in plain sentences, like the rest of the code.
+- Swift 6 with strict concurrency, SwiftUI, targeting macOS 26 and iOS 26.
+
+## Check before finishing
+
+1. Build: `xcodegen generate`, then the Agate (Mac) or AgateMobile (iPhone) target.
+2. Look at the screen you touched in light and dark mode. On iPhone, also look at the largest text size, with `xcrun simctl ui <device> content_size accessibility-extra-extra-extra-large`.
+3. For reproducible screenshots:
+   - create the demo base with `python3 scripts/make_demo_vault.py <folder>/Personal`;
+   - on iPhone, launch the debug app with `AGATE_SNAPSHOT=<screen>` and `AGATE_DEMO_VAULT=<folder>/Personal`. The list of screens is in `App/AgateMobile/SnapshotMode.swift`.
+   - on Mac, launch a debug build with `AGATE_SNAPSHOT_DIR` and `AGATE_DEMO_VAULT` (the release build doesn't have this mode).
+4. Go over the list:
+   - no hard-coded color, font or radius;
+   - no glass on content, no accent on glass;
+   - every empty, locked or missing page is a quiet state, with no title or large icon;
+   - no decorative accent;
+   - one way to show a choice;
+   - the same words and sections on Mac and iPhone;
+   - nothing cut at the largest text size.

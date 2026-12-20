@@ -1,0 +1,205 @@
+/* No comment provided by engineer. */
+"“%@” already exists." = "« %@ » existe déjà.";
+
+/* No comment provided by engineer. */
+"“%@” could not be decrypted. The file may be damaged." = "Impossible de déchiffrer « %@ ». Le fichier est peut-être endommagé.";
+
+/* No comment provided by engineer. */
+"“%@” is not a base." = "« %@ » n’est pas une base.";
+
+/* No comment provided by engineer. */
+"“%@” is not a folder." = "« %@ » n’est pas un dossier.";
+
+/* No comment provided by engineer. */
+"“%@” is not a valid name." = "« %@ » n’est pas un nom valide.";
+
+/* No comment provided by engineer. */
+"“%@” is not one of the recovery key words." = "« %@ » ne fait pas partie des mots de la clé de secours.";
+
+/* No comment provided by engineer. */
+"“done”" = "« terminé »";
+
+/* No comment provided by engineer. */
+"%@ (Other Version)" = "%@ (autre version)";
+
+/* No comment provided by engineer. */
+"%@ %@" = "%@ %@";
+
+/* No comment provided by engineer. */
+"%@ %@ %@" = "%@ %@ %@";
+
+/* No comment provided by engineer. */
+"%@ +%lld" = "%@ +%lld";
+
+/* No comment provided by engineer. */
+"%@: %@" = "%@ : %@";
+
+/* No comment provided by engineer. */
+"%lld filters" = "%lld filtres";
+
+/* No comment provided by engineer. */
+"Cards" = "Cartes";
+
+/* No comment provided by engineer. */
+"Checkbox" = "Case à cocher";
+
+/* No comment provided by engineer. */
+"Checklist" = "Liste de contrôle";
+
+/* No comment provided by engineer. */
+"Columns" = "Colonnes";
+
+/* No comment provided by engineer. */
+"contains" = "contient";
+
+/* No comment provided by engineer. */
+"Cover" = "Couverture";
+
+/* No comment provided by engineer. */
+"Created" = "Création";
+
+/* No comment provided by engineer. */
+"Date" = "Date";
+
+/* No comment provided by engineer. */
+"Encryption is already set up for this vault, maybe on another device. Enter its recovery key." = "Le chiffrement est déjà configuré pour ce coffre, peut-être sur un autre appareil. Saisissez sa clé de secours.";
+
+/* No comment provided by engineer. */
+"Encryption is not set up for this vault yet." = "Le chiffrement n’est pas encore configuré pour ce coffre.";
+
+/* No comment provided by engineer. */
+"Faces" = "Visages";
+"Smileys & People" = "Smileys et personnes";
+"Animals & Nature" = "Animaux et nature";
+"Food & Drink" = "Nourriture et boissons";
+"Activity" = "Activités";
+"Travel & Places" = "Voyages et lieux";
+"Objects" = "Objets";
+"Flags" = "Drapeaux";
+
+/* No comment provided by engineer. */
+"Group" = "Groupe";
+
+/* No comment provided by engineer. */
+"Image" = "Image";
+
+/* No comment provided by engineer. */
+"Images can’t be added to an encrypted note: they would be saved in clear." = "Impossible d’ajouter des images à une note chiffrée : elles seraient enregistrées en clair.";
+
+/* No comment provided by engineer. */
+"is" = "est";
+
+/* No comment provided by engineer. */
+"is after" = "est après";
+
+/* No comment provided by engineer. */
+"is before" = "est avant";
+
+/* No comment provided by engineer. */
+"is empty" = "est vide";
+
+/* No comment provided by engineer. */
+"is not" = "n’est pas";
+
+/* No comment provided by engineer. */
+"is not empty" = "n’est pas vide";
+
+/* No comment provided by engineer. */
+"Kanban" = "Kanban";
+
+/* No comment provided by engineer. */
+"Landscape" = "Paysage";
+
+/* No comment provided by engineer. */
+"List" = "Liste";
+
+/* No comment provided by engineer. */
+"Locked base" = "Base verrouillée";
+
+/* No comment provided by engineer. */
+"Locked note" = "Note verrouillée";
+
+/* No comment provided by engineer. */
+"Modified" = "Modification";
+
+/* No comment provided by engineer. */
+"Multi-select" = "Sélection multiple";
+
+/* No comment provided by engineer. */
+"None" = "Aucun";
+
+/* No comment provided by engineer. */
+"Note link" = "Lien de note";
+
+/* No comment provided by engineer. */
+"Number" = "Nombre";
+
+/* No comment provided by engineer. */
+"Portrait" = "Portrait";
+
+/* No comment provided by engineer. */
+"Rating" = "Note";
+
+/* No comment provided by engineer. */
+"Select" = "Sélection";
+
+/* No comment provided by engineer. */
+"Square" = "Carré";
+
+/* No comment provided by engineer. */
+"Suggested" = "Suggestions";
+
+/* No comment provided by engineer. */
+"Symbols" = "Symboles";
+
+/* No comment provided by engineer. */
+"Table" = "Tableau";
+
+/* No comment provided by engineer. */
+"Text" = "Texte";
+
+/* No comment provided by engineer. */
+"The keychain refused the vault key (error %d)." = "Le trousseau a refusé la clé du coffre (erreur %d).";
+
+/* No comment provided by engineer. */
+"The note is locked, but these files could not be removed and are still readable: %@. Delete them in the Finder or Files." = "La note est verrouillée, mais ces fichiers n’ont pas pu être supprimés et restent lisibles : %@. Supprimez-les dans le Finder ou Fichiers.";
+
+/* No comment provided by engineer. */
+"The note is locked, but these images stay readable, since other notes show them too: %@. To hide them, keep each image in one locked note only." = "La note est verrouillée, mais ces images restent lisibles, car d’autres notes les affichent aussi : %@. Pour les masquer, gardez chaque image dans une seule note verrouillée.";
+
+/* No comment provided by engineer. */
+"The note moved, but these images could not come with it, and it no longer shows them: %@. Copy them into its new base’s .assets folder." = "La note a été déplacée, mais ces images n’ont pas pu la suivre et elle ne les affiche plus : %@. Copiez-les dans le dossier .assets de sa nouvelle base.";
+
+/* No comment provided by engineer. */
+"The properties of “%@” can’t be read. Correct them in the note’s text first." = "Impossible de lire les propriétés de « %@ ». Corrigez-les d’abord dans le texte de la note.";
+
+/* No comment provided by engineer. */
+"This key does not open this vault." = "Cette clé n’ouvre pas ce coffre.";
+
+/* No comment provided by engineer. */
+"This note is locked. Unlock it to change its text." = "Cette note est verrouillée. Déverrouillez-la pour modifier son texte.";
+
+/* No comment provided by engineer. */
+"This recovery key is not valid. Check the order of the 24 words." = "Cette clé de secours n’est pas valide. Vérifiez l’ordre des 24 mots.";
+
+/* No comment provided by engineer. */
+"This was locked by an early build of Agate, which this version no longer opens. Choose Remove Lock to put it back in clear, then lock it again." = "Ceci a été verrouillé par une ancienne version d’Agate, que cette version n’ouvre plus. Choisissez Retirer le verrou pour le remettre en clair, puis verrouillez-le à nouveau.";
+
+/* No comment provided by engineer. */
+"Title" = "Titre";
+
+/* No comment provided by engineer. */
+"Untitled" = "Sans titre";
+
+/* No comment provided by engineer. */
+"URL" = "URL";
+
+
+/* Save to Agate, the browser extension */
+"This link can’t be read. Nothing was saved." = "Ce lien ne peut pas être lu. Rien n’a été enregistré.";
+"This page comes from a newer version of the extension. Update Agate." = "Cette page vient d’une version plus récente de l’extension. Mettez à jour Agate.";
+"A request to save a page was refused: its key doesn’t match. Copy the configuration into the extension again." = "Une demande d’enregistrement a été refusée : la clé ne correspond pas. Recopiez la configuration dans l’extension.";
+"The page waiting in the clipboard was replaced before Agate could read it. Save it again." = "La page en attente dans le presse-papiers a été remplacée avant qu’Agate la lise. Enregistrez-la de nouveau.";
+"Agate can’t find the vault this page was sent to. Copy the configuration into the extension again." = "Agate ne trouve pas le coffre auquel cette page était destinée. Recopiez la configuration dans l’extension.";
+"Agate can’t find the base “%@”." = "Agate ne trouve pas la base « %@ ».";
+"The base is locked, but its copy in clear could not be deleted yet: %@. Agate deletes it the next time this vault opens." = "La base est verrouillée, mais sa copie en clair n’a pas encore pu être supprimée : %@. Agate la supprime à la prochaine ouverture de ce coffre.";

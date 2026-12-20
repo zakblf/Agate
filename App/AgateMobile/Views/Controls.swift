@@ -1,0 +1,400 @@
+import SwiftUI
+import UIKit
+import VaultKit
+
+// The app's small controls and surfaces, shared with the share sheet
+// ("Agate" in Share), which has no model: nothing here reads it.
+
+/// Under the option chosen in a segmented choice or the open tab: a
+/// lighter capsule, with a faint shadow in light mode, as on the Mac.
+struct ChosenCapsule: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let isDark = scheme == .dark
+        // Stands out by its shadow and a fine edge, as iOS's segmented
+        // control, rather than by a gray a shade lighter, which vanished
+        // on Boring Mode's white page and on a tinted one.
+        Capsule()
+            .fill(Theme.chosen)
+            .overlay { Capsule().strokeBorder(Color.black.opacity(isDark ? 0 : 0.06), lineWidth: 0.5) }
+            .shadow(color: .black.opacity(isDark ? 0.3 : 0.16), radius: 2, y: 1)
+    }
+}
+
+
+/// A button that does not change as it is pressed: what it does shows at
+/// once, as the properties opening under Properties.
+struct StillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
+
+extension View {
+    /// A flat gray surface with continuous corners: a card, a tile, a
+    /// group of rows.
+    func cardBackground(_ radius: CGFloat = Theme.cardRadius) -> some View {
+        background(Theme.card, in: .rect(cornerRadius: radius, style: .continuous))
+    }
+
+    /// A card of content lifted off the page, as Home's: an opaque page
+    /// under it casts a soft shadow, since the card's own gray is
+    /// translucent and would cast almost none.
+    func lifted(_ radius: CGFloat = Theme.cardRadius) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Theme.page)
+                .shadow(color: .black.opacity(0.1), radius: 7, y: 3)
+        }
+    }
+
+    /// The accent outline of a card or a tile that is the one chosen, inside
+    /// its edge.
+    func choiceOutline(_ isChosen: Bool, cornerRadius: CGFloat = Theme.cardRadius) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Theme.accent, lineWidth: 2)
+                .opacity(isChosen ? 1 : 0)
+        }
+    }
+
+    /// A sheet of settings (Options, Home's settings): its rows straight on
+    /// the sheet's glass with `listRowBackground(Color.clear)`, groups set
+    /// apart by their spacing, as the Mac's panel lays its lines on glass.
+    func panelBackground() -> some View {
+        scrollContentBackground(.hidden)
+    }
+
+    /// A form or a list on the page's own color, as Settings; its rows
+    /// take the gray of cards through `listRowBackground(Theme.card)`.
+    func pageBackground() -> some View {
+        scrollContentBackground(.hidden)
+            .background(Theme.page)
+    }
+}
+
+/// The title above a group of rows, as the Mac's sidebar sections.
+struct SectionTitle: View {
+    let title: String
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(Theme.sectionTitle)
+            .foregroundStyle(Theme.secondaryText)
+            .lineLimit(1)
+    }
+}
+
+/// The ✕ that closes a sheet of settings: Options, Settings, an icon, an
+/// import's report. A sheet that makes something has Cancel and its
+/// action instead.
+struct CloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+        }
+        .accessibilityLabel("Close")
+    }
+}
+
+/// Icons gray and titles in the text's color, for the rows of a sheet: a
+/// row is an action, the accent is kept for choices.
+struct RowLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label {
+            configuration.title
+        } icon: {
+            // Gray, not the window's tint, which a form's rows give their
+            // icons otherwise.
+            configuration.icon
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(Theme.secondaryText)
+                .tint(Theme.secondaryText)
+        }
+    }
+}
+
+extension LabelStyle where Self == RowLabelStyle {
+    static var row: RowLabelStyle { RowLabelStyle() }
+}
+
+/// A destructive row's label: its title with the trash, both red, where
+/// `.row` would gray the symbol (DESIGN.md, "Destructive actions").
+struct DestructiveLabel: View {
+    let title: String
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: "trash")
+                .foregroundStyle(Color.red.opacity(isEnabled ? 1 : 0.4))
+        }
+    }
+}
+
+// MARK: Controls
+
+/// A field to type in: gray, without a border, as on the Mac.
+struct GrayFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        GrayField(field: configuration)
+    }
+}
+
+extension TextFieldStyle where Self == GrayFieldStyle {
+    static var gray: GrayFieldStyle { GrayFieldStyle() }
+}
+
+nonisolated private struct GrayField<Field: View>: View {
+    let field: Field
+
+    var body: some View {
+        field
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 12)
+            .frame(minHeight: Theme.buttonSize)
+            .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
+    }
+}
+
+/// The app's checkbox, as on the Mac: checked, a box of the accent color
+/// with a white check; unchecked, a gray outline.
+struct CheckBox: View {
+    let isOn: Bool
+    var size = Theme.boxSize
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 4 * size / 14, style: .continuous)
+        let unit = size / 15
+        ZStack {
+            if isOn {
+                shape.inset(by: 0.75).fill(Theme.accent)
+                Path { path in
+                    path.move(to: CGPoint(x: 4 * unit, y: size / 2 + 0.5 * unit))
+                    path.addLine(to: CGPoint(x: 6.5 * unit, y: size / 2 + 3 * unit))
+                    path.addLine(to: CGPoint(x: size - 3.5 * unit, y: size / 2 - 3 * unit))
+                }
+                .stroke(Theme.onAccent, style: StrokeStyle(lineWidth: 1.8 * unit, lineCap: .round, lineJoin: .round))
+            } else {
+                shape.strokeBorder(Theme.tertiaryText, lineWidth: 1.5)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// A toggle as a row of a form: its label, then the app's checkbox.
+struct BoxToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack {
+                configuration.label
+                    .foregroundStyle(Color.primary)
+                Spacer(minLength: 8)
+                CheckBox(isOn: configuration.isOn)
+            }
+            .contentShape(.rect)
+        }
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
+    }
+}
+
+extension ToggleStyle where Self == BoxToggleStyle {
+    static var box: BoxToggleStyle { BoxToggleStyle() }
+}
+
+/// The system's switch in the accent color: iOS draws it green otherwise.
+/// Set once on the whole app, so the bars' buttons keep their own color.
+struct AccentSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration)
+            .toggleStyle(.switch)
+            .tint(Theme.switchTint)
+    }
+}
+
+extension ToggleStyle where Self == AccentSwitchStyle {
+    static var accentSwitch: AccentSwitchStyle { AccentSwitchStyle() }
+}
+
+/// One of a few options, as the view tabs show it: a gray capsule, the
+/// option chosen on a lighter one that slides to the next.
+struct CapsulePicker<Value: Hashable>: View {
+    let options: [Value]
+    @Binding var selection: Value
+    /// What VoiceOver reads for an option, when its title is not enough.
+    let spokenTitle: (Value) -> String
+    /// Each option's symbol, shown in place of its title, as on the Mac.
+    var symbol: ((Value) -> String)?
+    let title: (Value) -> String
+    @Namespace private var namespace
+
+    init(
+        _ options: [Value], selection: Binding<Value>,
+        spokenTitle: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
+        title: @escaping (Value) -> String
+    ) {
+        self.options = options
+        _selection = selection
+        self.spokenTitle = spokenTitle ?? title
+        self.symbol = symbol
+        self.title = title
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                let isOn = option == selection
+                Button {
+                    withAnimation(Theme.motion) { selection = option }
+                } label: {
+                    Group {
+                        if let symbol {
+                            // 44 points wide with its padding, as a symbol is narrow.
+                            Image(systemName: symbol(option))
+                                .frame(minWidth: 24)
+                        } else {
+                            Text(title(option))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isOn ? Color.primary : Theme.secondaryText)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: Theme.pillHeight - 4)
+                    .background {
+                        if isOn {
+                            ChosenCapsule()
+                                .matchedGeometryEffect(id: "chosen", in: namespace)
+                        }
+                    }
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(spokenTitle(option))
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Theme.fill, in: .capsule)
+    }
+}
+
+// MARK: Values
+
+/// A Select or Multi-select value or a tag, as on the Mac: a soft fill of
+/// its color, the text in a deeper shade of it.
+struct TagChip: View {
+    @Environment(\.colorScheme) private var scheme
+    let tag: String
+    let color: Color
+
+    var body: some View {
+        let dark = scheme == .dark
+        Text(tag)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Self.ink(color, dark: dark))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 22)
+            .background(color.opacity(dark ? 0.22 : 0.16), in: .capsule)
+    }
+
+    /// The color blended toward black in light mode, toward white in dark
+    /// mode, so it reads on its own tint.
+    static func ink(_ color: Color, dark: Bool) -> Color {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
+        let fraction: CGFloat = dark ? 0.45 : 0.42
+        let target: CGFloat = dark ? 1 : 0
+        func mix(_ value: CGFloat) -> CGFloat { value + (target - value) * fraction }
+        return Color(red: mix(red), green: mix(green), blue: mix(blue))
+    }
+}
+
+/// After a note's title, what sets it apart, as on the Mac: a small "PDF"
+/// on a PDF, its extension on an image ("PNG", "JPG"), a padlock on a
+/// locked note. Notes have none.
+struct KindMark: View {
+    let item: BaseItem
+
+    var body: some View {
+        if item.isLocked {
+            Image(systemName: item.isClosed ? "lock.fill" : "lock.open")
+                .font(.caption2)
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityLabel("Locked")
+        } else if let badge = item.fileBadge {
+            Text(verbatim: badge)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(Theme.fill, in: .capsule)
+        }
+    }
+}
+
+struct StarsView: View {
+    let value: Int
+    let max: Int
+    /// At the default text size; the stars grow with the text.
+    var size: CGFloat = 12
+    var onSet: ((Int?) -> Void)?
+    @ScaledMetric private var scale: CGFloat = 1
+
+    var body: some View {
+        HStack(spacing: onSet == nil ? 2 : 6) {
+            ForEach(1...Swift.max(1, max), id: \.self) { star in
+                Image(systemName: "star.fill")
+                    .font(.system(size: size * scale))
+                    .foregroundStyle(star <= value ? Theme.star : Theme.emptyStar)
+                    .contentShape(.rect)
+                    .onTapGesture {
+                        onSet?(star == value ? nil : star)
+                    }
+            }
+        }
+    }
+}
+
+/// A base's mark: the emoji or the Apple symbol chosen for it, a symbol in
+/// the base's color, or a database until one is chosen, as on the Mac.
+struct BaseIcon: View {
+    let color: Color
+    /// The icon's text in `base.json`.
+    var icon: String?
+    var size: CGFloat = 15
+
+    var body: some View {
+        switch IconChoice(icon) ?? .baseDefault {
+        case .emoji(let emoji):
+            Text(emoji)
+                .font(.system(size: size))
+                .fixedSize()
+        case .symbol(let name):
+            Image(systemName: name)
+                .font(.system(size: size * 0.95))
+                .foregroundStyle(color)
+                .fixedSize()
+        }
+    }
+}

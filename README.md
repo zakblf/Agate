@@ -1,0 +1,47 @@
+# Agate
+
+A simple notes app for Mac and iPhone. Notes are Markdown files in folders you own, grouped in bases with views you shape (list, table, cards, kanban, checklist). Agate syncs reliably through iCloud Drive, encrypts what you choose, and sends nothing anywhere.
+
+- Interface rules, to read before touching the design: [docs/DESIGN.md](docs/DESIGN.md)
+- Brand (icon, colors, type): [docs/BRAND.md](docs/BRAND.md)
+- Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md) ([en français](docs/PRIVACY.fr.md))
+- Targets macOS 26 and iOS 26 (Liquid Glass), in Swift and SwiftUI
+- Status: v1, in daily use on Mac and iPhone; a TestFlight beta is next
+
+## Building the app
+
+You need Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+
+```sh
+xcodegen generate
+open Agate.xcodeproj
+```
+
+Then ⌘R in Xcode. The apps are signed with the team in `project.yml` (`DEVELOPMENT_TEAM`): replace it with yours.
+
+The Xcode project isn't checked in: it is generated from `project.yml`. Run `xcodegen generate` again after adding or removing a file.
+
+## How the code is laid out
+
+| Folder | What's in it |
+| --- | --- |
+| `Packages/VaultKit` | All the logic, without interface: reading and writing notes, `base.json`, the SQLite index and search, watching the folder, encryption. Tested with `swift test`. |
+| `App/Agate` | The Mac app, in SwiftUI and AppKit: sidebar, List, Table, Cards, Kanban and Checklist views, note panel, Markdown editor. |
+| `App/AgateMobile` | The iPhone app, in SwiftUI and UIKit. |
+| `App/AgateShare` | The iPhone Share extension, to save a web page or some text as a note in a base. |
+| `App/Shared` | What both apps share: Markdown rendering, tables, colors and icons, translations. |
+| `docs` | The design system, the brand, the privacy policy and the speed measurements (`docs/perf`). |
+| `scripts` | Demo and benchmark vaults, the speed measurements of both apps, and the CI build script. |
+
+## Tests
+
+```sh
+cd Packages/VaultKit
+swift test
+```
+
+CI runs these tests and builds both apps on every pull request that is ready for review, and runs the Mac app's benchmark on a 2,000-note vault every Monday or on demand (`.github/workflows/ci.yml`).
+
+## License
+
+The code is under the [MIT license](LICENSE). The name Agate, its icon and its logo are not: please don't publish a copy of the app under them. The code Agate includes from others is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

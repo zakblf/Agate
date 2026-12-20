@@ -1,0 +1,193 @@
+name: Agate
+options:
+  bundleIdPrefix: com.zakblf
+  deploymentTarget:
+    macOS: "26.0"
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+packages:
+  VaultKit:
+    path: Packages/VaultKit
+  # Code blocks colored by their language: Shiki's grammars, in Swift,
+  # no JavaScript (CodeHighlighter).
+  ShikiSwift:
+    url: https://github.com/fayazara/shiki-swift
+    exactVersion: 0.1.2
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: Z4UDHD3UT6
+    # Every String(localized:) and SwiftUI text goes into the catalogs.
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+
+targets:
+  Agate:
+    type: application
+    platform: macOS
+    # A shared scheme, so Xcode and xcodebuild find it after each generate.
+    scheme: {}
+    sources:
+      - path: App/Agate
+      - path: App/Shared
+      # The pebbles of the other accent colors, for the Dock (AppIconChoice).
+      - path: App/AgateMobile/Icons
+    dependencies:
+      - package: VaultKit
+      - package: ShikiSwift
+        product: Shiki
+    # Only the code languages Agate colors (scripts/shiki-languages.txt):
+    # ShikiSwift ships 260 grammars and 65 themes. Each file left out is
+    # declared, so the script sandbox lets the phase delete it.
+    postBuildScripts:
+      - name: Leave out unused code languages
+        script: |
+          count=0
+          while IFS= read -r file; do
+            case "$file" in ""|\#*) continue ;; esac
+            if [ -e "$file" ]; then rm -f "$file" && count=$((count + 1)); fi
+          done < "$SCRIPT_OUTPUT_FILE_LIST_0"
+          echo "Shiki: left out $count files"
+        # After the bundle is copied, also when a build copies it again.
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ShikiSwift_Shiki.bundle
+        outputFileLists:
+          - $(SRCROOT)/scripts/shiki-unused.xcfilelist
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zakblf.agate
+        # Where the Shiki bundle's files are in the built app.
+        SHIKI_RESOURCES: $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ShikiSwift_Shiki.bundle/Contents/Resources
+        PRODUCT_NAME: Agate
+        GENERATE_INFOPLIST_FILE: YES
+        # Merged with the generated one: the folders the Dock lists.
+        INFOPLIST_FILE: App/Agate/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Agate
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        CODE_SIGN_ENTITLEMENTS: App/Agate/Agate.entitlements
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Coral AppIcon-Rose AppIcon-Lilac AppIcon-Sky AppIcon-Mint AppIcon-Honey AppIcon-Ash AppIcon-Ink AppIcon-White AppIcon-Black"
+        # The alternate icons are in the catalog because they are listed
+        # above. Space over speed: the glass icons, about 1 MB each in
+        # every appearance, weigh 9% less.
+        ASSETCATALOG_COMPILER_OPTIMIZATION: space
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+  AgateMobile:
+    type: application
+    platform: iOS
+    scheme: {}
+    deploymentTarget: "26.0"
+    sources:
+      - path: App/AgateMobile
+      - path: App/Shared
+    dependencies:
+      # A dynamic library, in the app's Frameworks, where the Share
+      # extension loads it too.
+      - package: VaultKit
+        product: VaultKitShared
+        embed: true
+      - package: ShikiSwift
+        product: Shiki
+      # "Agate" in the Share menu, embedded in the app.
+      - target: AgateShare
+    # Only the code languages Agate colors (scripts/shiki-languages.txt):
+    # ShikiSwift ships 260 grammars and 65 themes. Each file left out is
+    # declared, so the script sandbox lets the phase delete it.
+    postBuildScripts:
+      - name: Leave out unused code languages
+        script: |
+          count=0
+          while IFS= read -r file; do
+            case "$file" in ""|\#*) continue ;; esac
+            if [ -e "$file" ]; then rm -f "$file" && count=$((count + 1)); fi
+          done < "$SCRIPT_OUTPUT_FILE_LIST_0"
+          echo "Shiki: left out $count files"
+        # After the bundle is copied, also when a build copies it again.
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ShikiSwift_Shiki.bundle
+        outputFileLists:
+          - $(SRCROOT)/scripts/shiki-unused.xcfilelist
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zakblf.agate.ios
+        # Where the Shiki bundle's files are in the built app.
+        SHIKI_RESOURCES: $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ShikiSwift_Shiki.bundle
+        # The app group shared with "Agate" in Share.
+        CODE_SIGN_ENTITLEMENTS: App/AgateMobile/AgateMobile.entitlements
+        PRODUCT_NAME: Agate
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Agate
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Agate uses Face ID to unlock your encrypted notes."
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # One pebble per accent color, picked in Settings (AppIconChoice).
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Coral AppIcon-Rose AppIcon-Lilac AppIcon-Sky AppIcon-Mint AppIcon-Honey AppIcon-Ash AppIcon-Ink AppIcon-White AppIcon-Black"
+        # The alternate icons are in the catalog because they are listed
+        # above. Space over speed: the glass icons, about 1 MB each in
+        # every appearance, weigh 9% less.
+        ASSETCATALOG_COMPILER_OPTIMIZATION: space
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+  # "Agate" in the Share menu: a sheet that reads the page shared (in
+  # Safari, with Share.js, built in Save to Agate) and writes the note
+  # straight into the vault. Shares the app's field rows and controls,
+  # none of which reads the app's model.
+  AgateShare:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: App/AgateShare
+        excludes: ["Share.js", "Info.plist", "*.entitlements"]
+      - path: App/AgateShare/Share.js
+        buildPhase: resources
+      - path: App/AgateMobile/SavedVault.swift
+      - path: App/AgateMobile/ShareSettings.swift
+      - path: App/AgateMobile/Theme.swift
+      - path: App/AgateMobile/Views/Controls.swift
+      - path: App/AgateMobile/Views/FieldRows.swift
+      - path: App/AgateMobile/Views/CoverImage.swift
+      - path: App/Shared/AccentChoice.swift
+      - path: App/Shared/PageTint.swift
+      - path: App/Shared/BaseColor.swift
+      - path: App/Shared/FieldSymbols.swift
+      - path: App/Shared/FieldVisibilityTitles.swift
+      - path: App/Shared/WebImageStore.swift
+      - path: App/Shared/PDFCover.swift
+      - path: App/Shared/Localizable.xcstrings
+    dependencies:
+      # Linked, not embedded: the extension loads the app's copy.
+      - package: VaultKit
+        product: VaultKitShared
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zakblf.agate.ios.share
+        PRODUCT_NAME: AgateShare
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: App/AgateShare/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Agate
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Agate uses Face ID to unlock your encrypted notes."
+        CODE_SIGN_ENTITLEMENTS: App/AgateShare/AgateShare.entitlements
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: YES

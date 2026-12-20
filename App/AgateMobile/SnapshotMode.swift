@@ -1,0 +1,121 @@
+import Foundation
+import VaultKit
+
+/// Lets a script take screenshots of the iPhone app in the simulator. A
+/// debug build launched with `AGATE_SNAPSHOT` set to a screen's name opens
+/// `AGATE_DEMO_VAULT` (made by `scripts/make_demo_vault.py`) and shows that
+/// screen; the script takes the picture with `xcrun simctl io booted
+/// screenshot`, then launches the app again for the next one. Light or
+/// dark is the simulator's own setting.
+///
+/// The screens: `home`, `bases`, `search`, Reads as a `list`, `table`,
+/// `cards` or `kanban`, Reminders as a `checklist` or a
+/// `table-checkboxes`, `empty` (Cryptocurrency, once the script has
+/// emptied its folder), `note` (Dune), `note-checkbox` (a reminder),
+/// `options` and `options-fields` over Reads, `settings`, `icon` (Reads'
+/// icon), `lock`, `import` (an import's report), `conflict` (the banner)
+/// and `welcome`.
+enum SnapshotMode {
+    /// The screen asked for; nil in a normal launch.
+    static let screen: String? = {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["AGATE_SNAPSHOT"]
+        #else
+        nil
+        #endif
+    }()
+
+    /// Where a screen is: its tab, what the Bases tab shows on top of its
+    /// list, the base's view, and the page of Options open over it.
+    private struct Scene {
+        var tab: AppTab = .home
+        var path: [Route] = []
+        var view: (base: String, id: String)?
+        var options: [OptionsPage]?
+    }
+
+    private static let current: Scene? = screen.map(scene(named:))
+
+    private static func scene(named name: String) -> Scene {
+        switch name {
+        case "bases", "rename":
+            Scene(tab: .bases)
+        case "search":
+            Scene(tab: .search)
+        case "list", "table", "cards", "kanban":
+            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: name))
+        case "checklist":
+            Scene(tab: .bases, path: [.base("Reminders")], view: (base: "Reminders", id: "checklist"))
+        case "table-checkboxes":
+            // The view is added by `run`, the first time.
+            Scene(tab: .bases, path: [.base("Reminders")], view: (base: "Reminders", id: "table"))
+        case "empty":
+            Scene(tab: .bases, path: [.base("Cryptocurrency")], view: (base: "Cryptocurrency", id: "list"))
+        case "note":
+            Scene(tab: .bases, path: [.base("Reads"), .note("Reads/Dune.md")])
+        case "note-checkbox":
+            Scene(tab: .bases, path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
+        case "options":
+            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [])
+        case "options-fields":
+            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [.fields])
+        default:
+            // Home, and what opens over it.
+            Scene()
+        }
+    }
+
+    /// The tab the app opens on.
+    static var tab: AppTab { current?.tab ?? .home }
+    /// The screens the Bases tab opens with on top of its list.
+    static var basesPath: [Route] { current?.path ?? [] }
+    /// Whether a base's screen opens with its Options.
+    static var opensOptions: Bool { current?.options != nil }
+    /// The pages of Options open at first, past its first.
+    static var optionsPath: [OptionsPage] { current?.options ?? [] }
+
+    /// Opens the demo vault and what the screen needs on top of the tabs.
+    @MainActor
+    static func run(_ model: MobileModel) async {
+        guard let screen, screen != "welcome",
+              let vault = ProcessInfo.processInfo.environment["AGATE_DEMO_VAULT"]
+        else { return }
+        await model.openPicked(URL(fileURLWithPath: vault, isDirectory: true))
+        // The bases are read once the vault is open.
+        for _ in 0..<50 where model.sidebar.isEmpty {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        if screen == "table-checkboxes", let node = model.node(id: "Reminders"),
+           model.config(of: node)?.views.contains(where: { $0.id == "table" }) == false {
+            await model.addView(.table, to: node)
+        }
+        if let view = current?.view, let node = model.node(id: view.base) {
+            model.selectView(view.id, in: node)
+        }
+        switch screen {
+        case "settings":
+            model.showsSettings = true
+        case "icon":
+            model.basePrompt = .icon("Reads")
+        case "rename":
+            // The Bases tab, its capsule over it.
+            model.basePrompt = .rename("Reads")
+        case "lock":
+            model.isAppLocked = true
+        case "import":
+            var report = VaultConverter.Report()
+            report.bases = ["Reads", "Shows", "Recipes"]
+            report.notes = 128
+            report.attachments = 34
+            report.linksRewritten = 212
+            report.notesTagged = 57
+            report.templates = 3
+            report.skipped = ["Board.canvas"]
+            model.importReport = report
+        case "conflict":
+            model.conflictNotice = ["Reads/Dune (conflict iPhone 2026-10-04).md"]
+        default:
+            break
+        }
+    }
+}

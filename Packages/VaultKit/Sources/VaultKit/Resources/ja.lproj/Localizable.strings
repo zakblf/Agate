@@ -1,0 +1,204 @@
+/* No comment provided by engineer. */
+"“%@” already exists." = "「%@」はすでに存在します。";
+
+/* No comment provided by engineer. */
+"“%@” could not be decrypted. The file may be damaged." = "「%@」を復号できませんでした。ファイルが破損している可能性があります。";
+
+/* No comment provided by engineer. */
+"“%@” is not a base." = "「%@」はベースではありません。";
+
+/* No comment provided by engineer. */
+"“%@” is not a folder." = "「%@」はフォルダではありません。";
+
+/* No comment provided by engineer. */
+"“%@” is not a valid name." = "「%@」は有効な名前ではありません。";
+
+/* No comment provided by engineer. */
+"“%@” is not one of the recovery key words." = "「%@」は復旧キーの単語ではありません。";
+
+/* No comment provided by engineer. */
+"“done”" = "「完了」";
+
+/* No comment provided by engineer. */
+"%@ (Other Version)" = "%@（別のバージョン）";
+
+/* No comment provided by engineer. */
+"%@ %@" = "%1$@ %2$@";
+
+/* No comment provided by engineer. */
+"%@ %@ %@" = "%1$@ %2$@ %3$@";
+
+/* No comment provided by engineer. */
+"%@ +%lld" = "%1$@ +%2$lld";
+
+/* No comment provided by engineer. */
+"%@: %@" = "%1$@：%2$@";
+
+/* No comment provided by engineer. */
+"%lld filters" = "%lld個のフィルタ";
+
+/* No comment provided by engineer. */
+"Cards" = "カード";
+
+/* No comment provided by engineer. */
+"Checkbox" = "チェックボックス";
+
+/* No comment provided by engineer. */
+"Checklist" = "チェックリスト";
+
+/* No comment provided by engineer. */
+"Columns" = "列";
+
+/* No comment provided by engineer. */
+"contains" = "が次を含む";
+
+/* No comment provided by engineer. */
+"Cover" = "カバー";
+
+/* No comment provided by engineer. */
+"Created" = "作成日";
+
+/* No comment provided by engineer. */
+"Date" = "日付";
+
+/* No comment provided by engineer. */
+"Encryption is already set up for this vault, maybe on another device. Enter its recovery key." = "この保管庫ではすでに暗号化が設定されています（別のデバイスで設定された可能性があります）。復旧キーを入力してください。";
+
+/* No comment provided by engineer. */
+"Encryption is not set up for this vault yet." = "この保管庫ではまだ暗号化が設定されていません。";
+
+/* No comment provided by engineer. */
+"Faces" = "顔";
+"Smileys & People" = "スマイリーと人々";
+"Animals & Nature" = "動物と自然";
+"Food & Drink" = "食べ物と飲み物";
+"Activity" = "アクティビティ";
+"Travel & Places" = "旅行と場所";
+"Objects" = "物";
+"Flags" = "旗";
+
+/* No comment provided by engineer. */
+"Group" = "グループ";
+
+/* No comment provided by engineer. */
+"Image" = "イメージ";
+
+/* No comment provided by engineer. */
+"Images can’t be added to an encrypted note: they would be saved in clear." = "暗号化されたノートにはイメージを追加できません。暗号化されずに保存されてしまうためです。";
+
+/* No comment provided by engineer. */
+"is" = "が次と一致";
+
+/* No comment provided by engineer. */
+"is after" = "が次より後";
+
+/* No comment provided by engineer. */
+"is before" = "が次より前";
+
+/* No comment provided by engineer. */
+"is empty" = "が空";
+
+/* No comment provided by engineer. */
+"is not" = "が次と一致しない";
+
+/* No comment provided by engineer. */
+"is not empty" = "が空ではない";
+
+/* No comment provided by engineer. */
+"Kanban" = "かんばん";
+
+/* No comment provided by engineer. */
+"Landscape" = "横長";
+
+/* No comment provided by engineer. */
+"List" = "リスト";
+
+/* No comment provided by engineer. */
+"Locked base" = "ロックされたベース";
+
+/* No comment provided by engineer. */
+"Locked note" = "ロックされたノート";
+
+/* No comment provided by engineer. */
+"Modified" = "変更日";
+
+/* No comment provided by engineer. */
+"Multi-select" = "複数選択";
+
+/* No comment provided by engineer. */
+"None" = "なし";
+
+/* No comment provided by engineer. */
+"Note link" = "ノートリンク";
+
+/* No comment provided by engineer. */
+"Number" = "数値";
+
+/* No comment provided by engineer. */
+"Portrait" = "縦長";
+
+/* No comment provided by engineer. */
+"Rating" = "評価";
+
+/* No comment provided by engineer. */
+"Select" = "選択";
+
+/* No comment provided by engineer. */
+"Square" = "正方形";
+
+/* No comment provided by engineer. */
+"Suggested" = "候補";
+
+/* No comment provided by engineer. */
+"Symbols" = "記号";
+
+/* No comment provided by engineer. */
+"Table" = "テーブル";
+
+/* No comment provided by engineer. */
+"Text" = "テキスト";
+
+/* No comment provided by engineer. */
+"The keychain refused the vault key (error %d)." = "キーチェーンが保管庫のキーを拒否しました（エラー%d）。";
+
+/* No comment provided by engineer. */
+"The note is locked, but these files could not be removed and are still readable: %@. Delete them in the Finder or Files." = "ノートはロックされましたが、次のファイルを削除できず、読める状態のままです：%@。Finderまたは「ファイル」で削除してください。";
+
+/* No comment provided by engineer. */
+"The note is locked, but these images stay readable, since other notes show them too: %@. To hide them, keep each image in one locked note only." = "ノートはロックされましたが、次のイメージはほかのノートでも表示されているため、読める状態のままです：%@。隠すには、各イメージを1つのロックされたノートだけで使ってください。";
+
+/* No comment provided by engineer. */
+"The note moved, but these images could not come with it, and it no longer shows them: %@. Copy them into its new base’s .assets folder." = "ノートは移動しましたが、次のイメージは一緒に移動できず、表示されなくなりました：%@。新しいベースの.assetsフォルダにコピーしてください。";
+
+/* No comment provided by engineer. */
+"The properties of “%@” can’t be read. Correct them in the note’s text first." = "「%@」のプロパティを読み込めません。先にノートのテキストで修正してください。";
+
+/* No comment provided by engineer. */
+"This key does not open this vault." = "このキーではこの保管庫を開けません。";
+
+/* No comment provided by engineer. */
+"This note is locked. Unlock it to change its text." = "このノートはロックされています。テキストを変更するにはロックを解除してください。";
+
+/* No comment provided by engineer. */
+"This recovery key is not valid. Check the order of the 24 words." = "この復旧キーは無効です。24語の順番を確認してください。";
+
+/* No comment provided by engineer. */
+"This was locked by an early build of Agate, which this version no longer opens. Choose Remove Lock to put it back in clear, then lock it again." = "これは初期のバージョンのAgateでロックされたもので、このバージョンでは開けません。「ロックを外す」を選んで暗号化を解除してから、もう一度ロックしてください。";
+
+/* No comment provided by engineer. */
+"Title" = "タイトル";
+
+/* No comment provided by engineer. */
+"Untitled" = "名称未設定";
+
+/* No comment provided by engineer. */
+"URL" = "URL";
+
+/* Save to Agate, the browser extension */
+"This link can’t be read. Nothing was saved." = "このリンクは読み取れません。何も保存されていません。";
+"This page comes from a newer version of the extension. Update Agate." = "このページは新しいバージョンの拡張機能から送られました。Agate をアップデートしてください。";
+"A request to save a page was refused: its key doesn’t match. Copy the configuration into the extension again." = "ページ保存のリクエストを拒否しました。キーが一致しません。構成をもう一度拡張機能にコピーしてください。";
+"The page waiting in the clipboard was replaced before Agate could read it. Save it again." = "クリップボードで待機していたページは、Agate が読み取る前に置き換えられました。もう一度保存してください。";
+"Agate can’t find the vault this page was sent to. Copy the configuration into the extension again." = "このページの送信先の保管庫が見つかりません。構成をもう一度拡張機能にコピーしてください。";
+"Agate can’t find the base “%@”." = "ベース“%@”が見つかりません。";
+"The base is locked, but its copy in clear could not be deleted yet: %@. Agate deletes it the next time this vault opens." = "ベースはロックされましたが、暗号化されていないコピーをまだ削除できませんでした: %@。次にこの保管庫を開いたときに Agate が削除します。";

@@ -1,0 +1,204 @@
+/* No comment provided by engineer. */
+"“%@” already exists." = "«%@» ya existe.";
+
+/* No comment provided by engineer. */
+"“%@” could not be decrypted. The file may be damaged." = "No se pudo descifrar «%@». Puede que el archivo esté dañado.";
+
+/* No comment provided by engineer. */
+"“%@” is not a base." = "«%@» no es una base.";
+
+/* No comment provided by engineer. */
+"“%@” is not a folder." = "«%@» no es una carpeta.";
+
+/* No comment provided by engineer. */
+"“%@” is not a valid name." = "«%@» no es un nombre válido.";
+
+/* No comment provided by engineer. */
+"“%@” is not one of the recovery key words." = "«%@» no es una de las palabras de la clave de recuperación.";
+
+/* No comment provided by engineer. */
+"“done”" = "«hecho»";
+
+/* No comment provided by engineer. */
+"%@ (Other Version)" = "%@ (otra versión)";
+
+/* No comment provided by engineer. */
+"%@ %@" = "%1$@ %2$@";
+
+/* No comment provided by engineer. */
+"%@ %@ %@" = "%1$@ %2$@ %3$@";
+
+/* No comment provided by engineer. */
+"%@ +%lld" = "%1$@ +%2$lld";
+
+/* No comment provided by engineer. */
+"%@: %@" = "%1$@: %2$@";
+
+/* No comment provided by engineer. */
+"%lld filters" = "%lld filtros";
+
+/* No comment provided by engineer. */
+"Cards" = "Tarjetas";
+
+/* No comment provided by engineer. */
+"Checkbox" = "Casilla";
+
+/* No comment provided by engineer. */
+"Checklist" = "Lista de comprobación";
+
+/* No comment provided by engineer. */
+"Columns" = "Columnas";
+
+/* No comment provided by engineer. */
+"contains" = "contiene";
+
+/* No comment provided by engineer. */
+"Cover" = "Portada";
+
+/* No comment provided by engineer. */
+"Created" = "Creación";
+
+/* No comment provided by engineer. */
+"Date" = "Fecha";
+
+/* No comment provided by engineer. */
+"Encryption is already set up for this vault, maybe on another device. Enter its recovery key." = "El cifrado ya está configurado para esta bóveda, quizá en otro dispositivo. Introduce su clave de recuperación.";
+
+/* No comment provided by engineer. */
+"Encryption is not set up for this vault yet." = "El cifrado aún no está configurado para esta bóveda.";
+
+/* No comment provided by engineer. */
+"Faces" = "Caras";
+"Smileys & People" = "Emoticonos y personas";
+"Animals & Nature" = "Animales y naturaleza";
+"Food & Drink" = "Comida y bebida";
+"Activity" = "Actividades";
+"Travel & Places" = "Viajes y lugares";
+"Objects" = "Objetos";
+"Flags" = "Banderas";
+
+/* No comment provided by engineer. */
+"Group" = "Grupo";
+
+/* No comment provided by engineer. */
+"Image" = "Imagen";
+
+/* No comment provided by engineer. */
+"Images can’t be added to an encrypted note: they would be saved in clear." = "No se pueden añadir imágenes a una nota cifrada: se guardarían sin cifrar.";
+
+/* No comment provided by engineer. */
+"is" = "es";
+
+/* No comment provided by engineer. */
+"is after" = "es posterior a";
+
+/* No comment provided by engineer. */
+"is before" = "es anterior a";
+
+/* No comment provided by engineer. */
+"is empty" = "está vacío";
+
+/* No comment provided by engineer. */
+"is not" = "no es";
+
+/* No comment provided by engineer. */
+"is not empty" = "no está vacío";
+
+/* No comment provided by engineer. */
+"Kanban" = "Kanban";
+
+/* No comment provided by engineer. */
+"Landscape" = "Horizontal";
+
+/* No comment provided by engineer. */
+"List" = "Lista";
+
+/* No comment provided by engineer. */
+"Locked base" = "Base bloqueada";
+
+/* No comment provided by engineer. */
+"Locked note" = "Nota bloqueada";
+
+/* No comment provided by engineer. */
+"Modified" = "Modificación";
+
+/* No comment provided by engineer. */
+"Multi-select" = "Selección múltiple";
+
+/* No comment provided by engineer. */
+"None" = "Ninguno";
+
+/* No comment provided by engineer. */
+"Note link" = "Enlace a nota";
+
+/* No comment provided by engineer. */
+"Number" = "Número";
+
+/* No comment provided by engineer. */
+"Portrait" = "Vertical";
+
+/* No comment provided by engineer. */
+"Rating" = "Valoración";
+
+/* No comment provided by engineer. */
+"Select" = "Selección";
+
+/* No comment provided by engineer. */
+"Square" = "Cuadrado";
+
+/* No comment provided by engineer. */
+"Suggested" = "Sugeridos";
+
+/* No comment provided by engineer. */
+"Symbols" = "Símbolos";
+
+/* No comment provided by engineer. */
+"Table" = "Tabla";
+
+/* No comment provided by engineer. */
+"Text" = "Texto";
+
+/* No comment provided by engineer. */
+"The keychain refused the vault key (error %d)." = "El llavero rechazó la clave de la bóveda (error %d).";
+
+/* No comment provided by engineer. */
+"The note is locked, but these files could not be removed and are still readable: %@. Delete them in the Finder or Files." = "La nota está bloqueada, pero estos archivos no se pudieron eliminar y siguen siendo legibles: %@. Elimínalos en el Finder o en Archivos.";
+
+/* No comment provided by engineer. */
+"The note is locked, but these images stay readable, since other notes show them too: %@. To hide them, keep each image in one locked note only." = "La nota está bloqueada, pero estas imágenes siguen siendo legibles porque otras notas también las muestran: %@. Para ocultarlas, deja cada imagen en una sola nota bloqueada.";
+
+/* No comment provided by engineer. */
+"The note moved, but these images could not come with it, and it no longer shows them: %@. Copy them into its new base’s .assets folder." = "La nota se movió, pero estas imágenes no pudieron ir con ella y ya no las muestra: %@. Cópialas en la carpeta .assets de su nueva base.";
+
+/* No comment provided by engineer. */
+"The properties of “%@” can’t be read. Correct them in the note’s text first." = "No se pueden leer las propiedades de «%@». Corrígelas primero en el texto de la nota.";
+
+/* No comment provided by engineer. */
+"This key does not open this vault." = "Esta clave no abre esta bóveda.";
+
+/* No comment provided by engineer. */
+"This note is locked. Unlock it to change its text." = "Esta nota está bloqueada. Desbloquéala para cambiar su texto.";
+
+/* No comment provided by engineer. */
+"This recovery key is not valid. Check the order of the 24 words." = "Esta clave de recuperación no es válida. Comprueba el orden de las 24 palabras.";
+
+/* No comment provided by engineer. */
+"This was locked by an early build of Agate, which this version no longer opens. Choose Remove Lock to put it back in clear, then lock it again." = "Esto se bloqueó con una versión antigua de Agate que esta versión ya no abre. Elige Quitar bloqueo para dejarlo sin cifrar y luego vuelve a bloquearlo.";
+
+/* No comment provided by engineer. */
+"Title" = "Título";
+
+/* No comment provided by engineer. */
+"Untitled" = "Sin título";
+
+/* No comment provided by engineer. */
+"URL" = "URL";
+
+/* Save to Agate, the browser extension */
+"This link can’t be read. Nothing was saved." = "Este enlace no se puede leer. No se guardó nada.";
+"This page comes from a newer version of the extension. Update Agate." = "Esta página viene de una versión más reciente de la extensión. Actualiza Agate.";
+"A request to save a page was refused: its key doesn’t match. Copy the configuration into the extension again." = "Se rechazó una solicitud para guardar una página: su clave no coincide. Vuelve a copiar la configuración en la extensión.";
+"The page waiting in the clipboard was replaced before Agate could read it. Save it again." = "La página que esperaba en el portapapeles se reemplazó antes de que Agate pudiera leerla. Vuelve a guardarla.";
+"Agate can’t find the vault this page was sent to. Copy the configuration into the extension again." = "Agate no encuentra la bóveda a la que se envió esta página. Vuelve a copiar la configuración en la extensión.";
+"Agate can’t find the base “%@”." = "Agate no encuentra la base «%@».";
+"The base is locked, but its copy in clear could not be deleted yet: %@. Agate deletes it the next time this vault opens." = "La base está bloqueada, pero su copia sin cifrar aún no se ha podido eliminar: %@. Agate la eliminará la próxima vez que se abra esta bóveda.";

@@ -1,0 +1,204 @@
+/* No comment provided by engineer. */
+"“%@” already exists." = "“%@”已存在。";
+
+/* No comment provided by engineer. */
+"“%@” could not be decrypted. The file may be damaged." = "无法解密“%@”。文件可能已损坏。";
+
+/* No comment provided by engineer. */
+"“%@” is not a base." = "“%@”不是数据库。";
+
+/* No comment provided by engineer. */
+"“%@” is not a folder." = "“%@”不是文件夹。";
+
+/* No comment provided by engineer. */
+"“%@” is not a valid name." = "“%@”不是有效的名称。";
+
+/* No comment provided by engineer. */
+"“%@” is not one of the recovery key words." = "“%@”不是恢复密钥中的词。";
+
+/* No comment provided by engineer. */
+"“done”" = "“已完成”";
+
+/* No comment provided by engineer. */
+"%@ (Other Version)" = "%@（其他版本）";
+
+/* No comment provided by engineer. */
+"%@ %@" = "%1$@ %2$@";
+
+/* No comment provided by engineer. */
+"%@ %@ %@" = "%1$@ %2$@ %3$@";
+
+/* No comment provided by engineer. */
+"%@ +%lld" = "%1$@ +%2$lld";
+
+/* No comment provided by engineer. */
+"%@: %@" = "%1$@：%2$@";
+
+/* No comment provided by engineer. */
+"%lld filters" = "%lld个筛选条件";
+
+/* No comment provided by engineer. */
+"Cards" = "卡片";
+
+/* No comment provided by engineer. */
+"Checkbox" = "复选框";
+
+/* No comment provided by engineer. */
+"Checklist" = "核对清单";
+
+/* No comment provided by engineer. */
+"Columns" = "列";
+
+/* No comment provided by engineer. */
+"contains" = "包含";
+
+/* No comment provided by engineer. */
+"Cover" = "封面";
+
+/* No comment provided by engineer. */
+"Created" = "创建时间";
+
+/* No comment provided by engineer. */
+"Date" = "日期";
+
+/* No comment provided by engineer. */
+"Encryption is already set up for this vault, maybe on another device. Enter its recovery key." = "此仓库已设置加密，可能是在其他设备上设置的。请输入其恢复密钥。";
+
+/* No comment provided by engineer. */
+"Encryption is not set up for this vault yet." = "此仓库尚未设置加密。";
+
+/* No comment provided by engineer. */
+"Faces" = "表情";
+"Smileys & People" = "笑脸与人物";
+"Animals & Nature" = "动物与自然";
+"Food & Drink" = "食物与饮料";
+"Activity" = "活动";
+"Travel & Places" = "旅行与地点";
+"Objects" = "物体";
+"Flags" = "旗帜";
+
+/* No comment provided by engineer. */
+"Group" = "分组";
+
+/* No comment provided by engineer. */
+"Image" = "图像";
+
+/* No comment provided by engineer. */
+"Images can’t be added to an encrypted note: they would be saved in clear." = "无法将图像添加到加密笔记中：它们会以未加密方式存储。";
+
+/* No comment provided by engineer. */
+"is" = "是";
+
+/* No comment provided by engineer. */
+"is after" = "晚于";
+
+/* No comment provided by engineer. */
+"is before" = "早于";
+
+/* No comment provided by engineer. */
+"is empty" = "为空";
+
+/* No comment provided by engineer. */
+"is not" = "不是";
+
+/* No comment provided by engineer. */
+"is not empty" = "不为空";
+
+/* No comment provided by engineer. */
+"Kanban" = "看板";
+
+/* No comment provided by engineer. */
+"Landscape" = "横向";
+
+/* No comment provided by engineer. */
+"List" = "列表";
+
+/* No comment provided by engineer. */
+"Locked base" = "已锁定的数据库";
+
+/* No comment provided by engineer. */
+"Locked note" = "已锁定的笔记";
+
+/* No comment provided by engineer. */
+"Modified" = "修改时间";
+
+/* No comment provided by engineer. */
+"Multi-select" = "多选";
+
+/* No comment provided by engineer. */
+"None" = "无";
+
+/* No comment provided by engineer. */
+"Note link" = "笔记链接";
+
+/* No comment provided by engineer. */
+"Number" = "数字";
+
+/* No comment provided by engineer. */
+"Portrait" = "纵向";
+
+/* No comment provided by engineer. */
+"Rating" = "评分";
+
+/* No comment provided by engineer. */
+"Select" = "单选";
+
+/* No comment provided by engineer. */
+"Square" = "正方形";
+
+/* No comment provided by engineer. */
+"Suggested" = "建议";
+
+/* No comment provided by engineer. */
+"Symbols" = "符号";
+
+/* No comment provided by engineer. */
+"Table" = "表格";
+
+/* No comment provided by engineer. */
+"Text" = "文本";
+
+/* No comment provided by engineer. */
+"The keychain refused the vault key (error %d)." = "钥匙串拒绝了仓库密钥（错误%d）。";
+
+/* No comment provided by engineer. */
+"The note is locked, but these files could not be removed and are still readable: %@. Delete them in the Finder or Files." = "笔记已锁定，但以下文件无法移除，仍可读取：%@。请在访达或“文件”中删除它们。";
+
+/* No comment provided by engineer. */
+"The note is locked, but these images stay readable, since other notes show them too: %@. To hide them, keep each image in one locked note only." = "笔记已锁定，但以下图像仍可读取，因为其他笔记也在显示它们：%@。要隐藏它们，请让每张图像只出现在一篇锁定的笔记中。";
+
+/* No comment provided by engineer. */
+"The note moved, but these images could not come with it, and it no longer shows them: %@. Copy them into its new base’s .assets folder." = "笔记已移动，但以下图像无法随之移动，笔记不再显示它们：%@。请将它们拷贝到新数据库的.assets文件夹中。";
+
+/* No comment provided by engineer. */
+"The properties of “%@” can’t be read. Correct them in the note’s text first." = "无法读取“%@”的属性。请先在笔记文本中更正。";
+
+/* No comment provided by engineer. */
+"This key does not open this vault." = "此密钥无法打开此仓库。";
+
+/* No comment provided by engineer. */
+"This note is locked. Unlock it to change its text." = "此笔记已锁定。解锁后才能更改其文本。";
+
+/* No comment provided by engineer. */
+"This recovery key is not valid. Check the order of the 24 words." = "此恢复密钥无效。请检查24个词的顺序。";
+
+/* No comment provided by engineer. */
+"This was locked by an early build of Agate, which this version no longer opens. Choose Remove Lock to put it back in clear, then lock it again." = "这是由早期版本的Agate锁定的，此版本已无法打开。请选择“移除锁定”将其恢复为未加密状态，然后重新锁定。";
+
+/* No comment provided by engineer. */
+"Title" = "标题";
+
+/* No comment provided by engineer. */
+"Untitled" = "未命名";
+
+/* No comment provided by engineer. */
+"URL" = "URL";
+
+/* Save to Agate, the browser extension */
+"This link can’t be read. Nothing was saved." = "无法读取此链接。未存储任何内容。";
+"This page comes from a newer version of the extension. Update Agate." = "此页面来自较新版本的扩展。请更新 Agate。";
+"A request to save a page was refused: its key doesn’t match. Copy the configuration into the extension again." = "已拒绝一个存储页面的请求：密钥不匹配。请将配置重新拷贝到扩展中。";
+"The page waiting in the clipboard was replaced before Agate could read it. Save it again." = "剪贴板中等待的页面在 Agate 读取前已被替换。请重新存储。";
+"Agate can’t find the vault this page was sent to. Copy the configuration into the extension again." = "Agate 找不到此页面发送到的仓库。请将配置重新拷贝到扩展中。";
+"Agate can’t find the base “%@”." = "Agate 找不到数据库“%@”。";
+"The base is locked, but its copy in clear could not be deleted yet: %@. Agate deletes it the next time this vault opens." = "数据库已锁定，但其未加密的副本暂时无法删除：%@。下次打开此仓库时，Agate 会将其删除。";

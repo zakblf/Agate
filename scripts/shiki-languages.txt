@@ -1,0 +1,66 @@
+# The code languages Agate colors, by name or alias as Shiki knows them.
+# scripts/prune_shiki.py lists the grammars of the others, and of the
+# languages these do not need, in shiki-unused.xcfilelist, which the apps'
+# build leaves out (about 5 MB).
+# A code block in a language not here shows as plain text.
+swift
+python
+javascript
+typescript
+tsx
+jsx
+json
+jsonc
+html
+css
+scss
+bash
+zsh
+sql
+yaml
+toml
+markdown
+c
+cpp
+csharp
+java
+kotlin
+go
+rust
+ruby
+php
+lua
+r
+dart
+scala
+haskell
+elixir
+erlang
+clojure
+objective-c
+perl
+powershell
+dockerfile
+makefile
+xml
+graphql
+diff
+ini
+latex
+tex
+vue
+svelte
+astro
+nix
+zig
+julia
+matlab
+ocaml
+fsharp
+groovy
+terraform
+hcl
+proto
+regex
+csv
+applescript

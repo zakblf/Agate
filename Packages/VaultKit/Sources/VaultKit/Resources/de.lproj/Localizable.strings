@@ -1,0 +1,204 @@
+/* No comment provided by engineer. */
+"“%@” already exists." = "„%@“ ist bereits vorhanden.";
+
+/* No comment provided by engineer. */
+"“%@” could not be decrypted. The file may be damaged." = "„%@“ konnte nicht entschlüsselt werden. Die Datei ist möglicherweise beschädigt.";
+
+/* No comment provided by engineer. */
+"“%@” is not a base." = "„%@“ ist keine Base.";
+
+/* No comment provided by engineer. */
+"“%@” is not a folder." = "„%@“ ist kein Ordner.";
+
+/* No comment provided by engineer. */
+"“%@” is not a valid name." = "„%@“ ist kein gültiger Name.";
+
+/* No comment provided by engineer. */
+"“%@” is not one of the recovery key words." = "„%@“ gehört nicht zu den Wörtern des Wiederherstellungsschlüssels.";
+
+/* No comment provided by engineer. */
+"“done”" = "„erledigt“";
+
+/* No comment provided by engineer. */
+"%@ (Other Version)" = "%@ (andere Version)";
+
+/* No comment provided by engineer. */
+"%@ %@" = "%1$@ %2$@";
+
+/* No comment provided by engineer. */
+"%@ %@ %@" = "%1$@ %2$@ %3$@";
+
+/* No comment provided by engineer. */
+"%@ +%lld" = "%1$@ +%2$lld";
+
+/* No comment provided by engineer. */
+"%@: %@" = "%1$@: %2$@";
+
+/* No comment provided by engineer. */
+"%lld filters" = "%lld Filter";
+
+/* No comment provided by engineer. */
+"Cards" = "Karten";
+
+/* No comment provided by engineer. */
+"Checkbox" = "Checkbox";
+
+/* No comment provided by engineer. */
+"Checklist" = "Checkliste";
+
+/* No comment provided by engineer. */
+"Columns" = "Spalten";
+
+/* No comment provided by engineer. */
+"contains" = "enthält";
+
+/* No comment provided by engineer. */
+"Cover" = "Titelbild";
+
+/* No comment provided by engineer. */
+"Created" = "Erstellt";
+
+/* No comment provided by engineer. */
+"Date" = "Datum";
+
+/* No comment provided by engineer. */
+"Encryption is already set up for this vault, maybe on another device. Enter its recovery key." = "Die Verschlüsselung ist für diesen Tresor bereits eingerichtet, vielleicht auf einem anderen Gerät. Gib seinen Wiederherstellungsschlüssel ein.";
+
+/* No comment provided by engineer. */
+"Encryption is not set up for this vault yet." = "Für diesen Tresor ist noch keine Verschlüsselung eingerichtet.";
+
+/* No comment provided by engineer. */
+"Faces" = "Gesichter";
+"Smileys & People" = "Smileys & Personen";
+"Animals & Nature" = "Tiere & Natur";
+"Food & Drink" = "Essen & Trinken";
+"Activity" = "Aktivitäten";
+"Travel & Places" = "Reisen & Orte";
+"Objects" = "Objekte";
+"Flags" = "Flaggen";
+
+/* No comment provided by engineer. */
+"Group" = "Gruppe";
+
+/* No comment provided by engineer. */
+"Image" = "Bild";
+
+/* No comment provided by engineer. */
+"Images can’t be added to an encrypted note: they would be saved in clear." = "Bilder können nicht zu einer verschlüsselten Notiz hinzugefügt werden: Sie würden unverschlüsselt gespeichert.";
+
+/* No comment provided by engineer. */
+"is" = "ist";
+
+/* No comment provided by engineer. */
+"is after" = "ist nach";
+
+/* No comment provided by engineer. */
+"is before" = "ist vor";
+
+/* No comment provided by engineer. */
+"is empty" = "ist leer";
+
+/* No comment provided by engineer. */
+"is not" = "ist nicht";
+
+/* No comment provided by engineer. */
+"is not empty" = "ist nicht leer";
+
+/* No comment provided by engineer. */
+"Kanban" = "Kanban";
+
+/* No comment provided by engineer. */
+"Landscape" = "Querformat";
+
+/* No comment provided by engineer. */
+"List" = "Liste";
+
+/* No comment provided by engineer. */
+"Locked base" = "Gesperrte Base";
+
+/* No comment provided by engineer. */
+"Locked note" = "Gesperrte Notiz";
+
+/* No comment provided by engineer. */
+"Modified" = "Geändert";
+
+/* No comment provided by engineer. */
+"Multi-select" = "Mehrfachauswahl";
+
+/* No comment provided by engineer. */
+"None" = "Keine";
+
+/* No comment provided by engineer. */
+"Note link" = "Notizlink";
+
+/* No comment provided by engineer. */
+"Number" = "Zahl";
+
+/* No comment provided by engineer. */
+"Portrait" = "Hochformat";
+
+/* No comment provided by engineer. */
+"Rating" = "Bewertung";
+
+/* No comment provided by engineer. */
+"Select" = "Auswahl";
+
+/* No comment provided by engineer. */
+"Square" = "Quadrat";
+
+/* No comment provided by engineer. */
+"Suggested" = "Vorschläge";
+
+/* No comment provided by engineer. */
+"Symbols" = "Symbole";
+
+/* No comment provided by engineer. */
+"Table" = "Tabelle";
+
+/* No comment provided by engineer. */
+"Text" = "Text";
+
+/* No comment provided by engineer. */
+"The keychain refused the vault key (error %d)." = "Der Schlüsselbund hat den Tresorschlüssel abgelehnt (Fehler %d).";
+
+/* No comment provided by engineer. */
+"The note is locked, but these files could not be removed and are still readable: %@. Delete them in the Finder or Files." = "Die Notiz ist gesperrt, aber diese Dateien konnten nicht entfernt werden und sind weiter lesbar: %@. Lösche sie im Finder oder in „Dateien“.";
+
+/* No comment provided by engineer. */
+"The note is locked, but these images stay readable, since other notes show them too: %@. To hide them, keep each image in one locked note only." = "Die Notiz ist gesperrt, aber diese Bilder bleiben lesbar, da andere Notizen sie auch zeigen: %@. Um sie zu verbergen, verwende jedes Bild nur in einer gesperrten Notiz.";
+
+/* No comment provided by engineer. */
+"The note moved, but these images could not come with it, and it no longer shows them: %@. Copy them into its new base’s .assets folder." = "Die Notiz wurde bewegt, aber diese Bilder konnten nicht mit und werden nicht mehr angezeigt: %@. Kopiere sie in den Ordner .assets ihrer neuen Base.";
+
+/* No comment provided by engineer. */
+"The properties of “%@” can’t be read. Correct them in the note’s text first." = "Die Eigenschaften von „%@“ können nicht gelesen werden. Korrigiere sie zuerst im Text der Notiz.";
+
+/* No comment provided by engineer. */
+"This key does not open this vault." = "Dieser Schlüssel öffnet diesen Tresor nicht.";
+
+/* No comment provided by engineer. */
+"This note is locked. Unlock it to change its text." = "Diese Notiz ist gesperrt. Entsperre sie, um ihren Text zu ändern.";
+
+/* No comment provided by engineer. */
+"This recovery key is not valid. Check the order of the 24 words." = "Dieser Wiederherstellungsschlüssel ist ungültig. Prüfe die Reihenfolge der 24 Wörter.";
+
+/* No comment provided by engineer. */
+"This was locked by an early build of Agate, which this version no longer opens. Choose Remove Lock to put it back in clear, then lock it again." = "Dies wurde mit einer frühen Version von Agate gesperrt, die diese Version nicht mehr öffnet. Wähle „Sperre entfernen“, um es wieder unverschlüsselt zu machen, und sperre es dann erneut.";
+
+/* No comment provided by engineer. */
+"Title" = "Titel";
+
+/* No comment provided by engineer. */
+"Untitled" = "Ohne Titel";
+
+/* No comment provided by engineer. */
+"URL" = "URL";
+
+/* Save to Agate, the browser extension */
+"This link can’t be read. Nothing was saved." = "Dieser Link kann nicht gelesen werden. Nichts wurde gesichert.";
+"This page comes from a newer version of the extension. Update Agate." = "Diese Seite stammt von einer neueren Version der Erweiterung. Aktualisiere Agate.";
+"A request to save a page was refused: its key doesn’t match. Copy the configuration into the extension again." = "Eine Anfrage zum Sichern einer Seite wurde abgelehnt: Ihr Schlüssel passt nicht. Kopiere die Konfiguration erneut in die Erweiterung.";
+"The page waiting in the clipboard was replaced before Agate could read it. Save it again." = "Die Seite in der Zwischenablage wurde ersetzt, bevor Agate sie lesen konnte. Sichere sie erneut.";
+"Agate can’t find the vault this page was sent to. Copy the configuration into the extension again." = "Agate findet den Tresor nicht, an den diese Seite gesendet wurde. Kopiere die Konfiguration erneut in die Erweiterung.";
+"Agate can’t find the base “%@”." = "Agate findet die Base „%@“ nicht.";
+"The base is locked, but its copy in clear could not be deleted yet: %@. Agate deletes it the next time this vault opens." = "Die Base ist gesperrt, aber ihre unverschlüsselte Kopie konnte noch nicht gelöscht werden: %@. Agate löscht sie, wenn du diesen Tresor das nächste Mal öffnest.";

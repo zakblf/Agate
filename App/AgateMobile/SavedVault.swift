@@ -1,0 +1,55 @@
+import Foundation
+
+/// A vault the Home switcher moves to, as the Mac's sidebar keeps them:
+/// a bookmark of the folder picked in the Files browser (the only one iOS
+/// grants access to) and the vault's place inside it.
+struct SavedVault: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var bookmark: Data
+    var subpath: String
+    /// The vault's folder when it was last opened, to find it again when
+    /// it is picked anew in the Files browser.
+    var path: String
+    /// The name given in Settings, in place of the folder's.
+    var title: String?
+
+    var folderName: String { (path as NSString).lastPathComponent }
+    var name: String { title ?? folderName }
+
+    /// The picked folder, where its bookmark finds it now.
+    func scope() -> URL? {
+        var stale = false
+        return try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+    }
+
+    static func path(of scope: URL, subpath: String) -> String {
+        let root = subpath.isEmpty ? scope : scope.appendingPathComponent(subpath, isDirectory: true)
+        return root.standardizedFileURL.path
+    }
+}
+
+/// What the app shares with "Agate" in Share, which runs apart from it:
+/// the vaults, in the app group's preferences.
+enum AppGroup {
+    static let id = "group.com.zakblf.agate"
+    static let vaultsKey = "vaults"
+
+    static var defaults: UserDefaults? { UserDefaults(suiteName: id) }
+
+    /// The look picked in Settings, copied for the sheet to match the app:
+    /// light or dark, the accent and Boring Mode.
+    static let lookKeys = ["appearance", "accentColor", "boringMode"]
+
+    static func shareLook() {
+        guard let defaults else { return }
+        for key in lookKeys {
+            defaults.set(UserDefaults.standard.object(forKey: key), forKey: key)
+        }
+    }
+
+    /// The vaults as the app last saved them.
+    static var vaults: [SavedVault] {
+        guard let data = defaults?.data(forKey: vaultsKey) else { return [] }
+        return (try? JSONDecoder().decode([SavedVault].self, from: data)) ?? []
+    }
+}

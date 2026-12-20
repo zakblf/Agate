@@ -1,0 +1,356 @@
+import Foundation
+import SwiftUI
+import VaultKit
+
+// Creating bases, categories and notes, writing open notes, renaming,
+// setting one value from a view, and moving to the Trash.
+extension MobileModel {
+    func createBase(named name: String) async {
+        guard let store else { return }
+        let color = BaseColor.next(after: sidebar).rawValue
+        do {
+            try await runInBackground { _ = try store.createBase(named: name, config: BaseConfig(color: color)) }
+            await reloadSidebar()
+        } catch {
+            show(error)
+        }
+    }
+
+    // MARK: Categories
+
+    func createCategory(named name: String) async {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        guard !vaultConfig.hasCategory(name) else {
+            errorMessage = String(localized: "There is already a collection named “\(name)”.")
+            return
+        }
+        await updateVaultConfig { _ = $0.addCategory(name) }
+        await reloadSidebar()
+    }
+
+    /// Takes a category away; its bases stay, in no category.
+    func deleteCategory(_ name: String) async {
+        await updateVaultConfig { $0.removeCategory(name) }
+        await reloadSidebar()
+    }
+
+    func renameCategory(_ name: String, to newName: String) async {
+        let newName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !newName.isEmpty, newName != name else { return }
+        if newName.lowercased() != name.lowercased(), vaultConfig.hasCategory(newName) {
+            errorMessage = String(localized: "There is already a collection named “\(newName)”.")
+            return
+        }
+        await updateVaultConfig { $0.renameCategory(name, to: newName) }
+        await reloadSidebar()
+    }
+
+    /// Puts a dragged collection before another, or last.
+    func moveCategory(_ name: String, before other: String?) async {
+        await updateVaultConfig { $0.moveCategory(name, before: other) }
+        await reloadSidebar()
+    }
+
+    /// Puts a dragged base before another, in that one's collection, or
+    /// last in `collection` (nil for the bases in none).
+    func placeBase(_ id: String, before target: SidebarNode?, in collection: String?) async {
+        guard id != target?.id else { return }
+        let group = target.map { category(of: $0) } ?? collection
+        let shown = group.flatMap { name in sidebar.first { $0.kind == .category && $0.name == name }?.children }
+            ?? sidebar.filter { $0.kind != .category }
+        var ids = shown.map(\.id).filter { $0 != id }
+        let index = target.flatMap { target in ids.firstIndex(of: target.id) } ?? ids.count
+        ids.insert(id, at: index)
+        let order = ids
+        await updateVaultConfig { $0.setBases(order, in: group) }
+        await reloadSidebar()
+    }
+
+    /// Puts a base at the end of a category, or in none. Only `vault.json`
+    /// changes: the base's folder stays where it is.
+    func setCategory(_ category: String?, of node: SidebarNode) async {
+        await updateVaultConfig { $0.add(base: node.id, to: category) }
+        await reloadSidebar()
+    }
+
+    /// Creates a note in `node` and returns its path. `body` replaces the
+    /// template's text when not empty.
+    func createNote(
+        in node: SidebarNode, title: String, body: String = "", properties: [Property] = [], templateID: String? = nil
+    ) async -> String? {
+        guard let store else { return nil }
+        let key = keyring.key(for: node.lock?.key.id)
+        let kind = node.kind
+        let url = node.url
+        let template = config(of: node)?.template(id: templateID)?.text
+        do {
+            let created: URL = try await runInBackground { () throws -> URL in
+                switch kind {
+                case .lockedBase:
+                    guard let key else { throw LockError.locked }
+                    let locker = Locker(store: store, key: key)
+                    let noteURL = try locker.createNote(inFolder: url, title: title, properties: properties, template: template)
+                    if !body.isEmpty {
+                        let read = try locker.readNote(at: noteURL)
+                        var note = read.note
+                        note.body = body
+                        try locker.writeNote(note, title: read.title, at: noteURL)
+                    }
+                    return noteURL
+                case .base, .category:
+                    let noteURL = try store.createNote(inBase: url, title: title, properties: properties, templateID: templateID)
+                    if !body.isEmpty {
+                        var note = try store.readNote(at: noteURL)
+                        note.body = body
+                        try store.writeNote(note, at: noteURL)
+                    }
+                    return noteURL
+                }
+            }
+            await loadItems(node)
+            await reloadSidebar()
+            await session?.refreshRecent()
+            return store.relativePath(of: created)
+        } catch {
+            show(error)
+            return nil
+        }
+    }
+
+    // MARK: Notes
+
+    /// Writes every open note's pending edits now, before a file moves or
+    /// the app leaves the screen.
+    func flushDocuments() {
+        session?.flushDocuments()
+    }
+
+    /// The same, without holding the main thread while iCloud or another
+    /// app holds a file: for the steps that run in a task anyway.
+    func saveDocuments() async {
+        await session?.saveDocuments()
+    }
+
+    /// Runs file moves after the open notes' edits, off the main thread,
+    /// with no note written until `update` has followed them
+    /// (`VaultSession.moveFiles`).
+    func moveFiles<T: Sendable>(_ work: @escaping @Sendable () throws -> T, then update: (T) -> Void = { _ in }) async throws -> T {
+        guard let session else { return try await runInBackground(work) }
+        return try await session.moveFiles(work, then: update)
+    }
+
+    /// Renames a note or file in clear and returns its new URL.
+    func rename(at url: URL, to title: String) async -> URL? {
+        guard let store else { return nil }
+        do {
+            // After the pending saves, and none of them while the links to
+            // the note are rewritten.
+            let renamed = try await moveFiles({ try store.renameNote(at: url, to: title) }) { renamed in
+                self.session?.moveDocument(from: url, to: renamed, title: store.title(of: renamed))
+            }
+            await reloadBase(containing: url)
+            await reloadBase(containing: renamed)
+            return renamed
+        } catch {
+            show(error)
+            return nil
+        }
+    }
+
+    /// Sets one value of an item from a view (a checklist box, a board
+    /// column).
+    func setValue(_ value: PropertyValue?, field: String, for item: BaseItem) async {
+        guard let session else { return }
+        do {
+            try await session.setValue(value, field: field, of: item)
+        } catch {
+            show(error)
+        }
+        await reloadBase(containing: item.url)
+        changeCount += 1
+    }
+
+    /// Copies PDFs, images and Markdown files picked in the Files browser
+    /// into a base; the originals stay where they are.
+    func addFiles(_ urls: [URL], to node: SidebarNode) async {
+        guard let store, node.kind == .base else { return }
+        let base = node.url
+        do {
+            try await runInBackground {
+                for url in urls {
+                    let accessing = url.startAccessingSecurityScopedResource()
+                    defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                    _ = try store.copyItem(from: url, toBase: base)
+                }
+            }
+        } catch {
+            show(error)
+        }
+        await loadItems(node)
+        await reloadSidebar()
+    }
+
+    /// What converting the folders of this vault into bases would make.
+    func importCandidates() async -> [ImportCandidate] {
+        guard let store else { return [] }
+        return (try? await runInBackground { try VaultImporter.plan(for: store) }) ?? []
+    }
+
+    /// Turns the chosen folders of this vault into bases, where they are.
+    func applyImport(_ candidates: [ImportCandidate]) async {
+        guard let store, !candidates.isEmpty else { return }
+        do {
+            try await runInBackground { try VaultImporter.apply(candidates, in: store) }
+        } catch {
+            show(error)
+        }
+        await reloadSidebar()
+        await refreshAll()
+    }
+
+    /// Moves a note to the Trash, with Undo.
+    func trash(_ item: BaseItem) async {
+        guard let store else { return }
+        let url = item.url
+        do {
+            let trashed = try await moveFiles { try store.moveToTrash(url) }
+            offerUndo(String(localized: "Moved “\(item.title)” to the Trash")) { [weak self] in
+                guard let self, let store = self.store else { return }
+                do {
+                    _ = try await runInBackground { try store.putBack(trashed, at: url) }
+                } catch {
+                    self.show(error)
+                }
+                await self.reloadBase(containing: url)
+                await self.reloadSidebar()
+            }
+        } catch {
+            show(error)
+        }
+        await reloadBase(containing: url)
+        await reloadSidebar()
+    }
+
+    /// The bases a note can move to: every other unlocked base.
+    func moveTargets(for item: BaseItem) -> [SidebarNode] {
+        let baseID = (item.id as NSString).deletingLastPathComponent
+        guard node(id: baseID)?.kind == .base else { return [] }
+        return allBases.filter { $0.kind == .base && $0.id != baseID }
+    }
+
+    /// Moves a note or file to another base, with Undo.
+    func move(_ item: BaseItem, to node: SidebarNode) async {
+        guard let store, node.kind == .base, moveTargets(for: item).contains(where: { $0.id == node.id }) else { return }
+        let from = item.url
+        let fromBase = from.deletingLastPathComponent()
+        let base = node.url
+        do {
+            let moved = try await moveFiles({ try store.moveItem(from, toBase: base) }) { moved in
+                self.session?.moveDocument(from: from, to: moved.url, title: store.title(of: moved.url))
+            }
+            let url = moved.url
+            // Its images' paths may have changed with it.
+            await session?.reloadOpenDocuments(at: [url.path])
+            await reloadBase(containing: from)
+            await reloadBase(containing: url)
+            if !moved.imagesLeft.isEmpty { show(VaultError.imagesNotCarried(moved.imagesLeft)) }
+            offerUndo(String(localized: "Moved “\(item.title)” to \(displayName(node))")) { [weak self] in
+                guard let self, let store = self.store else { return }
+                do {
+                    let moved = try await self.moveFiles({ try store.moveItem(url, toBase: fromBase) }) { moved in
+                        self.session?.moveDocument(from: url, to: moved.url, title: store.title(of: moved.url))
+                    }
+                    let back = moved.url
+                    await self.session?.reloadOpenDocuments(at: [back.path])
+                    if !moved.imagesLeft.isEmpty { self.show(VaultError.imagesNotCarried(moved.imagesLeft)) }
+                    await self.reloadBase(containing: url)
+                    await self.reloadBase(containing: back)
+                } catch {
+                    self.show(error)
+                }
+            }
+        } catch {
+            show(error)
+        }
+    }
+
+    /// Adds a note's text to its base's templates, named after it, with
+    /// Undo.
+    func useAsTemplate(_ item: BaseItem) async {
+        guard let store, let node = node(id: (item.id as NSString).deletingLastPathComponent), canOpen(node) else { return }
+        await saveDocuments()
+        let url = item.url
+        let keyring = keyring
+        do {
+            let text = try await runInBackground { () throws -> String in
+                var note = try VaultSession.readNote(at: url, store: store, keyring: keyring)
+                // Each new note gets its own creation date.
+                note.frontmatter["created"] = nil
+                return try NoteCodec.encode(note)
+            }
+            let before = config(of: node)
+            let template = NamedTemplate(name: item.title)
+            await updateConfig(of: node) { config in
+                // A default left empty and unnamed gives way to the new one.
+                if config.templates.count == 1, config.templates[0].id == NamedTemplate.defaultID,
+                   config.templates[0].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    config.templates = []
+                }
+                config.templates.append(template)
+            }
+            await saveTemplate(text, id: template.id, for: node)
+            offerUndo(String(localized: "“\(item.title)” is now a template of \(displayName(node))")) { [weak self] in
+                guard let self, let before, let node = self.node(id: node.id) else { return }
+                await self.updateConfig(of: node) { config in
+                    config.templates = before.templates
+                    config.fields = before.fields
+                }
+            }
+        } catch {
+            show(error)
+        }
+    }
+
+    func trash(_ node: SidebarNode) async {
+        guard let store else { return }
+        let url = node.url
+        do {
+            _ = try await moveFiles { try store.moveToTrash(url) }
+            await reloadSidebar()
+            await refreshAll()
+        } catch {
+            show(error)
+        }
+    }
+}
+
+// MARK: Links
+
+extension MobileModel {
+    /// The note a `[[link]]` written in the note at `path` names: the one
+    /// with that title, or a new one next to it when there is none yet.
+    func linkedNote(_ inner: String, from path: String) async -> String? {
+        guard let store, let index = session?.index else { return nil }
+        let title = WikiLinks.target(of: inner)
+        guard !title.isEmpty else { return nil }
+        let baseID = (path as NSString).deletingLastPathComponent
+        let found = (try? await runInBackground { try index.item(titled: title, preferredBase: baseID, in: store) }) ?? nil
+        if let found { return found.id }
+        guard let node = node(id: baseID) else { return nil }
+        return await createNote(in: node, title: title)
+    }
+
+    /// Titles of notes starting with `prefix`, for `[[` completion, from
+    /// the notes in memory.
+    func linkCompletions(for prefix: String) -> [String] {
+        session?.titles(matching: prefix) ?? []
+    }
+
+    /// Notes that link to the note at `path` with `[[its title]]`.
+    func backlinks(toNoteAt path: String, titled title: String) async -> [BaseItem] {
+        guard let store, let index = session?.index, !title.isEmpty else { return [] }
+        let links = (try? await runInBackground { try index.backlinks(to: title, in: store) }) ?? []
+        return links.filter { $0.id != path }
+    }
+}

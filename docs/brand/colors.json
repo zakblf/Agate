@@ -1,0 +1,122 @@
+[
+ {
+  "name": "Apricot",
+  "french": "Abricot",
+  "accent": "#FF5A1F",
+  "contrast_on_white": 3.1,
+  "contrast_on_black": 6.7,
+  "icon": {
+   "background": "#FFEBE4",
+   "stone": "#FF5A1F",
+   "band": "#FFC0AD",
+   "core": "#B73701"
+  },
+  "core_on_white": 5.9,
+  "core_on_background": 5.1
+ },
+ {
+  "name": "Coral",
+  "french": "Corail",
+  "accent": "#EE412F",
+  "contrast_on_white": 3.9,
+  "contrast_on_black": 5.4,
+  "icon": {
+   "background": "#FDE8E6",
+   "stone": "#EE412F",
+   "band": "#FDB2A5",
+   "core": "#A91508"
+  },
+  "core_on_white": 7.5,
+  "core_on_background": 6.4
+ },
+ {
+  "name": "Rose",
+  "french": "Rose",
+  "accent": "#E93D9A",
+  "contrast_on_white": 3.8,
+  "contrast_on_black": 5.6,
+  "icon": {
+   "background": "#FCE8F3",
+   "stone": "#E93D9A",
+   "band": "#FEB0D2",
+   "core": "#A61169"
+  },
+  "core_on_white": 7.2,
+  "core_on_background": 6.2
+ },
+ {
+  "name": "Lilac",
+  "french": "Lilas",
+  "accent": "#8B4CF6",
+  "contrast_on_white": 4.7,
+  "contrast_on_black": 4.5,
+  "icon": {
+   "background": "#F1EAFE",
+   "stone": "#8B4CF6",
+   "band": "#BEA9FD",
+   "core": "#5E0CB9"
+  },
+  "core_on_white": 9.4,
+  "core_on_background": 8.0
+ },
+ {
+  "name": "Sky",
+  "french": "Ciel",
+  "accent": "#2F7BFF",
+  "contrast_on_white": 3.9,
+  "contrast_on_black": 5.4,
+  "icon": {
+   "background": "#E6EFFF",
+   "stone": "#2F7BFF",
+   "band": "#9FC2FF",
+   "core": "#014BBC"
+  },
+  "core_on_white": 7.7,
+  "core_on_background": 6.6
+ },
+ {
+  "name": "Mint",
+  "french": "Menthe",
+  "accent": "#18A957",
+  "contrast_on_white": 3.1,
+  "contrast_on_black": 6.9,
+  "icon": {
+   "background": "#E3F5EB",
+   "stone": "#18A957",
+   "band": "#A0DEAF",
+   "core": "#037337"
+  },
+  "core_on_white": 6.0,
+  "core_on_background": 5.3
+ },
+ {
+  "name": "Honey",
+  "french": "Miel",
+  "accent": "#E0A100",
+  "contrast_on_white": 2.3,
+  "contrast_on_black": 9.3,
+  "icon": {
+   "background": "#FBF4E0",
+   "stone": "#E0A100",
+   "band": "#EECC91",
+   "core": "#A27408"
+  },
+  "core_on_white": 4.2,
+  "core_on_background": 3.8
+ },
+ {
+  "name": "Ash",
+  "french": "Cendre",
+  "accent": "#A88779",
+  "contrast_on_white": 3.3,
+  "contrast_on_black": 6.4,
+  "icon": {
+   "background": "#F5F1EF",
+   "stone": "#A88779",
+   "band": "#DDC9C1",
+   "core": "#76594D"
+  },
+  "core_on_white": 6.4,
+  "core_on_background": 5.7
+ }
+]
