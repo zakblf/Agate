@@ -137,9 +137,9 @@ struct FolderBack: View {
                 .init(color: tone(0x1A, 0x17, 0x16, 0.2, mono: 0.10).opacity(0.7), location: 1),
             ]
             : [
-                .init(color: tone(0xEF, 0xEB, 0xE8, 0.34, mono: 0.80).opacity(0.85), location: 0),
-                .init(color: tone(0xE6, 0xE1, 0xDE, 0.24, mono: 0.84).opacity(0.75), location: 0.5),
-                .init(color: tone(0xE2, 0xDD, 0xDA, 0.2, mono: 0.86).opacity(0.8), location: 1),
+                .init(color: tone(0xEF, 0xEB, 0xE8, 0.34, mono: 0.78).opacity(0.85), location: 0),
+                .init(color: tone(0xE6, 0xE1, 0xDE, 0.24, mono: 0.80).opacity(0.75), location: 0.5),
+                .init(color: tone(0xE2, 0xDD, 0xDA, 0.2, mono: 0.82).opacity(0.8), location: 1),
             ]
         let edge: Color = isDark ? .white : .black
         // Only the page stands behind the back: its glass is the tint on it.
@@ -229,7 +229,7 @@ struct FolderFront<Behind: View>: View {
                     stops: [.init(color: .white.opacity(0.28), location: 0), .init(color: .white.opacity(0), location: 0.04)],
                     startPoint: .top, endPoint: .bottom), lineWidth: 1)
             }
-            .overlay { shape.strokeBorder((isDark ? Color.white : .black).opacity(0.08), lineWidth: 1) }
+            .overlay { shape.strokeBorder(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.12), lineWidth: 1) }
             .overlay(alignment: .bottomLeading) {
                 // The lock set as text, so it stands as tall as the
                 // digits, on their line.
