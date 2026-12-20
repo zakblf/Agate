@@ -224,12 +224,13 @@ extension AppIconChoice {
     func apply(accent: AccentChoice, later: Bool = false) {
         let option = icon(for: accent)
         guard later else {
-            // Apricot is the app's own icon, in the bundle.
+            // Ink is the app's own icon, in the bundle: the system shows
+            // it light or dark as the Mac is.
             let image = option.isDefaultAppIcon ? nil : option.dockIcon
             NSApp.applicationIconImage = image
             return FinderIcon.write(image, option: option)
         }
-        // The Dock shows the bundle's, Apricot, until then.
+        // The Dock shows the bundle's, Ink, until then.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             let now = Vaults.shared.appIcon.icon(for: Vaults.shared.accent)
             if !now.isDefaultAppIcon { NSApp.applicationIconImage = now.dockIcon }
@@ -273,7 +274,8 @@ enum FinderIcon {
 extension AppIconOption {
     /// This option's app icon, as the Dock shows it: the same icon as the
     /// iPhone's, compiled from its `.icon` into the Mac's asset catalog
-    /// (the app's own for Apricot, the alternates for the others).
+    /// (the alternates, Apricot's included; Ink resolves to White or
+    /// Black).
     /// Light or dark as the Mac is, not as the app's own theme: the Dock
     /// is the system's.
     var dockIcon: NSImage {

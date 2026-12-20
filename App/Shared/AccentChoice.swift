@@ -5,8 +5,8 @@ import AppKit
 import UIKit
 #endif
 
-/// The accent color, chosen in Settings: Apricot, the color of the app's
-/// icon, unless another is picked. The palette is vivid: each color is
+/// The accent color, chosen in Settings: Ink, black and white like the
+/// app's icon, unless another is picked. The eight colors are vivid: each color is
 /// close to the most saturated its hue allows, at a lightness between 0.58
 /// and 0.68 in OKLCH (3.1:1 to 4.7:1 on white, 4.5:1 to 6.9:1 on black),
 /// so one value serves light and dark mode. Honey is a gold, lighter by
@@ -15,8 +15,9 @@ import UIKit
 ///
 /// Each takes the place of one of the system's colors and keeps its raw
 /// value, so a color picked in an earlier version stays picked; Automatic,
-/// which no longer exists, becomes Apricot.
+/// which no longer exists, becomes Ink. Ink comes first, as the default.
 enum AccentChoice: String, CaseIterable, Identifiable {
+    case ink = "ink"
     case apricot = "orange"
     case coral = "red"
     case rose = "pink"
@@ -25,7 +26,6 @@ enum AccentChoice: String, CaseIterable, Identifiable {
     case mint = "green"
     case honey = "yellow"
     case ash = "graphite"
-    case ink = "ink"
 
     var id: Self { self }
 
@@ -48,7 +48,7 @@ enum AccentChoice: String, CaseIterable, Identifiable {
     }
 
     /// The name its icons and pictures go by in the app's assets
-    /// (`AppIcon-Coral`, `AppIcon-Ink`, `Pebble-Coral`): never translated,
+    /// (`AppIcon-Coral`, `AppIcon-Apricot`, `Pebble-Coral`): never translated,
     /// unlike `title`.
     var assetName: String {
         switch self {
@@ -168,9 +168,9 @@ enum AccentChoice: String, CaseIterable, Identifiable {
     }
     #endif
 
-    /// The choice saved in Settings; Apricot for none.
+    /// The choice saved in Settings; Ink for none.
     static var saved: AccentChoice {
-        UserDefaults.standard.string(forKey: "accentColor").flatMap(AccentChoice.init(rawValue:)) ?? .apricot
+        UserDefaults.standard.string(forKey: "accentColor").flatMap(AccentChoice.init(rawValue:)) ?? .ink
     }
 
     /// The choice in effect. A view that reads it is drawn again when it

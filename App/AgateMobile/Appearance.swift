@@ -93,7 +93,7 @@ extension View {
 }
 
 /// The Home Screen's icon: the eight accent pebbles plus White and Black,
-/// Apricot's the app's own and the others its alternate icons.
+/// adaptive Ink is the app's own and the others its alternate icons.
 extension AppIconChoice {
     /// Sets the icon, unless it is already the one shown. iOS tells the
     /// user each time it changes.
@@ -121,8 +121,8 @@ extension AppIconChoice {
 }
 
 extension AppIconOption {
-    /// The name of this option's alternate icon; none for Apricot, the
-    /// app's own.
+    /// The name of this option's alternate icon; none for Ink, the app's
+    /// own.
     var alternateIconName: String? {
         isDefaultAppIcon ? nil : "AppIcon-\(assetName)"
     }

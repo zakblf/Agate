@@ -35,7 +35,7 @@ targets:
     sources:
       - path: App/Agate
       - path: App/Shared
-      # The pebbles of the other accent colors, for the Dock (AppIconChoice).
+      # The pebbles of the accent colors, White and Black, for the Dock (AppIconChoice).
       - path: App/AgateMobile/Icons
     dependencies:
       - package: VaultKit
@@ -75,7 +75,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: "Apple Development"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Coral AppIcon-Rose AppIcon-Lilac AppIcon-Sky AppIcon-Mint AppIcon-Honey AppIcon-Ash AppIcon-Ink AppIcon-White AppIcon-Black"
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Coral AppIcon-Rose AppIcon-Lilac AppIcon-Sky AppIcon-Mint AppIcon-Honey AppIcon-Ash AppIcon-Apricot AppIcon-White AppIcon-Black"
         # The alternate icons are in the catalog because they are listed
         # above. Space over speed: the glass icons, about 1 MB each in
         # every appearance, weigh 9% less.
@@ -138,7 +138,7 @@ targets:
         SUPPORTS_MACCATALYST: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # One pebble per accent color, picked in Settings (AppIconChoice).
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Coral AppIcon-Rose AppIcon-Lilac AppIcon-Sky AppIcon-Mint AppIcon-Honey AppIcon-Ash AppIcon-Ink AppIcon-White AppIcon-Black"
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Coral AppIcon-Rose AppIcon-Lilac AppIcon-Sky AppIcon-Mint AppIcon-Honey AppIcon-Ash AppIcon-Apricot AppIcon-White AppIcon-Black"
         # The alternate icons are in the catalog because they are listed
         # above. Space over speed: the glass icons, about 1 MB each in
         # every appearance, weigh 9% less.
