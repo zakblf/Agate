@@ -198,6 +198,9 @@ private struct GeneralPane: View {
                         }
                     }
                 }
+                SettingsGroup(title: String(localized: "Markdown Files")) {
+                    MarkdownDefaultRow()
+                }
                 LanguageGroup()
             }
         }

@@ -199,11 +199,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// A vault folder from the Dock's recent vaults, or dropped on the
-    /// app's icon; or a page sent by the browser extension.
+    /// app's icon; a Markdown file from the Finder; or a page sent by the
+    /// browser extension.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             if WebSaveHandler.shared.handle(url) { continue }
-            if url.hasDirectoryPath { Vaults.shared.open(url) }
+            if url.hasDirectoryPath {
+                Vaults.shared.open(url)
+            } else if MarkdownFiles.isMarkdown(url) {
+                MarkdownFiles.open(url)
+            }
         }
     }
 
