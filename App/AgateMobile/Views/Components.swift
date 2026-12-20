@@ -390,6 +390,7 @@ struct FieldValueView: View {
                 Text(url.host() ?? value.textValue ?? "")
                     .font(.caption)
                     .foregroundStyle(Theme.accent)
+                    .underline(color: Theme.accent.opacity(MarkdownStyler.linkUnderlineOpacity))
                     .lineLimit(1)
                     .contentShape(.rect)
                     .highPriorityGesture(TapGesture().onEnded { openURL(url) })

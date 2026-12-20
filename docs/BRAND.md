@@ -25,7 +25,7 @@ The icon is the écrin: a cut stone seen from above, in three layers nested arou
 
 **What we don't do:** add an outline, a drop shadow or effects of our own beyond the system's glass; stretch, rotate or flip the stone; mix the tones of two colors; change the order of the tones (the stone is always the accent, the core always the deepest); set the stone without its background on a busy photo.
 
-The files: `App/Shared/AppIcon.icon` (Apricot) and `App/AgateMobile/Icons/` (the seven other accent colors plus `AppIcon-Ink.icon`, `AppIcon-White.icon` and `AppIcon-Black.icon`) for the apps, each with three glass layers (`Pierre.svg`, `Bande.svg`, `Coeur.svg`) colored in its `icon.json`, and the flat SVGs in [`brand/`](brand/): `icon-light.svg` (Apricot), `icon-tinted.svg`, `icon-mono.svg` (black on white), `icon-mono-dark.svg` (white on black), the mark alone in `logo.svg` (Apricot's three tones, on any background), `logo-black.svg` and `logo-white.svg` (one color, the band cut out), and one icon per selectable option in [`brand/icons/`](brand/icons/).
+The files: `App/Shared/AppIcon.icon` (Apricot) and `App/AgateMobile/Icons/` (the seven other accent colors plus `AppIcon-Ink.icon`, `AppIcon-White.icon` and `AppIcon-Black.icon`) for the apps, each with three glass layers (`Pierre.svg`, `Bande.svg`, `Coeur.svg`) colored in its `icon.json`, and the flat SVGs in [`brand/`](brand/): `icon-light.svg` (Apricot), `icon-tinted.svg`, `icon-mono.svg` (black on white), `icon-mono-dark.svg` (white on black), the mark alone in `logo.svg` (Apricot's three tones, on any background), `logo-black.svg` and `logo-white.svg` (one color, the band cut out), and one icon per selectable option in [`brand/icons/`](brand/icons/), `icon-rounded.svg` (Apricot with the system's rounded corners, for the web and the browser extension) and `social-preview.png` (the repository's preview, 1280 × 640).
 
 ## The colors
 
@@ -43,7 +43,7 @@ Apricot is Agate's color. Seven others go with it, a vivid palette: each color i
 | Ash | `#A88779` | 168, 135, 121 | 3.3 | 6.4 |
 | Ink | `#000000` (light) / `#FFFFFF` (dark) | 0 / 255 | 21.0 | 21.0 |
 
-One value per color serves both light and dark mode for the eight colors; **Ink** is the monochrome exception, adapting to black in light mode and white in dark mode (with inverted ink on accent-filled surfaces; links are not underlined, as in the other colors). The eight colors reach 3:1 on white and 4.5:1 on black: enough for a button, a switch or an outline (3:1 required). None is meant for small text on white (4.5:1 recommended): text keeps the label colors, or the core tone below.
+One value per color serves both light and dark mode for the eight colors; **Ink** is the monochrome exception, adapting to black in light mode and white in dark mode (with inverted ink on accent-filled surfaces). Links are underlined in every color, Ink included, with a thin line in the accent at 40%: in Ink the line is what tells a link from the text. The eight colors reach 3:1 on white and 4.5:1 on black: enough for a button, a switch or an outline (3:1 required). None is meant for small text on white (4.5:1 recommended): text keeps the label colors, or the core tone below.
 
 **Honey is the exception, by choice:** a gold, `#E0A100`, lighter than the others so it reads as yellow rather than mustard. It reaches 9.3:1 on black but only 2.3:1 on white, under the 3:1 for controls: in light mode its buttons and switches are a little softer than the other colors'. **Ash** is a rosy gray, for those who want almost no color.
 

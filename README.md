@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/icon-rounded.svg" width="128" alt=""></p>
+
 # Agate
 
 A simple notes app for Mac and iPhone. Notes are Markdown files in folders you own, grouped in bases with views you shape (list, table, cards, kanban, checklist). Agate syncs reliably through iCloud Drive, encrypts what you choose, and sends nothing anywhere.

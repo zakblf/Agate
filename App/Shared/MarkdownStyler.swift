@@ -70,6 +70,10 @@ enum MarkdownStyler {
     static let accentColor = NSColor(name: "Agate.accent") { appearance in
         PageTint.drawn.accent.color(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
     }
+    /// A link's underline: the accent, lighter.
+    static let linkUnderlineColor = NSColor(name: "Agate.linkUnderline") { appearance in
+        PageTint.drawn.accent.color(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua).withAlphaComponent(MarkdownStyler.linkUnderlineOpacity)
+    }
     /// Ink drawn on top of an accent-filled box (checkmarks in Markdown tasks).
     static let onAccentColor = NSColor(name: "Agate.onAccent") { appearance in
         PageTint.drawn.accent.onAccentColor(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
@@ -99,6 +103,10 @@ enum MarkdownStyler {
     static let accentColor = UIColor { traits in
         PageTint.drawn.accent.color(dark: traits.userInterfaceStyle == .dark)
     }
+    /// A link's underline: the accent, lighter.
+    static let linkUnderlineColor = UIColor { traits in
+        PageTint.drawn.accent.color(dark: traits.userInterfaceStyle == .dark).withAlphaComponent(MarkdownStyler.linkUnderlineOpacity)
+    }
     /// Ink drawn on top of an accent-filled box (checkmarks in Markdown tasks).
     static let onAccentColor = UIColor { traits in
         PageTint.drawn.accent.onAccentColor(dark: traits.userInterfaceStyle == .dark)
@@ -112,10 +120,26 @@ enum MarkdownStyler {
     }
     #endif
 
-    /// Styles a link range in the accent color, never underlined: in Ink
-    /// too, as in every other color.
+    /// The opacity of a link's underline: the accent, lighter than the
+    /// link's text.
+    static let linkUnderlineOpacity: CGFloat = 0.4
+
+    /// Styles a link range the same way in every color, Ink included: the
+    /// accent, with a thin underline in a lighter accent. In Ink, whose
+    /// accent is the text's own black or white, the underline is what
+    /// tells a link apart.
     static func styleLink(range: NSRange, in storage: NSMutableAttributedString) {
-        storage.addAttribute(.foregroundColor, value: accentColor, range: range)
+        storage.addAttributes(linkAttributes, range: range)
+    }
+
+    /// A link's color and underline, for `styleLink` and for the Mac
+    /// editor's `linkTextAttributes`.
+    static var linkAttributes: [NSAttributedString.Key: Any] {
+        [
+            .foregroundColor: accentColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .underlineColor: linkUnderlineColor,
+        ]
     }
 
     /// A table's header.
@@ -962,7 +986,7 @@ enum MarkdownStyler {
         let markdown = ns.substring(with: block)
         let quote = MarkdownTable.quote(of: markdown)
         for key in [NSAttributedString.Key.markdownDecoration, .markdownImage, .markdownMath, .link, .backgroundColor, .strikethroughStyle, .kern,
-                    .markdownSpoken] {
+                    .underlineStyle, .underlineColor, .markdownSpoken] {
             storage.removeAttribute(key, range: block)
         }
         storage.addAttributes([.foregroundColor: PlatformColor.clear, .font: hiddenFont, .paragraphStyle: tableLineStyle], range: block)
