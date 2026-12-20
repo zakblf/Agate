@@ -428,6 +428,13 @@ extension VaultConverter {
             }
             for key in mediaByName.keys { mediaByName[key]?.sort() }
 
+            // The notes read and parsed side by side, a few at a time, so
+            // the bases below find them in the cache.
+            let noteURLs = notesByFolder.values.flatMap { $0 }
+            DispatchQueue.concurrentPerform(iterations: noteURLs.count) { index in
+                _ = Reading.cache.reading(of: noteURLs[index])
+            }
+
             // The bases, the top's notes first, then folder by folder.
             let folders = notesByFolder.keys.sorted { lhs, rhs in
                 lhs.isEmpty != rhs.isEmpty ? lhs.isEmpty : lhs.localizedStandardCompare(rhs) == .orderedAscending
@@ -612,7 +619,7 @@ extension VaultConverter {
         // MARK: Templates
 
         static func template(at url: URL, path: String) -> Template? {
-            guard let raw = try? FileIO.readString(url) else { return nil }
+            guard let raw = try? FileIO.readSourceString(url) else { return nil }
             let text = VaultConverter.agatePlaceholders(raw)
             let keys = Set(NoteCodec.decode(NoteTemplate.normalize(text)).frontmatter.keys.map { $0.lowercased() })
                 .subtracting(["created", "tags", "aliases"])
@@ -666,7 +673,7 @@ extension VaultConverter {
         /// else the folder the file is in.
         func views(for base: SourceBase) -> [ViewConfig] {
             baseFiles.flatMap { url -> [ViewConfig] in
-                guard let text = try? FileIO.readString(url), YAMLLimits.compose(text) != nil,
+                guard let text = try? FileIO.readSourceString(url), YAMLLimits.compose(text) != nil,
                       let object = try? Yams.load(yaml: text) as? [String: Any]
                 else { return [] }
                 let folder = ObsidianBase.folder(of: object["filters"])
@@ -810,7 +817,7 @@ extension VaultConverter {
             let kept = readings[url.path]
             lock.unlock()
             if let kept, kept.date == date, date != nil { return kept.reading }
-            guard let text = try? FileIO.readString(url) else { return nil }
+            guard let text = try? FileIO.readSourceString(url) else { return nil }
             let reading = Reading(text: text)
             lock.lock()
             // A few thousand notes at most: the last sources imported.
