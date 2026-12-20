@@ -126,6 +126,29 @@ import Testing
         #expect(config.category(ofBase: "SciFi") == "Books")
     }
 
+    @Test func theCopySaysHowFarItHasGone() throws {
+        let folder = try TemporaryFolder()
+        let source = try makeObsidianVault(in: folder)
+        let store = try VaultStore.create(at: folder.url.appendingPathComponent("Agate Vault"))
+        let heard = Heard()
+
+        let report = try VaultConverter.convert(source, into: store) { done, total in heard.append(done, total) }
+
+        let steps = heard.steps
+        #expect(steps.first?.done == 0)
+        #expect(steps.last?.done == steps.last?.total)
+        #expect(steps.last?.total == report.notes + report.attachments + report.files)
+        #expect(steps.map(\.done) == steps.map(\.done).sorted())
+    }
+
+    /// What a copy said of its progress, from its thread.
+    private final class Heard: @unchecked Sendable {
+        private let lock = NSLock()
+        private var kept: [(done: Int, total: Int)] = []
+        var steps: [(done: Int, total: Int)] { lock.withLock { kept } }
+        func append(_ done: Int, _ total: Int) { lock.withLock { kept.append((done, total)) } }
+    }
+
     @Test func convertsOnlyTheChosenFoldersIntoAVaultWithBases() throws {
         let folder = try TemporaryFolder()
         let source = try makeObsidianVault(in: folder)
