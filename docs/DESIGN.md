@@ -47,7 +47,7 @@ Home is the reference: depth instead of flat gray, glass capsules for tabs, card
 
 1. **Cards are gray and flat.** Cards, groups of rows and tiles take `Theme.card`: no border, no shadow, no glass. On iPhone, `.cardBackground()` does it.
 2. **Glass only on what floats.** Liquid Glass is kept for what passes over the content: toolbars, the view tabs, the header's round buttons, menus, the search field, the conflict banner, the selection bar, the "/" menu, ⌘K, the floating windows (a name's capsule, a panel such as Import Notes), the vault bar, and on iPhone the bar above the editor's keyboard, the search row and its panel, and the search results, which float over the blurred page. Glass is never tinted with the accent: its buttons and bars keep the system's color. **One intended exception**: Home's folders (`FavoriteFolderArt`), whose glass is tinted with the accent. Don't add another until "Where the design is going" names it.
-3. **The accent only to act or to choose.** The accent color (`Theme.accent`, Apricot unless another is picked in Settings) is for the default button, the outline of a choice, a link, a switch, a checked box. Icons stay gray (`Theme.secondaryText`), stars take the text color. A row that performs an action has a black title and a gray icon, not the accent. The accent is set on each control that takes it (`.accentTint()`), never on a window's root, which would tint every glass button.
+3. **The accent only to act or to choose.** The accent color (`Theme.accent`, Ink unless another is picked in Settings) is for the default button, the outline of a choice, a link, a switch, a checked box. Icons stay gray (`Theme.secondaryText`), stars take the text color. A row that performs an action has a black title and a gray icon, not the accent. The accent is set on each control that takes it (`.accentTint()`), never on a window's root, which would tint every glass button.
 4. **One way to show what is chosen, per kind of element.**
    - A chosen card or tile: an outline in the accent, `choiceOutline(isChosen)`.
    - A segmented choice (a few options side by side): a gray capsule, the chosen option on a lighter capsule that slides, `CapsulePicker`. The view tabs follow the same model.
@@ -79,7 +79,7 @@ All are semantic colors: they follow light or dark mode, increased contrast and 
 | `Theme.border` | Lines between rows and columns. On iPhone, `Theme.hairline` thick (0.5 pt). |
 | `Theme.secondaryText`, `Theme.tertiaryText` | Secondary, then tertiary, text and icons. |
 | `Theme.star`, `Theme.emptyStar` | Given stars (text color) and empty ones (light gray). |
-| `Theme.accent` | The accent picked in Settings, Apricot by default: to act or to choose, nothing else (rule 3). For Ink, black in light mode and white in dark mode. |
+| `Theme.accent` | The accent picked in Settings, Ink by default: to act or to choose, nothing else (rule 3). For Ink, black in light mode and white in dark mode. |
 | `Theme.onAccent` | Ink drawn on top of an accent-filled surface (buttons, arrows, checkmarks): white on the eight colors and Ink in light mode, black on Ink in dark mode. |
 | `Theme.switchTint` | Tint of system switches whose thumb stays white: the accent color, or mid-gray (`#636366`) for Ink in dark mode. |
 | `Theme.highlight` | The soft honey background of `==highlighted==` text in a note: `#FFCC73`, at 38% in light mode, 32% in dark mode. |
@@ -90,7 +90,7 @@ The 9 accent choices (`AccentChoice`) are those of [BRAND.md](BRAND.md): eight c
 
 | Accent | Value | Replaces |
 | --- | --- | --- |
-| Apricot, default | `#FF5A1F` | orange |
+| Apricot | `#FF5A1F` | orange |
 | Coral | `#EE412F` | red |
 | Rose | `#E93D9A` | pink |
 | Lilac | `#8B4CF6` | purple |
@@ -98,7 +98,7 @@ The 9 accent choices (`AccentChoice`) are those of [BRAND.md](BRAND.md): eight c
 | Mint | `#18A957` | green |
 | Honey | `#E0A100` | yellow |
 | Ash | `#A88779` | graphite |
-| Ink | `#000000` (light) / `#FFFFFF` (dark) | monochrome |
+| Ink, default | `#000000` (light) / `#FFFFFF` (dark) | monochrome |
 
 Each takes the place of one of the system's colors and keeps its saved value, so a color picked in an earlier version stays picked. On Mac, what the app draws and SwiftUI's controls take the exact value, selected text included. What macOS draws itself (the highlight of every menu, the menu bar's, a context menu, the vault switcher, a focused field's ring) keeps the Mac's own accent, as in every other app: Agate never changes it.
 
@@ -152,11 +152,11 @@ Four motions, the same numbers on Mac and iPhone, all in the Theme. No other cur
 
 ## The app icon
 
-- Ten icons in Settings' gallery plus adaptive Ink, from [BRAND.md](BRAND.md): `App/Shared/AppIcon.icon` (Apricot, the app's own) and `App/AgateMobile/Icons/AppIcon-<Name>.icon` (the seven other accent colors plus `AppIcon-Ink.icon`, `AppIcon-White.icon` and `AppIcon-Black.icon`), built into both apps.
+- Ten icons in Settings' gallery plus adaptive Ink, from [BRAND.md](BRAND.md): `App/Shared/AppIcon.icon` (Ink, the app's own, adaptive) and `App/AgateMobile/Icons/AppIcon-<Name>.icon` (the eight accent colors plus `AppIcon-White.icon` and `AppIcon-Black.icon`), built into both apps.
 - The icon follows the accent color until one is picked in Settings › Appearance (`AppIconChoice`, with `AppIconOption` covering the eight accent icons, adaptive `.accent(.ink)`, plus fixed `.white` and `.black`). The gallery shows the ten icons in two rows of five, the chosen one outlined (`choiceOutline`, `Theme.blockRadius`); with Ink following the accent, the gallery highlights White in light mode and Black in dark mode.
 - Each `.icon` has three glass layers without translucency (`Pierre.svg`, the stone, 808 px wide on a 1024 px canvas; `Bande.svg`, the band; `Coeur.svg`, the core; each centered) in the accent, its band tone and its core tone, over a flat background of 12% of the accent in white (white and black, the band in the background's color, for the monochrome icons), and grays for tinted mode. When the icons' pictures change, `AppIconChoice.artwork` goes up by one, so an iPhone showing an alternate icon draws the new one.
-- Colored icons, White and Black stay the same in light and dark mode; `AppIcon-Ink.icon` adapts natively (black on white in light mode, white on obsidian in dark mode).
-- On iPhone, the Home Screen icon changes with `setAlternateIconName`, and iOS tells the user each time. On Mac, the Dock shows the chosen icon while Agate runs; the Finder keeps Apricot until Agate is distributed outside the App Store.
+- Colored icons, White and Black stay the same in light and dark mode; the app's own icon, Ink, adapts natively (black on white in light mode, white on obsidian in dark mode).
+- On iPhone, the Home Screen icon changes with `setAlternateIconName`, and iOS tells the user each time. On Mac, the Dock shows the chosen icon while Agate runs; the Finder keeps the app's own, Ink, until Agate is distributed outside the App Store.
 
 ## Components
 

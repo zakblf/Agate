@@ -45,7 +45,7 @@ enum AppIconOption: Hashable, Identifiable {
     }
 
     /// The name its icons and pictures go by in the app's assets
-    /// (`AppIcon-Coral`, `AppIcon-Ink`, `AppIcon-White`, `Pebble-Black`):
+    /// (`AppIcon-Coral`, `AppIcon-Apricot`, `AppIcon-White`, `Pebble-Black`):
     /// never translated, unlike `title`.
     var assetName: String {
         switch self {
@@ -55,9 +55,10 @@ enum AppIconOption: Hashable, Identifiable {
         }
     }
 
-    /// Whether this option uses the bundle's primary `AppIcon` (Apricot).
+    /// Whether this option uses the bundle's primary `AppIcon`: adaptive
+    /// Ink, black on white in light mode and white on obsidian in dark mode.
     var isDefaultAppIcon: Bool {
-        self == .accent(.apricot)
+        self == .accent(.ink)
     }
 
     /// The gallery tile corresponding to this option for a given color scheme:
@@ -75,7 +76,7 @@ enum AppIconChoice: Hashable {
 
     /// Goes up by one each time the icons' pictures change, so cached
     /// alternate and Finder icons redraw.
-    static let artwork = 8
+    static let artwork = 9
 
     /// The icon shown with this accent color.
     func icon(for accent: AccentChoice) -> AppIconOption {

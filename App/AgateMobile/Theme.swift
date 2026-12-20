@@ -22,7 +22,7 @@ import VaultKit
 ///    the system's, in the accent (`.borderedProminent`), a checkbox is square
 ///    (`CheckBox`), round only in the Checklist view.
 enum Theme {
-    /// The accent color chosen in Settings, Apricot unless picked.
+    /// The accent color chosen in Settings, Ink unless picked.
     @MainActor static var accent: Color { AccentChoice.current.tint }
     /// Ink drawn on top of an accent-filled surface (buttons, arrows,
     /// checkmarks): white on the eight colors and Ink in light mode, black

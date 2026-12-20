@@ -1,6 +1,6 @@
 # Agate brand guide
 
-Agate is a notes app for Mac and iPhone. The brand comes down to a cut stone, the écrin, and one color, Apricot.
+Agate is a notes app for Mac and iPhone. The brand comes down to a cut stone, the écrin, in black and white; eight colors dress the rest.
 
 This guide covers the brand: the icon, the colors, the type and how Agate shows up outside the app. The rules for the interface itself are in [DESIGN.md](DESIGN.md), which follows this guide.
 
@@ -21,19 +21,19 @@ The icon is the écrin: a cut stone seen from above, in three layers nested arou
 - **One icon in light and dark mode.** Each icon keeps its colors in both modes. On iOS and macOS the stone, the band and the core are three layers of the system's Liquid Glass, without translucency, over the flat background.
 - **The versions:** color (three tones on the light background); tinted in grays for iOS's tinted mode; black on white (`White`) and white on black (`Black`) for print, stamps, one-color uses, and as selectable monochrome icons in Settings.
 
-- **Ten selectable app icons (plus adaptive Ink):** one for each of the 8 accent colors (Apricot is the default, and the icon follows the accent color until one is picked in Settings › Appearance), plus **White** (black stone on white) and **Black** (white stone on obsidian). When **Ink** is chosen with Match Accent Color on, Agate uses `AppIcon-Ink.icon`, which adapts automatically between White in light mode and Black in dark mode.
+- **Ten selectable app icons (plus adaptive Ink):** one for each of the 8 accent colors, plus **White** (black stone on white) and **Black** (white stone on obsidian). The icon follows the accent color until one is picked in Settings › Appearance. **Ink** is the default accent: its icon, the app's own, adapts between White in light mode and Black in dark mode.
 
 **What we don't do:** add an outline, a drop shadow or effects of our own beyond the system's glass; stretch, rotate or flip the stone; mix the tones of two colors; change the order of the tones (the stone is always the accent, the core always the deepest); set the stone without its background on a busy photo.
 
-The files: `App/Shared/AppIcon.icon` (Apricot) and `App/AgateMobile/Icons/` (the seven other accent colors plus `AppIcon-Ink.icon`, `AppIcon-White.icon` and `AppIcon-Black.icon`) for the apps, each with three glass layers (`Pierre.svg`, `Bande.svg`, `Coeur.svg`) colored in its `icon.json`, and the flat SVGs in [`brand/`](brand/): `icon-light.svg` (Apricot), `icon-tinted.svg`, `icon-mono.svg` (black on white), `icon-mono-dark.svg` (white on black), the mark alone in `logo.svg` (Apricot's three tones, on any background), `logo-black.svg` and `logo-white.svg` (one color, the band cut out), and one icon per selectable option in [`brand/icons/`](brand/icons/), `icon-rounded.svg` (Apricot with the system's rounded corners, for the web and the browser extension) and `social-preview.png` (the repository's preview, 1280 × 640).
+The files: `App/Shared/AppIcon.icon` (Ink, adaptive) and `App/AgateMobile/Icons/` (the eight accent colors plus `AppIcon-White.icon` and `AppIcon-Black.icon`) for the apps, each with three glass layers (`Pierre.svg`, `Bande.svg`, `Coeur.svg`) colored in its `icon.json`, and the flat SVGs in [`brand/`](brand/): `icon-light.svg` (Apricot), `icon-tinted.svg`, `icon-mono.svg` (black on white), `icon-mono-dark.svg` (white on black), the mark alone in `logo.svg` (Apricot's three tones, on any background), `logo-black.svg` and `logo-white.svg` (one color, the band cut out), and one icon per selectable option in [`brand/icons/`](brand/icons/), `icon-rounded.svg` (Apricot with the system's rounded corners, for the web and the browser extension) and `social-preview.png` (the repository's preview, 1280 × 640).
 
 ## The colors
 
-Apricot is Agate's color. Seven others go with it, a vivid palette: each color is close to the most saturated its hue allows, at a similar lightness to the eye. Each has a soft name.
+Ink, black in light mode and white in dark mode, is Agate's default accent. Eight colors can take its place, a vivid palette led by Apricot: each color is close to the most saturated its hue allows, at a similar lightness to the eye. Each has a soft name.
 
 | Color | Accent | RGB | Contrast on white | Contrast on black |
 |---|---|---|---|---|
-| Apricot (default) | `#FF5A1F` | 255, 90, 31 | 3.1 | 6.7 |
+| Apricot | `#FF5A1F` | 255, 90, 31 | 3.1 | 6.7 |
 | Coral | `#EE412F` | 238, 65, 47 | 3.9 | 5.4 |
 | Rose | `#E93D9A` | 233, 61, 154 | 3.8 | 5.6 |
 | Lilac | `#8B4CF6` | 139, 76, 246 | 4.7 | 4.5 |
@@ -41,7 +41,7 @@ Apricot is Agate's color. Seven others go with it, a vivid palette: each color i
 | Mint | `#18A957` | 24, 169, 87 | 3.1 | 6.9 |
 | Honey | `#E0A100` | 224, 161, 0 | 2.3 | 9.3 |
 | Ash | `#A88779` | 168, 135, 121 | 3.3 | 6.4 |
-| Ink | `#000000` (light) / `#FFFFFF` (dark) | 0 / 255 | 21.0 | 21.0 |
+| Ink (default) | `#000000` (light) / `#FFFFFF` (dark) | 0 / 255 | 21.0 | 21.0 |
 
 One value per color serves both light and dark mode for the eight colors; **Ink** is the monochrome exception, adapting to black in light mode and white in dark mode (with inverted ink on accent-filled surfaces). Links are underlined in every color, Ink included, with a thin line in the accent at 40%: in Ink the line is what tells a link from the text. The eight colors reach 3:1 on white and 4.5:1 on black: enough for a button, a switch or an outline (3:1 required). None is meant for small text on white (4.5:1 recommended): text keeps the label colors, or the core tone below.
 

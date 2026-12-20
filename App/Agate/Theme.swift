@@ -61,7 +61,7 @@ enum Theme {
     static let gridLine = Color(nsColor: NSColor(name: "Agate.gridLine") { appearance in
         appearance.isDark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.12)
     })
-    /// The accent color chosen in Settings, Apricot unless picked.
+    /// The accent color chosen in Settings, Ink unless picked.
     @MainActor static var accent: Color { Color(nsColor: AccentChoice.current.color) }
     /// Ink drawn on top of an accent-filled surface (buttons, arrows,
     /// checkmarks): white on the eight colors and Ink in light mode, black

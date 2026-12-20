@@ -484,7 +484,7 @@ public struct WebExtensionConfig: Sendable, Hashable, Codable {
     public struct Look: Sendable, Hashable, Codable {
         /// `auto`, `light` or `dark`.
         public var theme: String
-        /// One of Agate's eight accents, by its name in lowercase (`apricot`).
+        /// One of Agate's nine accents, by its name in lowercase (`ink`, `apricot`).
         public var accent: String
         /// Boring Mode: the page without the accent's tint.
         public var boring: Bool
