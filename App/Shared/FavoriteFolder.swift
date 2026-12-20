@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Home's favorite as a folder, drawn the same on Mac and iPhone: a dark
-// tinted back with a long tab, the base's last three notes standing out
+// Home's favorite as a folder, drawn the same on Mac and iPhone: a tinted
+// back with a long tab, deep in dark mode and light in light mode, the base's last three notes standing out
 // of it as small cards (the card is the platform's own), and a front of
 // tinted glass that blurs them, the count large in its corner. Open (under
 // the pointer, or under a finger), the back rises, the front tips toward
@@ -27,6 +27,7 @@ struct FavoriteFolderArt<Card: View>: View {
     let cardIDs: [String]
     /// The card of the note at an index, `FolderMetrics.card` large.
     @ViewBuilder let card: (Int) -> Card
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let frontTop: CGFloat = 69
@@ -34,7 +35,9 @@ struct FavoriteFolderArt<Card: View>: View {
             inside
             // The front's glass shows what is behind it blurred: the same
             // back and cards, drawn again under it.
-            FolderFront(count: count, color: AccentChoice.current.iconBand) {
+            // The count in the icon's light band on dark glass, its core on light.
+            let accent = AccentChoice.current
+            FolderFront(count: count, color: colorScheme == .dark ? accent.iconBand : accent.iconCore) {
                 inside.offset(y: -frontTop)
             }
             .rotation3DEffect(.degrees(isOpen ? -18 : -6), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.5)
@@ -116,32 +119,48 @@ private struct CardPlace: ViewModifier {
 /// A folder's back: a long tab on the left sloping down into the body,
 /// one shape of tinted glass, the theme's color deep in the dark.
 struct FolderBack: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         let accent = AccentChoice.current
         let tint = Theme.accent
+        let isDark = colorScheme == .dark
         func tone(_ red: Double, _ green: Double, _ blue: Double, _ share: Double, mono: Double) -> Color {
             if accent.isMonochrome { return Color(.sRGB, white: mono) }
             return Color(.sRGB, red: red / 255, green: green / 255, blue: blue / 255).mix(with: tint, by: share)
         }
+        // Deep in the dark; in the light, a pale glass of the theme's color.
+        let stops: [Gradient.Stop] = isDark
+            ? [
+                .init(color: tone(0x2A, 0x25, 0x23, 0.42, mono: 0.20).opacity(0.78), location: 0),
+                .init(color: tone(0x1D, 0x19, 0x18, 0.26, mono: 0.14).opacity(0.62), location: 0.5),
+                .init(color: tone(0x1A, 0x17, 0x16, 0.2, mono: 0.10).opacity(0.7), location: 1),
+            ]
+            : [
+                .init(color: tone(0xEF, 0xEB, 0xE8, 0.34, mono: 0.80).opacity(0.85), location: 0),
+                .init(color: tone(0xE6, 0xE1, 0xDE, 0.24, mono: 0.84).opacity(0.75), location: 0.5),
+                .init(color: tone(0xE2, 0xDD, 0xDA, 0.2, mono: 0.86).opacity(0.8), location: 1),
+            ]
+        let edge: Color = isDark ? .white : .black
         // Only the page stands behind the back: its glass is the tint on it.
         return FolderBackShape()
             .fill(Theme.page)
             .overlay {
-                FolderBackShape().fill(LinearGradient(
-                    stops: [
-                        .init(color: tone(0x2A, 0x25, 0x23, 0.42, mono: 0.20).opacity(0.78), location: 0),
-                        .init(color: tone(0x1D, 0x19, 0x18, 0.26, mono: 0.14).opacity(0.62), location: 0.5),
-                        .init(color: tone(0x1A, 0x17, 0x16, 0.2, mono: 0.10).opacity(0.7), location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom))
+                FolderBackShape().fill(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom))
             }
             .overlay {
                 FolderBackShape().stroke(LinearGradient(
-                    stops: [
-                        .init(color: .white.opacity(0.38), location: 0),
-                        .init(color: .white.opacity(0.06), location: 0.35),
-                        .init(color: .white.opacity(0.04), location: 1),
-                    ],
+                    stops: isDark
+                        ? [
+                            .init(color: edge.opacity(0.38), location: 0),
+                            .init(color: edge.opacity(0.06), location: 0.35),
+                            .init(color: edge.opacity(0.04), location: 1),
+                        ]
+                        : [
+                            .init(color: .white.opacity(0.9), location: 0),
+                            .init(color: edge.opacity(0.06), location: 0.35),
+                            .init(color: edge.opacity(0.08), location: 1),
+                        ],
                     startPoint: .top, endPoint: .bottom), lineWidth: 1)
             }
     }
@@ -178,12 +197,17 @@ struct FolderFront<Behind: View>: View {
     let color: Color
     /// What stands behind the front, placed as it is behind it.
     @ViewBuilder let behind: Behind
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let isDark = colorScheme == .dark
+        // Dark glass in the dark, frosted pale glass in the light.
         let tint = AccentChoice.current.isMonochrome
-            ? Color(.sRGB, white: 0.15)
-            : Color(.sRGB, red: 0x21 / 255, green: 0x1E / 255, blue: 0x1D / 255).mix(with: Theme.accent, by: 0.4)
+            ? Color(.sRGB, white: isDark ? 0.15 : 0.93)
+            : isDark
+                ? Color(.sRGB, red: 0x21 / 255, green: 0x1E / 255, blue: 0x1D / 255).mix(with: Theme.accent, by: 0.4)
+                : Color(.sRGB, red: 0xF7 / 255, green: 0xF4 / 255, blue: 0xF2 / 255).mix(with: Theme.accent, by: 0.22)
         // The same glass open or closed: the page and what stands behind,
         // blurred, under the tint. A material would blur nothing here: the
         // front turns in 3D, drawn apart from the window.
@@ -193,7 +217,7 @@ struct FolderFront<Behind: View>: View {
                     .blur(radius: 9)
             }
             .clipShape(shape)
-            .overlay { shape.fill(tint.opacity(0.62)) }
+            .overlay { shape.fill(tint.opacity(isDark ? 0.62 : 0.72)) }
             .overlay {
                 shape.fill(LinearGradient(
                     stops: [.init(color: .white.opacity(0.1), location: 0), .init(color: .white.opacity(0), location: 0.38)],
@@ -205,7 +229,7 @@ struct FolderFront<Behind: View>: View {
                     stops: [.init(color: .white.opacity(0.28), location: 0), .init(color: .white.opacity(0), location: 0.04)],
                     startPoint: .top, endPoint: .bottom), lineWidth: 1)
             }
-            .overlay { shape.strokeBorder(.white.opacity(0.08), lineWidth: 1) }
+            .overlay { shape.strokeBorder((isDark ? Color.white : .black).opacity(0.08), lineWidth: 1) }
             .overlay(alignment: .bottomLeading) {
                 // The lock set as text, so it stands as tall as the
                 // digits, on their line.
