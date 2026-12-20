@@ -81,17 +81,17 @@ In the app, the typeface is the system's: SF Pro on Mac and iPhone, with Apple's
 
 Outside the app, two typefaces:
 
-- **Author** (Bold for the logo and titles), by the Indian Type Foundry, from [Fontshare](https://www.fontshare.com/fonts/author), under the ITF Free Font License: free, commercial use included. Warm without being round, with character in its "g" and "t", and clear at 16 px.
+- **Epilogue** for the logo and titles, by Etcetera Type Co, from [Fontshare](https://www.fontshare.com/fonts/epilogue) or [Google Fonts](https://fonts.google.com/specimen/Epilogue), under the SIL Open Font License: free, and it can be embedded and self-hosted. It is a variable font (weights 100 to 900); the logo uses 750, between Bold and ExtraBold. Character in its "g" and "t", and the "a" and "e" stay open at 16 px.
 - **Inter** for running text on the website, close to SF Pro.
 
 ## The logo
 
-The stone followed by the name, in lowercase: **agate**, in Author Bold, outlined to vectors so no font is needed to show it. Black on white, or white on black; never in a color, never with a gradient or a shadow.
+The stone followed by the name, in lowercase: **agate**, in Epilogue at weight 750, outlined to vectors so no font is needed to show it. Black on white, or white on black; never in a color, never with a gradient or a shadow.
 
 - **Files** in [`brand/`](brand/): `lockup-black.svg` and `lockup-white.svg` (the stone and the name), `wordmark-black.svg` and `wordmark-white.svg` (the name alone, where the stone is already shown next to it, as beside the app icon). A preview: `lockup-preview.png`.
-- **Construction**, in the font's units (1000 to the em, x-height 440): the stone is 740 high and centered on the x-height; 190 separate it from the name; the letters keep the font's kerning, tightened by 10.
+- **Construction**, in the font's units (2000 to the em, x-height 1062): the stone is 1786 high (1.68 x-heights) and centered on the x-height; 459 separate it from the name; the letters keep the font's kerning, tightened by 20.
 - **Space:** keep at least one x-height free around the logo. Never below 16 px high for the lockup.
-- **Never** retype the name in Author to imitate the logo, stretch it, change the gap, or put the stone after the name.
+- **Never** retype the name in Epilogue to imitate the logo, stretch it, change the gap, or put the stone after the name.
 
 ## Outside the app
 
