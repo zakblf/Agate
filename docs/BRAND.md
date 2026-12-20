@@ -81,17 +81,18 @@ In the app, the typeface is the system's: SF Pro on Mac and iPhone, with Apple's
 
 Outside the app, two typefaces:
 
-- **Epilogue** for the logo and titles, by Etcetera Type Co, from [Fontshare](https://www.fontshare.com/fonts/epilogue) or [Google Fonts](https://fonts.google.com/specimen/Epilogue), under the SIL Open Font License: free, and it can be embedded and self-hosted. It is a variable font (weights 100 to 900); the logo uses 750, between Bold and ExtraBold. Character in its "g" and "t", and the "a" and "e" stay open at 16 px.
+- **Afacad** for the logo and titles, from [Google Fonts](https://fonts.google.com/specimen/Afacad), under the SIL Open Font License: free, and it can be embedded and self-hosted. A geometric sans, calm and round; the logo uses SemiBold (600).
 - **Inter** for running text on the website, close to SF Pro.
 
 ## The logo
 
-The stone followed by the name, in lowercase: **agate**, in Epilogue at weight 750, outlined to vectors so no font is needed to show it. Black on white, or white on black; never in a color, never with a gradient or a shadow.
+The stone followed by the name, in lowercase: **agate**, in Afacad SemiBold with a redrawn t, outlined to vectors so no font is needed to show it. Black on white, or white on black; never in a color, never with a gradient or a shadow.
 
 - **Files** in [`brand/`](brand/): `lockup-black.svg` and `lockup-white.svg` (the stone and the name), `wordmark-black.svg` and `wordmark-white.svg` (the name alone, where the stone is already shown next to it, as beside the app icon). A preview: `lockup-preview.png`.
-- **Construction**, in the font's units (2000 to the em, x-height 1062): the stone is 1786 high (1.68 x-heights) and centered on the x-height; 459 separate it from the name; the letters keep the font's kerning, tightened by 20.
+- **Construction**, in the font's units (1440 to the em, x-height 600): the stone is 1009 high (1.68 x-heights) and centered on the x-height; 259 separate it from the name. Every gap between two letters is 85, the gap Afacad leaves between a and t.
+- **The t** is redrawn from the font's own parts: the crossbar of the f, and the hook of the j turned left to right as its foot. Afacad's own t is a plain cross.
 - **Space:** keep at least one x-height free around the logo. Never below 16 px high for the lockup.
-- **Never** retype the name in Epilogue to imitate the logo, stretch it, change the gap, or put the stone after the name.
+- **Never** retype the name in Afacad to imitate the logo, stretch it, change the gap, or put the stone after the name.
 
 ## Outside the app
 
