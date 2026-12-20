@@ -1,11 +1,16 @@
-<p align="center"><img src="docs/brand/icon-rounded.svg" width="128" alt=""></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-white.svg">
+    <img src="docs/brand/lockup-black.svg" width="320" alt="agate">
+  </picture>
+</p>
 
 # Agate
 
 A simple notes app for Mac and iPhone. Notes are Markdown files in folders you own, grouped in bases with views you shape (list, table, cards, kanban, checklist). Agate syncs reliably through iCloud Drive, encrypts what you choose, and sends nothing anywhere.
 
 - Interface rules, to read before touching the design: [docs/DESIGN.md](docs/DESIGN.md)
-- Brand (icon, colors, type): [docs/BRAND.md](docs/BRAND.md)
+- Brand (icon, logo, colors, type): [docs/BRAND.md](docs/BRAND.md)
 - Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md) ([en français](docs/PRIVACY.fr.md))
 - Targets macOS 26 and iOS 26 (Liquid Glass), in Swift and SwiftUI
 - Status: v1, in daily use on Mac and iPhone; a TestFlight beta is next
