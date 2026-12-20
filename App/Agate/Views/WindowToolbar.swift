@@ -236,6 +236,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             optionsButton = button
             options = item
             followHome()
+            showVaultItems(model.isVaultOpen)
             return item
         case Self.newNote:
             // A click makes a note from the default template; the menu,
