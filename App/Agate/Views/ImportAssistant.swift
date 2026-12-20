@@ -275,8 +275,7 @@ struct WelcomeView: View {
                             .lineLimit(1)
                     }
                     if isWorking {
-                        ProgressView()
-                            .controlSize(.small)
+                        ImportProgressLine()
                     }
                     Button("Create Vault") { create(from: plan) }
                         .buttonStyle(.borderedProminent)
@@ -376,11 +375,14 @@ struct WelcomeView: View {
         guard !chosen.isEmpty, !isWorking, let url = newVaultURL() else { return }
         let chosen = chosen
         isWorking = true
+        ImportProgress.shared.reset()
         Task {
+            defer { ImportProgress.shared.reset() }
             do {
                 let report = try await Task.detached(priority: .userInitiated) {
                     let store = try VaultStore.create(at: url)
-                    return try VaultConverter.convert(plan.source, into: store, bases: chosen, structure: plan.structure)
+                    return try VaultConverter.convert(
+                        plan.source, into: store, bases: chosen, structure: plan.structure, progress: ImportProgress.handler)
                 }.value
                 model.open(url)
                 model.announceImport(report, from: plan.source)
@@ -562,8 +564,7 @@ struct ImportAssistantSheet: View {
             Spacer()
             if hasBases {
                 if isWorking {
-                    ProgressView()
-                        .controlSize(.small)
+                    ImportProgressLine()
                 }
                 Button(chosen.count == 1 ? "Create 1 Base" : "Create \(chosen.count) Bases", action: create)
                     .keyboardShortcut(.defaultAction)
@@ -656,7 +657,9 @@ struct ImportAssistantSheet: View {
             model.showToast(picked.count == 1 ? String(localized: "1 base created.") : String(localized: "\(picked.count) bases created."))
         case .notes(let plan):
             isWorking = true
+            ImportProgress.shared.reset()
             Task {
+                defer { ImportProgress.shared.reset() }
                 do {
                     let report = try await model.importNotes(from: plan.source, bases: chosen, structure: plan.structure)
                     window.sheet = nil

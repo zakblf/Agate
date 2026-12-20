@@ -483,7 +483,7 @@ extension AppModel {
     ) async throws -> VaultConverter.Report {
         guard let store else { throw VaultError.notADirectory(source.lastPathComponent) }
         let report = try await Task.detached(priority: .userInitiated) {
-            try VaultConverter.convert(source, into: store, bases: bases, structure: structure)
+            try VaultConverter.convert(source, into: store, bases: bases, structure: structure, progress: ImportProgress.handler)
         }.value
         reloadSidebar()
         Task { await refreshAll() }

@@ -27,7 +27,9 @@ extension MobileModel {
         let accessing = source.startAccessingSecurityScopedResource()
         defer { if accessing { source.stopAccessingSecurityScopedResource() } }
         do {
-            let report = try await runInBackground { try VaultConverter.convert(source, into: store, bases: bases, structure: structure) }
+            let report = try await runInBackground {
+                try VaultConverter.convert(source, into: store, bases: bases, structure: structure, progress: ImportProgress.handler)
+            }
             await reloadSidebar()
             await refreshAll()
             announceImport(report, from: source)
@@ -61,7 +63,7 @@ extension MobileModel {
         do {
             let report = try await runInBackground {
                 let store = try VaultStore.create(at: root)
-                return try VaultConverter.convert(source, into: store, bases: bases, structure: structure)
+                return try VaultConverter.convert(source, into: store, bases: bases, structure: structure, progress: ImportProgress.handler)
             }
             await open(scope: parent, subpath: subpath, creating: false)
             if isVaultOpen { announceImport(report, from: source) }
@@ -197,7 +199,11 @@ struct ImportPreviewSheet: View {
             // The one action, pinned within the thumb's reach.
             .safeAreaInset(edge: .bottom) {
                 Button(action: confirm) {
-                    if isWorking {
+                    if isWorking, ImportProgress.shared.total > 0 {
+                        // The copy's count, in the button's own white.
+                        Text("\(ImportProgress.shared.done) of \(ImportProgress.shared.total)")
+                            .monospacedDigit()
+                    } else if isWorking {
                         ProgressView()
                             .tint(.white)
                     } else {
@@ -450,7 +456,9 @@ struct ImportPreviewSheet: View {
 
     private func confirm() {
         isWorking = true
+        ImportProgress.shared.reset()
         Task {
+            defer { ImportProgress.shared.reset() }
             if !makesVault {
                 await model.importNotes(from: shown.source, bases: chosen, structure: shown.structure)
                 dismiss()

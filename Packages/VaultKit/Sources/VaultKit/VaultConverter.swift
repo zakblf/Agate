@@ -162,16 +162,32 @@ public enum VaultConverter {
 
     /// Converts the source into the vault of `store`, for the bases in
     /// `bases` (by `PlannedBase.id`, as planned with the same structure),
-    /// or all of them.
+    /// or all of them. `progress` hears how many of the notes and files
+    /// to copy are copied, from the thread that copies them: at the start,
+    /// every half percent or so, and at the end.
     @discardableResult
     public static func convert(
-        _ source: URL, into store: VaultStore, bases chosenIDs: Set<String>? = nil, structure: Structure = .everyFolder
+        _ source: URL, into store: VaultStore, bases chosenIDs: Set<String>? = nil, structure: Structure = .everyFolder,
+        progress: (@Sendable (_ done: Int, _ total: Int) -> Void)? = nil
     ) throws -> Report {
         let analysis = try Analysis(source: source, structure: structure)
         var report = Report()
         let chosen = analysis.bases.filter { chosenIDs?.contains($0.planned.id) ?? true }
         let chosenFolders = Set(chosen.map(\.planned.id))
         let referenced = Set(analysis.notes.filter { chosenFolders.contains($0.folder) }.flatMap(\.media))
+
+        // What there is to copy: the notes, the files they embed, and the
+        // files no note embeds.
+        let total = analysis.notes.filter { chosenFolders.contains($0.folder) }.count
+            + referenced.count
+            + chosen.reduce(0) { sum, base in sum + base.media.filter { !referenced.contains($0) }.count }
+        let step = max(1, total / 200)
+        var done = 0
+        func advance() {
+            done += 1
+            if done % step == 0 || done == total { progress?(done, total) }
+        }
+        progress?(0, total)
 
         // The bases' folders, named so none takes the place of another.
         var taken = Set(try FileManager.default.contentsOfDirectory(atPath: store.root.path).map { $0.lowercased() })
@@ -193,6 +209,7 @@ public enum VaultConverter {
             let target = uniqueURL(in: assets, name: source.lastPathComponent)
             try FileManager.default.copyItem(at: source, to: target)
             report.attachments += 1
+            advance()
             placed[media] = (folder, target.lastPathComponent)
             return placed[media]
         }
@@ -220,13 +237,18 @@ public enum VaultConverter {
                 }
                 titles[note.title.lowercased(), default: 0] += 1
                 report.notes += 1
+                advance()
             }
             for media in base.media where !referenced.contains(media) {
                 guard let source = analysis.mediaURL(media) else { continue }
                 try FileManager.default.copyItem(at: source, to: uniqueURL(in: folder, name: source.lastPathComponent))
                 report.files += 1
+                advance()
             }
         }
+
+        // A file a note names but the source lacks is not copied: done all the same.
+        if done < total { progress?(total, total) }
 
         // The bases' settings: fields, views, templates.
         var unused = analysis.templates
