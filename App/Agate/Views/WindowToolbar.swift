@@ -236,6 +236,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             optionsButton = button
             options = item
             followHome()
+            showVaultItems(model.isVaultOpen)
             return item
         case Self.newNote:
             // A click makes a note from the default template; the menu,
@@ -347,8 +348,8 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     // MARK: Following the window
 
     /// With no vault open, the welcome shows Back and Forward alone: the
-    /// sidebar's button, the vault switcher, the tabs and Search act on a
-    /// vault.
+    /// sidebar's button, the vault switcher, the tabs, Options and Search
+    /// act on a vault.
     private func followVault() {
         let isOpen = withObservationTracking {
             model.isVaultOpen
@@ -360,9 +361,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     }
 
     private func showVaultItems(_ isOpen: Bool) {
-        for item in [sidebarItem, vaultItem, tabsItem, searchItem].compactMap(\.self) where item.isHidden == isOpen {
+        for item in [sidebarItem, vaultItem, tabsItem, options, searchItem].compactMap(\.self) where item.isHidden == isOpen {
             item.isHidden = !isOpen
         }
+        // The Options panel closes with the vault it was for.
+        if !isOpen, !windowModel.optionsPath.isEmpty { windowModel.optionsPath = [] }
         // With a vault open, Back and Forward are in the tabs' bar.
         if let navigationItem, navigationItem.isHidden != isOpen { navigationItem.isHidden = isOpen }
     }
