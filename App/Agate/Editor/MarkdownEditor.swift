@@ -92,13 +92,10 @@ struct MarkdownEditor: NSViewRepresentable {
         return scrollView
     }
 
-    /// Link appearance for `NSTextView`: the accent, never underlined, in
-    /// Ink too, as in every other color.
+    /// Link appearance for `NSTextView`: the same as the styler's, the
+    /// accent with a lighter underline in every color, Ink included.
     static var linkAttributes: [NSAttributedString.Key: Any] {
-        [
-            .foregroundColor: MarkdownStyler.accentColor,
-            .cursor: NSCursor.pointingHand,
-        ]
+        MarkdownStyler.linkAttributes.merging([.cursor: NSCursor.pointingHand]) { $1 }
     }
 
     /// The space offered, taken whole, and a small size when none is:

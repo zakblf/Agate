@@ -43,7 +43,7 @@ Apricot is Agate's color. Seven others go with it, a vivid palette: each color i
 | Ash | `#A88779` | 168, 135, 121 | 3.3 | 6.4 |
 | Ink | `#000000` (light) / `#FFFFFF` (dark) | 0 / 255 | 21.0 | 21.0 |
 
-One value per color serves both light and dark mode for the eight colors; **Ink** is the monochrome exception, adapting to black in light mode and white in dark mode (with inverted ink on accent-filled surfaces; links are not underlined, as in the other colors). The eight colors reach 3:1 on white and 4.5:1 on black: enough for a button, a switch or an outline (3:1 required). None is meant for small text on white (4.5:1 recommended): text keeps the label colors, or the core tone below.
+One value per color serves both light and dark mode for the eight colors; **Ink** is the monochrome exception, adapting to black in light mode and white in dark mode (with inverted ink on accent-filled surfaces). Links are underlined in every color, Ink included, with a thin line in the accent at 40%: in Ink the line is what tells a link from the text. The eight colors reach 3:1 on white and 4.5:1 on black: enough for a button, a switch or an outline (3:1 required). None is meant for small text on white (4.5:1 recommended): text keeps the label colors, or the core tone below.
 
 **Honey is the exception, by choice:** a gold, `#E0A100`, lighter than the others so it reads as yellow rather than mustard. It reaches 9.3:1 on black but only 2.3:1 on white, under the 3:1 for controls: in light mode its buttons and switches are a little softer than the other colors'. **Ash** is a rosy gray, for those who want almost no color.
 

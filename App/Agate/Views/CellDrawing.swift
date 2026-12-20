@@ -156,6 +156,18 @@ enum CellDrawing {
         return x + min(ceil(width), available)
     }
 
+    /// A one-point line two points under the baseline of text drawn by
+    /// `text` on `midY`, flipped context or not.
+    private static func underline(from x: CGFloat, to end: CGFloat, font: NSFont, midY: CGFloat, color: NSColor) {
+        guard end > x, let context = NSGraphicsContext.current else { return }
+        let metrics = lineMetrics(font)
+        let top = context.isFlipped
+            ? midY - metrics.height / 2 + metrics.baseline + 2
+            : midY + metrics.height / 2 - metrics.baseline - 3
+        color.setFill()
+        NSRect(x: x, y: top.rounded(), width: end - x, height: 1).fill()
+    }
+
     private struct LineMetrics {
         /// The height of one line, as `NSAttributedString.size()` gives it.
         let height: CGFloat
@@ -507,6 +519,9 @@ enum CellDrawing {
         }
         let end = text(
             url.host() ?? value, font: font, color: accent, x: x, midY: midY, maxX: maxX)
+        // Underlined as a note's links are, in a lighter accent: in Ink,
+        // where the accent is the text's own color, that tells it apart.
+        underline(from: x, to: end, font: font, midY: midY, color: accent.withAlphaComponent(MarkdownStyler.linkUnderlineOpacity))
         links?.add(NSRect(x: x, y: midY - 9, width: end - x, height: 18), url)
         return end
     }
