@@ -20,6 +20,24 @@ enum FileIO {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// Reads a file of a folder Agate only reads, as an import's source:
+    /// straight from the disk, without the coordinator. On a busy iCloud
+    /// Drive each coordinated read waits for the file provider, up to a
+    /// second or two a file, so reading 1,400 notes took a quarter of an
+    /// hour; read directly, they take a second. A file iCloud has not
+    /// downloaded yet (a placeholder on iPhone) fails to read directly and
+    /// goes through the coordinator, which downloads it.
+    static func readSourceString(_ url: URL) throws -> String {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            data = try read(url)
+        }
+        if let text = String(data: data, encoding: .utf8) { return text }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     /// The file keeps the day it was made: written atomically, it is a new
     /// file each time, which would make it as new as its last change.
     static func write(_ data: Data, to url: URL) throws {
