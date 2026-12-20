@@ -81,12 +81,12 @@ In the app, the typeface is the system's: SF Pro on Mac and iPhone, with Apple's
 
 Outside the app, two typefaces:
 
-- **Afacad** for the logo and titles, from [Google Fonts](https://fonts.google.com/specimen/Afacad), under the SIL Open Font License: free, and it can be embedded and self-hosted. A geometric sans, calm and round; the logo uses SemiBold (600).
+- **Agate Afacad** for the logo and titles: [Afacad](https://fonts.google.com/specimen/Afacad) with the logo's t, so a title never shows a different t from the logo. A geometric sans, calm and round, variable from Regular (400) to Bold (700), upright and italic; the logo uses SemiBold (600). The files are in `docs/brand/fonts/`, under the SIL Open Font License like the original (`OFL.txt`): free, and they can be embedded and self-hosted. `scripts/agate-afacad.py` rebuilds them from Google's files: in every weight it takes the j's hook, turns it left to right and sets it as the t's foot, and it removes the optional t_t ligature.
 - **Inter** for running text on the website, close to SF Pro.
 
 ## The logo
 
-The stone followed by the name, in lowercase: **agate**, in Afacad SemiBold with a redrawn t, outlined to vectors so no font is needed to show it. Black on white, or white on black; never in a color, never with a gradient or a shadow.
+The stone followed by the name, in lowercase: **agate**, in Agate Afacad SemiBold, outlined to vectors so no font is needed to show it. Black on white, or white on black; never in a color, never with a gradient or a shadow.
 
 - **Files** in [`brand/`](brand/): `lockup-black.svg` and `lockup-white.svg` (the stone and the name), `wordmark-black.svg` and `wordmark-white.svg` (the name alone, where the stone is already shown next to it, as beside the app icon). A preview: `lockup-preview.png`.
 - **Construction**, in the font's units (1440 to the em, x-height 600): the stone is 1009 high (1.68 x-heights) and centered on the x-height; 259 separate it from the name. Every gap between two letters is 85, the gap Afacad leaves between a and t.
