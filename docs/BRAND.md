@@ -77,14 +77,26 @@ The detailed rules for the code are in [DESIGN.md](DESIGN.md).
 
 ## Type
 
-The typeface is the system's: SF Pro on Mac and iPhone, with Apple's text styles, so the app follows the accessibility settings. Numbers in tables use tabular figures. Outside the app, the name "Agate" is also set in SF Pro, bold, with a capital A.
+In the app, the typeface is the system's: SF Pro on Mac and iPhone, with Apple's text styles, so the app follows the accessibility settings. Numbers in tables use tabular figures.
+
+Outside the app, two typefaces:
+
+- **Author** (Bold for the logo and titles), by the Indian Type Foundry, from [Fontshare](https://www.fontshare.com/fonts/author), under the ITF Free Font License: free, commercial use included. Warm without being round, with character in its "g" and "t", and clear at 16 px.
+- **Inter** for running text on the website, close to SF Pro.
+
+## The logo
+
+The stone followed by the name, in lowercase: **agate**, in Author Bold, outlined to vectors so no font is needed to show it. Black on white, or white on black; never in a color, never with a gradient or a shadow.
+
+- **Files** in [`brand/`](brand/): `lockup-black.svg` and `lockup-white.svg` (the stone and the name), `wordmark-black.svg` and `wordmark-white.svg` (the name alone, where the stone is already shown next to it, as beside the app icon). A preview: `lockup-preview.png`.
+- **Construction**, in the font's units (1000 to the em, x-height 440): the stone is 740 high and centered on the x-height; 190 separate it from the name; the letters keep the font's kerning, tightened by 10.
+- **Space:** keep at least one x-height free around the logo. Never below 16 px high for the lockup.
+- **Never** retype the name in Author to imitate the logo, stretch it, change the gap, or put the stone after the name.
 
 ## Outside the app
 
-On the website, the App Store and social media, Apricot and the écrin carry the brand; the other colors only appear to show the choice in the app.
+On the website, the App Store and social media, the brand is black and white: the logo in black on white (white on black in dark mode), and buttons in black with white text. The eight colors dress the rest, on white: illustrations, screenshots, the strata of a cut agate.
 
-- **Backgrounds:** Apricot `#FF5A1F`, its background tone `#FFEBE4`, white, or black in dark mode.
+- **Backgrounds:** white, or black in dark mode. A color's background tone (Apricot's `#FFEBE4`, for example) behind an illustration in that color.
 - **The icon:** always with its background and rounded corners, never below 16 px, with a margin of at least a quarter of its width around it. Where a square doesn't fit, the mark alone: in Apricot's three tones, or in black or white.
 - **Text on Apricot:** white, bold or large only (3.1:1). For text in the color on white or on the background tone, use the core tone `#B73701` (5.9:1 on white, 5.1:1 on the background tone).
-
-To decide later: a wordmark (the stone followed by the name), a dark version of the icon, and the website's typeface, if it should be other than SF Pro.
