@@ -255,8 +255,9 @@ final class WebSaveHandler: NSObject {
         }
     }
 
-    /// Opens the note a notification was about.
-    fileprivate func open(path: String, vault: String) {
+    /// Opens the note a notification was about, or a Markdown file of a
+    /// vault opened from the Finder.
+    func open(path: String, vault: String) {
         guard let space = Vaults.shared.spaces.first(where: { $0.id.uuidString == vault }) else { return }
         Task {
             Vaults.shared.show(space)
