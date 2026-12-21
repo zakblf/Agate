@@ -8,7 +8,7 @@ import Observation
 @MainActor @Observable
 final class WebImagesOffer {
     static let shared = WebImagesOffer()
-    /// Declined for good on this device; Settings still turns web images on.
+    /// Declined on this device, until web images are turned on in Settings.
     static let declinedKey = "declinesWebImagesOffer"
 
     private(set) var loadsWebImages = WebImageStore.isEnabled
@@ -38,6 +38,11 @@ final class WebImagesOffer {
 
     private func read() {
         let loads = WebImageStore.isEnabled
+        // Turned on since, in Settings or here: a no given before is
+        // forgotten, so the button comes back once they are off again.
+        if loads, !loadsWebImages, UserDefaults.standard.bool(forKey: Self.declinedKey) {
+            UserDefaults.standard.removeObject(forKey: Self.declinedKey)
+        }
         let declined = UserDefaults.standard.bool(forKey: Self.declinedKey)
         if loads != loadsWebImages { loadsWebImages = loads }
         if declined != isDeclined { isDeclined = declined }
