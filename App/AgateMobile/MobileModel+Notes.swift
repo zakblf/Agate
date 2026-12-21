@@ -108,9 +108,13 @@ extension MobileModel {
                     return noteURL
                 }
             }
-            await loadItems(node)
-            await reloadSidebar()
-            await session?.refreshRecent()
+            // Only the new note is read, so it opens at once: its base, the
+            // other bases' settings and the vault's images did not change.
+            await session?.refresh(file: created)
+            Task {
+                if content(of: node)?.isLoaded != true { await loadItems(node) }
+                await session?.refreshRecent()
+            }
             return store.relativePath(of: created)
         } catch {
             show(error)
@@ -163,12 +167,14 @@ extension MobileModel {
     func setValue(_ value: PropertyValue?, field: String, for item: BaseItem) async {
         guard let session else { return }
         do {
+            // Reads the note back, and its open page, once written.
             try await session.setValue(value, field: field, of: item)
         } catch {
             show(error)
+            // Shown before it was written: what is on disk shows again.
+            await session.refresh(file: item.url)
         }
-        await reloadBase(containing: item.url)
-        changeCount += 1
+        await session.refreshRecent()
     }
 
     /// Copies PDFs, images and Markdown files picked in the Files browser

@@ -21,15 +21,22 @@ public final class FolderPresenter: NSObject, NSFilePresenter, @unchecked Sendab
 
     private let delay: Duration
     private let handler: @MainActor @Sendable ([String]) -> Void
+    private let conflictHandler: @MainActor @Sendable () -> Void
     private let lock = NSLock()
     private var changed: Set<String> = []
     private var isScheduled = false
     private var isStarted = false
 
-    public init(root: URL, delay: Duration = .milliseconds(300), handler: @escaping @MainActor @Sendable ([String]) -> Void) {
+    /// `onConflict` is told when iCloud keeps two versions of a file, which
+    /// a sync pass settles: the file itself may not change.
+    public init(
+        root: URL, delay: Duration = .milliseconds(300), onConflict: @escaping @MainActor @Sendable () -> Void = {},
+        handler: @escaping @MainActor @Sendable ([String]) -> Void
+    ) {
         presentedItemURL = root.standardizedFileURL
         self.delay = delay
         self.handler = handler
+        conflictHandler = onConflict
     }
 
     public func start() {
@@ -63,6 +70,12 @@ public final class FolderPresenter: NSObject, NSFilePresenter, @unchecked Sendab
     public func presentedSubitem(at oldURL: URL, didMoveTo newURL: URL) {
         note(oldURL)
         note(newURL)
+    }
+
+    public func presentedSubitem(at url: URL, didGain version: NSFileVersion) {
+        guard version.isConflict else { return }
+        let conflictHandler = conflictHandler
+        Task { @MainActor in conflictHandler() }
     }
 
     public func accommodatePresentedSubitemDeletion(at url: URL, completionHandler: @escaping @Sendable (Error?) -> Void) {

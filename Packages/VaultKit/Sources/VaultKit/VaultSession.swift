@@ -49,6 +49,8 @@ public final class VaultSession {
     /// Reads of one file running now, by path: a read starts once the one
     /// before it ends, so an older read can't land after a newer one.
     @ObservationIgnored private var fileRefreshes: [String: Task<Void, Never>] = [:]
+    /// The version of each file `refresh(file:)` read last, by path.
+    @ObservationIgnored private var seen: [String: FileVersion] = [:]
     /// The vault check running now, and the bases of the one asked for
     /// meanwhile: checks run one at a time, and the ones asked for during
     /// a check make a single one after it.
@@ -247,6 +249,34 @@ public final class VaultSession {
         if fileRefreshes[path] == task { fileRefreshes[path] = nil }
     }
 
+    /// Re-reads a file said to have changed, unless it is still the version
+    /// read last: the app hears of its own writes too, which it read back
+    /// as it made them. Returns whether it was read again.
+    @discardableResult
+    public func refreshIfChanged(file url: URL) async -> Bool {
+        let path = url.standardizedFileURL.path
+        await fileRefreshes[path]?.value
+        if let last = seen[path] {
+            let store = store
+            let current = await Task.detached(priority: .utility) { FileVersion(of: url, in: store) }.value
+            if current == last { return false }
+        }
+        await refresh(file: url)
+        return true
+    }
+
+    /// What tells one version of a file from the next without reading it.
+    struct FileVersion: Sendable, Equatable {
+        var modified: Date
+        var size: Int
+
+        init?(of url: URL, in store: VaultStore) {
+            guard let file = store.itemFile(at: url) else { return nil }
+            modified = file.modified
+            size = file.size
+        }
+    }
+
     private func refreshNow(file url: URL) async {
         let (store, index, keyring) = (store, index, keyring)
         let baseID = store.relativePath(of: url.deletingLastPathComponent())
@@ -255,8 +285,10 @@ public final class VaultSession {
         let path = store.relativePath(of: url)
         // An array, empty when the file is gone: a nil result would mean
         // the read failed.
-        let result = await Self.background(.userInitiated) { () throws -> [BaseItem] in
-            try Perf.measure("Refresh note") {
+        let result = await Self.background(.userInitiated) { () throws -> ([BaseItem], FileVersion?) in
+            // Before the read: a change landing during it is then read again.
+            let version = FileVersion(of: url, in: store)
+            let items = try Perf.measure("Refresh note") { () throws -> [BaseItem] in
                 // A note of a locked base is never indexed: it is read and
                 // decrypted on its own.
                 let folder = url.deletingLastPathComponent()
@@ -267,13 +299,18 @@ public final class VaultSession {
                 }
                 return Self.mark(try index.refresh(file: url, in: store).map { [$0] } ?? [], keyring: keyring)
             }
+            return (items, version)
         }
         forgetPreloaded(url)
         if let document = documents[url.path]?.value {
             await reload(document)
         }
-        guard let result, content.isLoaded, content.stamp == stamp, self.keyring == keyring else { return }
-        if let item = result.first {
+        guard let (items, version) = result, content.isLoaded, content.stamp == stamp, self.keyring == keyring else {
+            seen[url.standardizedFileURL.path] = nil
+            return
+        }
+        seen[url.standardizedFileURL.path] = version
+        if let item = items.first {
             content.replace(item)
         } else {
             content.remove(id: path)

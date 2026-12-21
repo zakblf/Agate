@@ -170,11 +170,11 @@ public final class SyncMonitor: @unchecked Sendable {
     private let handler: @MainActor @Sendable (SyncStatus) -> Void
     private var task: Task<Void, Never>?
 
-    /// Each pass lists the whole vault, so the Mac, which hears of new
-    /// files from its folder watcher, checks rarely when nothing is
-    /// coming down; the iPhone has no such watcher.
+    /// Each pass lists the whole vault, so it is made rarely when nothing is
+    /// coming down: both apps hear of new files from the folder
+    /// (`VaultWatcher`, `FolderPresenter`) and poke it then.
     public init(
-        store: VaultStore, idleInterval: Duration = .seconds(30),
+        store: VaultStore, idleInterval: Duration = .seconds(300),
         handler: @escaping @MainActor @Sendable (SyncStatus) -> Void
     ) {
         self.store = store
