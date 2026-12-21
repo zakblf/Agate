@@ -12,6 +12,8 @@ struct CoverImage: View {
     let url: URL
     var maxPixel = 700
     @State private var image: UIImage?
+    /// Read again once web images are turned on.
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
     var body: some View {
         Rectangle()
@@ -24,7 +26,7 @@ struct CoverImage: View {
                 }
             }
             .clipped()
-            .task(id: url) {
+            .task(id: "\(loadsWebImages)|\(url.absoluteString)") {
                 image = await CoverCache.shared.load(url, maxPixel: maxPixel)
             }
     }
@@ -38,6 +40,7 @@ struct CardCover: View {
     let aspect: Double
     let isWhole: Bool
     @State private var ownRatio: Double?
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
     var body: some View {
         Color.clear
@@ -45,7 +48,7 @@ struct CardCover: View {
             .frame(maxWidth: .infinity)
             .overlay { CoverImage(url: url) }
             .clipped()
-            .task(id: isWhole ? url : nil) {
+            .task(id: isWhole ? "\(loadsWebImages)|\(url.absoluteString)" : nil) {
                 guard isWhole, let image = await CoverCache.shared.load(url, maxPixel: 700) else { return }
                 ownRatio = CoverFormat.originalRatio(width: image.size.width, height: image.size.height)
             }
