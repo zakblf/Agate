@@ -1,0 +1,31 @@
+# Agate
+
+> Agate is a notes app for Mac and iPhone that keeps a vault as plain files: Markdown notes with YAML frontmatter, in bases (folders at the top of the vault), each with a base.json that defines its fields and views. These pages describe the files exactly, so that an AI or a script can read and change a vault and the app still opens it as meant. The format may change before 1.0.
+
+An AI can also work on a vault through agate-mcp, Agate's own tools over the Model Context Protocol, which read views as the app does and check every write.
+
+## Connecting an AI
+
+- [agate-mcp](https://github.com/zakblf/Agate/blob/main/docs/mcp.md): install, connect Claude Code, Claude Desktop or Codex, the tools, and what keeps the vault safe
+- [Agent skill](https://github.com/zakblf/Agate/blob/main/skills/agate-vault/SKILL.md): the format and the rules in one page, for an AI that works on the files
+
+## The format
+
+- [Overview](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/README.md): the layout of a vault, in short
+- [The vault](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/vault.md): the folder, its bases and categories, .agate/vault.json
+- [Notes](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/notes.md): note files, frontmatter, tags, links, images
+- [Bases](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/bases.md): base.json, icons, colors, templates, the values of PDFs and images
+- [Fields](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/fields.md): the ten field types and the shape of their values
+- [Views](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/views.md): list, cards, table, board, checklist; sorts, filters, groups
+- [Changing a vault safely](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/writing-safely.md): the rules for any tool that writes
+- [Recipes](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/recipes.md): complete examples
+
+## Schemas
+
+- [base.schema.json](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/schema/base.schema.json): JSON Schema 2020-12 of a base.json
+- [vault.schema.json](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/schema/vault.schema.json): JSON Schema 2020-12 of .agate/vault.json
+
+## Optional
+
+- [Locked notes and bases](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/locking.md): what encryption writes, and what never to touch
+- [Sync, conflicts and history](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/sync.md): iCloud Drive, conflict copies, deleted items
