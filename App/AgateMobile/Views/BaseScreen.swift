@@ -12,6 +12,8 @@ struct BaseScreen: View {
     /// The pages Options opens on: none from its button.
     @State private var optionsStart: [OptionsPage] = []
     @State private var pageWidth: CGFloat = 402
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
+    @State private var asksWebImages = false
 
     var body: some View {
         Group {
@@ -30,6 +32,15 @@ struct BaseScreen: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        // What turning them on means, before it is done.
+        .alert("Show Web Images?", isPresented: $asksWebImages) {
+            Button("Show Images") {
+                withAnimation(Theme.motion) { loadsWebImages = true }
+            }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can turn this off in Settings › Security.")
+        }
         // Trashed, or locked under another name: back to where it was
         // opened from rather than a missing base.
         .onChange(of: model.node(id: baseID) == nil) { _, isGone in
@@ -48,6 +59,7 @@ struct BaseScreen: View {
     @ViewBuilder
     private func content(_ node: SidebarNode) -> some View {
         let view = model.currentView(of: node)
+        let offersWebImages = !loadsWebImages && model.canOpen(node) && model.hasWebCovers(view, of: node)
         VStack(alignment: .leading, spacing: 0) {
             if model.canOpen(node) {
                 // The tabs float over the view, which scrolls under them,
@@ -90,11 +102,31 @@ struct BaseScreen: View {
                 // The bar gives a leading item hardly any width of its own:
                 // it takes the room left between Back and the buttons on
                 // the right, and truncates past it.
-                .frame(width: titleWidth(canOpen: model.canOpen(node)), alignment: .leading)
+                .frame(width: titleWidth(canOpen: model.canOpen(node), offersWebImages: offersWebImages), alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             }
             .sharedBackgroundVisibility(.hidden)
+            // The view's covers are on the web and this iPhone does not
+            // load them: a picture with an orange mark, before Options,
+            // offers to turn them on.
+            // Off by default, as a note from someone else could see when
+            // it is opened.
+            if offersWebImages {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        asksWebImages = true
+                    } label: {
+                        // In a palette, the first style paints the badge,
+                        // the second the picture.
+                        Image(systemName: "photo.badge.exclamationmark")
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.orange, Color.primary)
+                    }
+                    .accessibilityLabel("Show Web Images")
+                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
             // Two buttons of their own, each in its glass.
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -136,10 +168,10 @@ struct BaseScreen: View {
         }
     }
 
-    /// The page's width less the margins, Back, and the one or two buttons
-    /// on the right with their glass.
-    private func titleWidth(canOpen: Bool) -> CGFloat {
-        let trailing: CGFloat = canOpen ? 116 : 52
+    /// The page's width less the margins, Back, and the buttons on the
+    /// right with their glass.
+    private func titleWidth(canOpen: Bool, offersWebImages: Bool) -> CGFloat {
+        let trailing: CGFloat = (canOpen ? 116 : 52) + (offersWebImages ? 64 : 0)
         return max(60, pageWidth - Theme.margin * 2 - 52 - 12 - trailing - 12)
     }
 

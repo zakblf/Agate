@@ -24,6 +24,17 @@ enum CoverSource {
 }
 
 extension MobileModel {
+    /// Whether the view's first covers are web addresses, which this
+    /// iPhone shows only once web images are on.
+    func hasWebCovers(_ view: ViewConfig, of node: SidebarNode) -> Bool {
+        guard let field = view.cover else { return false }
+        return loadedItems(of: node).prefix(24).contains { item in
+            CoverSource.url(for: item, field: field, base: node.url, model: self).map { !$0.isFileURL } ?? false
+        }
+    }
+}
+
+extension MobileModel {
     /// The file or web address an Image value shows, remembered until the
     /// vault's images change.
     func imageURL(for raw: String?, in base: URL) -> URL? {

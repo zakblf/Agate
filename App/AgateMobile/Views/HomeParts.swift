@@ -214,6 +214,8 @@ private struct HomeWallCard: View {
     let prefs: HomePrefs
     let onAspect: (CGFloat) -> Void
     @State private var image: UIImage?
+    /// Read again once web images are turned on.
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
     var body: some View {
         let url = model.homeCoverURL(item)
@@ -245,7 +247,7 @@ private struct HomeWallCard: View {
         }
         .buttonStyle(.pressable)
         .contextMenu { ItemActionButtons(item: item) }
-        .task(id: url) {
+        .task(id: "\(loadsWebImages)|\(url?.absoluteString ?? "")") {
             guard let url else { return }
             var loaded = CoverCache.shared.cached(url, maxPixel: 700)
             if loaded == nil { loaded = await CoverCache.shared.load(url, maxPixel: 700) }

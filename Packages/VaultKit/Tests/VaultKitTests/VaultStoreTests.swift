@@ -357,4 +357,19 @@ final class TemporaryFolder {
         let again = try store.moveItem(back.url, toBase: other)
         #expect(again.imagesLeft.isEmpty)
     }
+
+    /// A cover's image still in iCloud is listed by its own name, so
+    /// `[[cover.png]]` finds it before it comes down.
+    @Test func imagesStillInICloudAreFoundByName() throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("Vault"))
+        let attachments = store.inboxURL.appendingPathComponent("Pictures")
+        try FileIO.createDirectory(attachments)
+        try FileIO.write(Data([0]), to: attachments.appendingPathComponent(".Cover.PNG.icloud"))
+        try FileIO.write(Data([0]), to: attachments.appendingPathComponent("here.jpg"))
+        let files = store.imageFilesByName()
+        #expect(files["cover.png"]?.lastPathComponent == "Cover.PNG")
+        #expect(files["here.jpg"] != nil)
+        #expect(files[".cover.png.icloud"] == nil)
+    }
 }
