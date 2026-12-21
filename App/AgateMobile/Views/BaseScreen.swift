@@ -108,7 +108,8 @@ struct BaseScreen: View {
             }
             .sharedBackgroundVisibility(.hidden)
             // The view's covers are on the web and this iPhone does not
-            // load them: a filled button, before Options, turns them on.
+            // load them: a picture with an orange mark, before Options,
+            // offers to turn them on.
             // Off by default, as a note from someone else could see when
             // it is opened.
             if offersWebImages {
@@ -116,12 +117,14 @@ struct BaseScreen: View {
                     Button {
                         asksWebImages = true
                     } label: {
-                        WebImagesBadge()
+                        // In a palette, the first style paints the badge,
+                        // the second the picture.
+                        Image(systemName: "photo.badge.exclamationmark")
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.orange, Color.primary)
                     }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("Show Web Images")
                 }
-                .sharedBackgroundVisibility(.hidden)
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             // Two buttons of their own, each in its glass.
@@ -277,21 +280,5 @@ struct BaseViewContent: View {
             }
         }
         .refreshable { await model.loadItems(node) }
-    }
-}
-
-/// The button that offers web images: a filled circle in the accent with
-/// the system's picture and its orange exclamation mark.
-private struct WebImagesBadge: View {
-    var body: some View {
-        Image(systemName: "photo.badge.exclamationmark")
-            // In a palette, the first style paints the badge, the second
-            // the picture.
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(Color.orange, Theme.onAccent)
-            .font(.system(size: 16, weight: .semibold))
-            .frame(width: 40, height: 40)
-            .background(Theme.accent, in: .circle)
-            .contentShape(.circle)
     }
 }
