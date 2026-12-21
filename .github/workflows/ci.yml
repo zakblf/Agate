@@ -4,8 +4,8 @@ name: CI
 # does not build or breaks a test. To spend as few runner minutes as
 # possible: one job rather than three (each job is billed by the started
 # minute and sets itself up again), no run for a draft pull request or a
-# change to the docs alone, and the benchmark only when asked or once a
-# week.
+# change to the docs alone (but for docs/format, whose examples the tests
+# read), and the benchmark only when asked or once a week.
 #
 # Where it runs: GitHub's macOS runners, unless the repository variable
 # MAC_RUNNER names another label, such as `self-hosted` for a Mac of our
@@ -13,10 +13,10 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**/*.md"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/format/**"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ["docs/**", "**/*.md"]
+    paths: ["**", "!docs/**", "!**/*.md", "docs/format/**"]
   schedule:
     # Mondays, 6:00 UTC: the benchmark, on main.
     - cron: "0 6 * * 1"
