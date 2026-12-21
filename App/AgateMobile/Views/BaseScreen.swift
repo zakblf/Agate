@@ -285,8 +285,10 @@ struct BaseViewContent: View {
 private struct WebImagesBadge: View {
     var body: some View {
         Image(systemName: "photo.badge.exclamationmark")
+            // In a palette, the first style paints the badge, the second
+            // the picture.
             .symbolRenderingMode(.palette)
-            .foregroundStyle(Theme.onAccent, Color.orange)
+            .foregroundStyle(Color.orange, Theme.onAccent)
             .font(.system(size: 16, weight: .semibold))
             .frame(width: 40, height: 40)
             .background(Theme.accent, in: .circle)
