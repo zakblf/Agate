@@ -47,7 +47,7 @@ import Testing
     /// empty ones: damaged, or with a filter of a newer Agate.
     @Test(arguments: [
         "{ \"fields\": [",
-        #"{ "version": 1, "views": [{ "id": "a", "name": "A", "type": "list", "filters": [{ "field": "x", "op": "matches" }] }] }"#,
+        #"{ "version": 1, "views": [{ "id": "a", "name": "A", "type": "list", "filter": [{ "field": "x", "op": "matches" }] }] }"#,
     ])
     func settingsThatCantBeReadAreNotReplaced(_ text: String) async throws {
         let folder = try TemporaryFolder()
