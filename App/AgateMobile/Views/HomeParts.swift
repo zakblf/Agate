@@ -194,7 +194,8 @@ struct HomeWall: View {
                         }
                         .transition(.opacity)
                         .layoutValue(key: WallSpan.self, value: (aspects[item.id] ?? 0) >= 0.9 ? 2 : 1)
-                        .layoutValue(key: WallStretches.self, value: model.homeCoverURL(item) == nil)
+                        // A page until its picture is read.
+                        .layoutValue(key: WallStretches.self, value: aspects[item.id] == nil)
                     }
                 }
             }
@@ -220,27 +221,25 @@ private struct HomeWallCard: View {
             router.open(.note(item.id))
         } label: {
             Group {
-                if url != nil {
-                    if let image, image.size.width > 0, image.size.height > 0 {
-                        WallPictureArt(
-                            image: Image(uiImage: image), aspect: image.size.width / image.size.height,
-                            hasCaption: prefs.showsTitle || prefs.showsBase || prefs.showsDate
-                        ) {
-                            if prefs.showsTitle {
-                                Text(item.title)
-                                    .font(.subheadline.weight(.semibold))
-                                    .lineLimit(2)
-                            }
-                            meta.foregroundStyle(.white.opacity(0.7))
+                // Its page of text until the picture is here, which may
+                // still be coming down from iCloud, rather than an empty card.
+                if url != nil, let image, image.size.width > 0, image.size.height > 0 {
+                    WallPictureArt(
+                        image: Image(uiImage: image), aspect: image.size.width / image.size.height,
+                        hasCaption: prefs.showsTitle || prefs.showsBase || prefs.showsDate
+                    ) {
+                        if prefs.showsTitle {
+                            Text(item.title)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(2)
                         }
-                    } else {
-                        Theme.card
-                            .aspectRatio(3 / 4, contentMode: .fit)
+                        meta.foregroundStyle(.white.opacity(0.7))
                     }
                 } else {
                     WallPageArt(item: item, prefs: prefs, isCompact: true) { meta }
                 }
             }
+            .animation(Theme.motion, value: image != nil)
             .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
             .contentShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
         }

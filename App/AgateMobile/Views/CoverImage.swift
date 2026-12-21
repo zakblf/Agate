@@ -88,15 +88,13 @@ final class CoverCache {
         if !url.isFileURL, !WebImageStore.isEnabled { return nil }
         if let image = cached(url, maxPixel: maxPixel) { return image }
         if let failed = failures[url], Date().timeIntervalSince(failed) < 60 { return nil }
+        // Not downloaded from iCloud yet: asked for, then waited for while
+        // the card is on screen. Not a failure, which would keep the card
+        // empty once the file is here.
+        if url.isFileURL, await Self.awaitsDownload(url), !(await Self.waitForDownload(url)) { return nil }
         let decoded: CGImage? = await Task.detached(priority: .utility) {
             var file = url
-            if url.isFileURL {
-                if !FileManager.default.fileExists(atPath: url.path) {
-                    // Not downloaded from iCloud yet.
-                    try? FileManager.default.startDownloadingUbiquitousItem(at: url)
-                    return nil
-                }
-            } else {
+            if !url.isFileURL {
                 guard let stored = await WebImageStore.file(for: url) else { return nil }
                 file = stored
             }
@@ -109,6 +107,34 @@ final class CoverCache {
         let image = UIImage(cgImage: decoded)
         cache.setObject(image, forKey: key(url, maxPixel), cost: decoded.bytesPerRow * decoded.height)
         return image
+    }
+
+    /// Whether iCloud still has to bring the file down: its placeholder
+    /// is there, not the file.
+    nonisolated private static func awaitsDownload(_ url: URL) async -> Bool {
+        await Task.detached(priority: .utility) {
+            !FileManager.default.fileExists(atPath: url.path) && FileManager.default.fileExists(atPath: placeholder(of: url).path)
+        }.value
+    }
+
+    /// Asks iCloud for the file and checks for it, less and less often,
+    /// until it is here or the asking view is gone.
+    nonisolated private static func waitForDownload(_ url: URL) async -> Bool {
+        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        var delay = 0.5
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(delay))
+            if FileManager.default.fileExists(atPath: url.path) { return true }
+            // Gone altogether, not coming.
+            if !FileManager.default.fileExists(atPath: placeholder(of: url).path) { return false }
+            delay = min(delay * 1.5, 4)
+        }
+        return false
+    }
+
+    /// iCloud's `.Name.ext.icloud` for a file not downloaded.
+    nonisolated private static func placeholder(of url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
     }
 
     nonisolated private static func decode(_ file: URL, maxPixel: Int) -> CGImage? {

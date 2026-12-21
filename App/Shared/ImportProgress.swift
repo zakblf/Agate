@@ -40,6 +40,7 @@ struct ImportProgressLine: View {
             HStack(spacing: 8) {
                 ProgressView(value: Double(progress.done), total: Double(progress.total))
                     .progressViewStyle(.linear)
+                    .tint(Theme.accent)
                     .frame(width: 90)
                 Text("\(progress.done) of \(progress.total)")
                     .font(Theme.small.monospacedDigit())

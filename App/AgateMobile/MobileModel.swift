@@ -54,6 +54,10 @@ final class MobileModel {
     var basePrompt: BasePrompt?
     var recentItems: [BaseItem] { session?.recent ?? [] }
     private(set) var syncStatus = SyncStatus()
+    /// The most files waiting at once since iCloud began bringing the
+    /// vault down, so the download shows how far it has gone; 0 once
+    /// everything is here.
+    private(set) var syncPeak = 0
     /// Conflict copies made by the last sync pass, shown once in a banner.
     var conflictNotice: [String] = []
     var errorMessage: String?
@@ -234,6 +238,7 @@ final class MobileModel {
         sidebar = []
         vaultConfig = VaultConfig()
         syncStatus = SyncStatus()
+        syncPeak = 0
         pendingFlags = [:]
         pendingNow = []
         reloadTask?.cancel()
@@ -471,6 +476,7 @@ final class MobileModel {
         let previous = syncStatus
         guard status != previous || !status.conflictCopies.isEmpty else { return }
         syncStatus = status
+        syncPeak = status.pending.isEmpty ? 0 : max(syncPeak, status.pending.count)
         pendingNow = status.pending
         for id in previous.pending.symmetricDifference(status.pending) {
             pendingFlags[id]?.isPending = status.pending.contains(id)

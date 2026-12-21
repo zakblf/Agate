@@ -591,7 +591,8 @@ struct ItemActionButtons: View {
     }
 }
 
-/// The small "Downloading N files from iCloud" line.
+/// The small "Downloading N files from iCloud" line, with how far the
+/// download has gone.
 struct SyncIndicator: View {
     @Environment(MobileModel.self) private var model
 
@@ -605,6 +606,13 @@ struct SyncIndicator: View {
                     .font(.caption.weight(.medium))
                 Text(count == 1 ? "Downloading 1 file from iCloud" : "Downloading \(count) files from iCloud")
                     .font(.caption.weight(.medium))
+                // How far it has gone, of the most that waited at once.
+                if model.syncPeak > count {
+                    ProgressView(value: Double(model.syncPeak - count), total: Double(model.syncPeak))
+                        .progressViewStyle(.linear)
+                        .frame(width: 44)
+                        .tint(Theme.secondaryText)
+                }
             }
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 12)
