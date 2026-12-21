@@ -316,6 +316,7 @@ struct CardsLayout: View {
         let fields = ShownFields.fields(for: view, config: config)
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                WebCoversHint(node: node, view: view, items: items)
                 if let groupBy = view.groupBy {
                     ForEach(model.groups(of: node, view: view, by: groupBy, includeEmptyOptions: false)) { group in
                         VStack(alignment: .leading, spacing: 10) {
@@ -345,6 +346,45 @@ struct CardsLayout: View {
                 .buttonStyle(.pressable)
                 .contextMenu { ItemActionButtons(item: item) }
             }
+        }
+    }
+}
+
+/// "Web images are off", with a way to turn them on, above cards whose
+/// covers are on the web while this iPhone does not load them: otherwise
+/// the covers stay empty with nothing to say why. Off by default, as a
+/// note from someone else could see when it is opened.
+private struct WebCoversHint: View {
+    @Environment(MobileModel.self) private var model
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
+    let node: SidebarNode
+    let view: ViewConfig
+    let items: [BaseItem]
+
+    var body: some View {
+        if !loadsWebImages, hasWebCovers {
+            HStack(spacing: 8) {
+                Image(systemName: "photo")
+                    .font(.caption.weight(.medium))
+                Text("Web images are off.")
+                    .font(.caption.weight(.medium))
+                Spacer(minLength: 4)
+                Button("Turn On") { loadsWebImages = true }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+            }
+            .foregroundStyle(Theme.secondaryText)
+            .padding(.horizontal, 12)
+            .frame(minHeight: Theme.pillHeight)
+            .background(Theme.fill, in: .capsule)
+        }
+    }
+
+    /// Whether the first cards' covers are web addresses.
+    private var hasWebCovers: Bool {
+        guard let field = view.cover else { return false }
+        return items.prefix(24).contains { item in
+            CoverSource.url(for: item, field: field, base: node.url, model: model).map { !$0.isFileURL } ?? false
         }
     }
 }
