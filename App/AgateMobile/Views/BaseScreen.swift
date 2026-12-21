@@ -13,6 +13,7 @@ struct BaseScreen: View {
     @State private var optionsStart: [OptionsPage] = []
     @State private var pageWidth: CGFloat = 402
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
+    @State private var asksWebImages = false
 
     var body: some View {
         Group {
@@ -31,6 +32,15 @@ struct BaseScreen: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        // What turning them on means, before it is done.
+        .alert("Show Web Images?", isPresented: $asksWebImages) {
+            Button("Show Images") {
+                withAnimation(Theme.motion) { loadsWebImages = true }
+            }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can turn this off in Settings › Security.")
+        }
         // Trashed, or locked under another name: back to where it was
         // opened from rather than a missing base.
         .onChange(of: model.node(id: baseID) == nil) { _, isGone in
@@ -104,14 +114,14 @@ struct BaseScreen: View {
             if offersWebImages {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        withAnimation(Theme.motion) { loadsWebImages = true }
+                        asksWebImages = true
                     } label: {
-                        Image(systemName: "photo")
+                        WebImagesBadge()
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(Theme.accent)
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Show Web Images")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             // Two buttons of their own, each in its glass.
@@ -267,5 +277,25 @@ struct BaseViewContent: View {
             }
         }
         .refreshable { await model.loadItems(node) }
+    }
+}
+
+/// The button that offers web images: a filled circle in the accent with
+/// a picture, and a small orange dot to say something waits.
+private struct WebImagesBadge: View {
+    var body: some View {
+        Image(systemName: "photo")
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(Theme.onAccent)
+            .frame(width: 40, height: 40)
+            .background(Theme.accent, in: .circle)
+            .overlay(alignment: .topTrailing) {
+                Circle()
+                    .fill(Color.orange)
+                    .frame(width: 10, height: 10)
+                    .overlay(Circle().strokeBorder(Theme.page, lineWidth: 2))
+                    .offset(x: 1, y: -1)
+            }
+            .contentShape(.circle)
     }
 }
