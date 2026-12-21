@@ -16,6 +16,8 @@ let package = Package(
         // in the app's Frameworks, rather than each carrying its own
         // (about 5 MB, with GRDB and Yams).
         .library(name: "VaultKitShared", type: .dynamic, targets: ["VaultKit"]),
+        // Agate's tools for an AI, over MCP (docs/mcp.md).
+        .executable(name: "agate-mcp", targets: ["AgateMCP"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
@@ -29,6 +31,10 @@ let package = Package(
                 .product(name: "Yams", package: "Yams"),
             ],
             resources: [.process("Resources")]
+        ),
+        .executableTarget(
+            name: "AgateMCP",
+            dependencies: ["VaultKit"]
         ),
         .testTarget(
             name: "VaultKitTests",
