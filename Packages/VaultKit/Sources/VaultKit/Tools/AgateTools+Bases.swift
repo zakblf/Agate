@@ -144,9 +144,18 @@ extension AgateTools {
                 errors.append("Field “\(field["id"]?.string ?? "?")” has the type “\(type)”. The types are: \(FieldType.allCases.map(\.rawValue).joined(separator: ", ")).")
             }
         }
+        // Read from the JSON too: the app drops a board's grouping by a
+        // field that isn't a select as it reads it.
+        var rawTypes: [String: String] = [:]
+        for field in object["fields"]?.array ?? [] {
+            if let id = field["id"]?.string, let type = field["type"]?.string { rawTypes[id] = type }
+        }
         for view in object["views"]?.array ?? [] {
             if let type = view["type"]?.string, ViewType(rawValue: type) == nil {
                 errors.append("View “\(view["id"]?.string ?? "?")” has the type “\(type)”. The types are: list, table, cards.")
+            }
+            if view["type"] == "cards", let group = view["groupBy"]?.string, let type = rawTypes[group], type != FieldType.select.rawValue {
+                warnings.append("View “\(view["id"]?.string ?? "?")” is cards grouped by “\(group)”, a \(type) field: a board needs a select, so Agate drops the grouping.")
             }
         }
         guard errors.isEmpty else { throw ToolError.invalidArgument("settings", errors.joined(separator: " ")) }
@@ -193,9 +202,6 @@ extension AgateTools {
             }
             if let checkbox = view.checkbox, let field = fields[checkbox], field.type != .checkbox {
                 errors.append("\(name) checks its notes with “\(checkbox)”, a \(field.type.rawValue) field: it must be a checkbox.")
-            }
-            if view.type == .cards, let group = view.groupBy, let field = fields[group], field.type != .select {
-                warnings.append("\(name) is cards grouped by “\(group)”, a \(field.type.rawValue) field: a board needs a select, so Agate drops the grouping.")
             }
             if let color = view.color, !colors.contains(color) { warnings.append("\(name) has the color “\(color)”, which Agate doesn't have.") }
         }
