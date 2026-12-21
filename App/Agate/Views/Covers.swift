@@ -121,6 +121,32 @@ final class ImageLoads {
     private var shownOrder: [String] = []
     /// About twice the covers a window shows at once.
     private static let shownLimit = 60
+    /// Web images asked for while they are off, drawn once they are on.
+    private var waitingForWeb: Set<URL> = []
+    private var loadsWeb = WebImageStore.isEnabled
+    nonisolated(unsafe) private var defaultsObserver: NSObjectProtocol?
+
+    init() {
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.webSettingChanged() }
+        }
+    }
+
+    deinit {
+        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
+    }
+
+    /// Web images just turned on: the views draw those they asked for.
+    private func webSettingChanged() {
+        let loads = WebImageStore.isEnabled
+        defer { loadsWeb = loads }
+        guard loads, !loadsWeb else { return }
+        let urls = waitingForWeb
+        waitingForWeb = []
+        for url in urls { loaded?(url) }
+    }
 
     /// The image if it is decoded; otherwise starts decoding it.
     func image(_ url: URL, maxPixel: Int) -> NSImage? {
@@ -130,6 +156,11 @@ final class ImageLoads {
             return image
         }
         if let image = shown[key] { return image }
+        // Off: nothing to load, until they are turned on.
+        if !url.isFileURL, !WebImageStore.isEnabled {
+            waitingForWeb.insert(url)
+            return nil
+        }
         guard !CoverCache.shared.hasFailed(url) else { return nil }
         guard pending.insert(key).inserted else { return nil }
         Task { [weak self] in

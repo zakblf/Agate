@@ -10283,6 +10283,46 @@
         }
       }
     },
+    "Don’t Show Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht mehr anzeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No volver a mostrar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus afficher"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今後表示しない"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não mostrar novamente"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不再显示"
+          }
+        }
+      }
+    },
     "Downloading" : {
       "localizations" : {
         "de" : {
@@ -20899,46 +20939,6 @@
         }
       }
     },
-    "Not Now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht jetzt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ahora no"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plus tard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今はしない"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agora não"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "以后再说"
-          }
-        }
-      }
-    },
     "Note" : {
       "localizations" : {
         "de" : {
@@ -28945,42 +28945,42 @@
         }
       }
     },
-    "The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can turn this off in Settings › Security." : {
+    "The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can change this at any time in Settings." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Cover dieser Ansicht sind Bilder aus dem Web. Um sie zu zeigen, lädt Agate sie von ihren Websites, die dann sehen können, wann eine Notiz angezeigt wird und von wo. Du kannst das unter Einstellungen › Sicherheit ausschalten."
+            "value" : "Die Cover dieser Ansicht sind Bilder aus dem Web. Um sie zu zeigen, lädt Agate sie von ihren Websites, die dann sehen können, wann eine Notiz angezeigt wird und von wo. Du kannst das jederzeit in den Einstellungen ändern."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las portadas de esta vista son imágenes de la web. Para mostrarlas, Agate las descarga de sus sitios, que pueden ver cuándo se muestra una nota y desde dónde. Puedes desactivarlo en Ajustes › Seguridad."
+            "value" : "Las portadas de esta vista son imágenes de la web. Para mostrarlas, Agate las descarga de sus sitios, que pueden ver cuándo se muestra una nota y desde dónde. Puedes cambiarlo en cualquier momento en Ajustes."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les couvertures de cette vue sont des images du web. Pour les afficher, Agate les télécharge depuis leurs sites, qui peuvent alors savoir quand une note est affichée, et d’où. Vous pouvez désactiver cela dans Réglages › Sécurité."
+            "value" : "Les couvertures de cette vue sont des images du web. Pour les afficher, Agate les télécharge depuis leurs sites, qui peuvent alors savoir quand une note est affichée, et d’où. Vous pouvez changer cela à tout moment dans Réglages."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このビューのカバーはWeb上の画像です。表示するには、Agateがそれぞれのサイトからダウンロードします。サイト側は、ノートが表示された時刻と場所を知ることができます。設定 › セキュリティでオフにできます。"
+            "value" : "このビューのカバーはWeb上の画像です。表示するには、Agateがそれぞれのサイトからダウンロードします。サイト側は、ノートが表示された時刻と場所を知ることができます。設定でいつでも変更できます。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As capas desta visualização são imagens da web. Para mostrá-las, o Agate as baixa dos sites, que podem ver quando uma nota é exibida e de onde. Você pode desativar isso em Ajustes › Segurança."
+            "value" : "As capas desta visualização são imagens da web. Para mostrá-las, o Agate as baixa dos sites, que podem ver quando uma nota é exibida e de onde. Você pode mudar isso a qualquer momento em Ajustes."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此视图的封面是网络图片。要显示它们，Agate 会从各自的网站下载，这些网站因此可以知道笔记何时显示以及从何处显示。你可以在“设置 › 安全”中关闭此功能。"
+            "value" : "此视图的封面是网络图片。要显示它们，Agate 会从各自的网站下载，这些网站因此可以知道笔记何时显示以及从何处显示。你可以随时在“设置”中更改。"
           }
         }
       }

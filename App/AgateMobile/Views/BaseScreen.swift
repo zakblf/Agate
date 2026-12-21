@@ -12,7 +12,6 @@ struct BaseScreen: View {
     /// The pages Options opens on: none from its button.
     @State private var optionsStart: [OptionsPage] = []
     @State private var pageWidth: CGFloat = 402
-    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
     @State private var asksWebImages = false
 
     var body: some View {
@@ -35,11 +34,15 @@ struct BaseScreen: View {
         // What turning them on means, before it is done.
         .alert("Show Web Images?", isPresented: $asksWebImages) {
             Button("Show Images") {
-                withAnimation(Theme.motion) { loadsWebImages = true }
+                withAnimation(Theme.motion) { WebImagesOffer.shared.turnOn() }
             }
-            Button("Not Now", role: .cancel) {}
+            // No, and the button goes for good; Settings still turns
+            // web images on.
+            Button("Don’t Show Again", role: .cancel) {
+                withAnimation(Theme.motion) { WebImagesOffer.shared.decline() }
+            }
         } message: {
-            Text("The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can turn this off in Settings › Security.")
+            Text("The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can change this at any time in Settings.")
         }
         // Trashed, or locked under another name: back to where it was
         // opened from rather than a missing base.
@@ -59,7 +62,7 @@ struct BaseScreen: View {
     @ViewBuilder
     private func content(_ node: SidebarNode) -> some View {
         let view = model.currentView(of: node)
-        let offersWebImages = !loadsWebImages && model.canOpen(node) && model.hasWebCovers(view, of: node)
+        let offersWebImages = WebImagesOffer.shared.isOpen && model.canOpen(node) && model.hasWebCovers(view, of: node)
         VStack(alignment: .leading, spacing: 0) {
             if model.canOpen(node) {
                 // The tabs float over the view, which scrolls under them,
