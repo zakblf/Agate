@@ -235,7 +235,10 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             let item = button(identifier, symbol: "photo.badge.exclamationmark", label: String(localized: "Show Web Images"), help: String(localized: "Show Web Images"), action: #selector(offerWebImages))
             // In a palette, the first color paints the badge, the second
             // the picture.
-            item.image = item.image?.withSymbolConfiguration(.init(paletteColors: [.systemOrange, .labelColor]))
+            let image = item.image?.withSymbolConfiguration(.init(paletteColors: [.systemOrange, .labelColor]))
+            // Not a template, or the toolbar paints the badge gray too.
+            image?.isTemplate = false
+            item.image = image
             item.isHidden = true
             webImages = item
             followWebImages()
