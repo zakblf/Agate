@@ -22,8 +22,15 @@ struct RootView: View {
             if model.isVaultOpen {
                 tabs
             } else if model.isSwitching {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // A vault new to this iPhone may wait on iCloud a while:
+                // the words say something is under way.
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text("Opening Vault…")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.page)
             } else {
                 WelcomeView()
@@ -205,6 +212,9 @@ private struct ConflictBanner: View {
 struct WelcomeView: View {
     @Environment(MobileModel.self) private var model
     @State private var picking: Picking?
+    /// What the Files browser was opened for, kept past its closing: the
+    /// browser may clear `picking` before it hands over the folder.
+    @State private var lastPicking: Picking?
     @State private var isNaming = false
     @State private var newName = ""
     @State private var plan: VaultConverter.Plan?
@@ -285,11 +295,14 @@ struct WelcomeView: View {
             isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
             allowedContentTypes: [.folder]
         ) { result in
-            let purpose = picking
+            let purpose = picking ?? lastPicking
             switch result {
             case .success(let url): picked(url, for: purpose)
             case .failure(let error): model.show(error)
             }
+        }
+        .onChange(of: picking) { _, new in
+            if let new { lastPicking = new }
         }
         .sheet(item: Binding(get: { plan.map(PlanBox.init) }, set: { if $0 == nil { plan = nil } })) { box in
             ImportPreviewSheet(plan: box.plan, makesVault: true) { name, bases, structure in
