@@ -19,9 +19,9 @@ extension AgateTools {
             name: "get_base",
             title: "Get a base",
             description: """
-                Gives one base's settings: its base.json as it is on disk, every field a view can \
-                use (the base's own, then title, created and modified), and each view with what it \
-                filters, sorts, groups and shows.
+                Gives one base's settings: its base.json as it is on disk, with its version for \
+                update_base, every field a view can use (the base's own, then title, created and \
+                modified), and each view with what it filters, sorts, groups and shows.
                 """,
             inputSchema: schema(["base": baseArgument], required: ["base"]),
             isReadOnly: true),
@@ -180,6 +180,7 @@ extension AgateTools {
             "settingsPath": .string(store.relativePath(of: file)),
         ]
         let data = try FileIO.read(file)
+        result["version"] = .string(Self.version(of: data))
         let isBlank = data.allSatisfy { $0 == 0x20 || $0 == 0x0A || $0 == 0x0D || $0 == 0x09 }
         result["settings"] = isBlank ? .object([:]) : ((try? ToolValue.parse(data)) ?? .string(String(decoding: data, as: UTF8.self)))
         do {

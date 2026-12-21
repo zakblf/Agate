@@ -108,6 +108,9 @@ import Testing
         let names = AgateTools.definitions.map(\.name)
         #expect(Set(names).count == names.count)
         let version = try #require(try library.call("read_note", ["path": "Books/Dune.md"])["version"])
+        let books = try library.call("get_base", ["base": "Books"])
+        let settings = try #require(books["settings"])
+        let settingsVersion = try #require(books["version"])
         let before = try library.snapshot()
         let minimal: [String: ToolValue] = [
             "get_base": ["base": "Books"], "search_notes": ["query": "dune"], "read_note": ["path": "Books/Dune.md"],
@@ -117,6 +120,8 @@ import Testing
             "rename_note": ["path": "Books/Dune.md", "title": "Arrakis", "dry_run": true],
             "move_note": ["path": "Books/Dune.md", "base": "Inbox", "dry_run": true],
             "trash_note": ["path": "Books/Dune.md", "dry_run": true],
+            "update_base": ["base": "Books", "version": settingsVersion, "settings": settings, "dry_run": true],
+            "create_base": ["name": "Films", "dry_run": true],
         ]
         for definition in AgateTools.definitions {
             #expect(!definition.description.isEmpty)

@@ -35,7 +35,7 @@ public struct AgateTools: Sendable {
     public static let formatDocs = "https://github.com/zakblf/Agate/tree/main/docs/format"
 
     /// Every tool, in the order an AI should meet them.
-    public static let definitions: [ToolDefinition] = readDefinitions + writeDefinitions
+    public static let definitions: [ToolDefinition] = readDefinitions + writeDefinitions + baseDefinitions
 
     public static func definition(named name: String) -> ToolDefinition? {
         definitions.first { $0.name == name }
@@ -62,6 +62,8 @@ public struct AgateTools: Sendable {
         case "rename_note": return try renameNote(arguments)
         case "move_note": return try moveNote(arguments)
         case "trash_note": return try trashNote(arguments)
+        case "update_base": return try updateBase(arguments)
+        case "create_base": return try createBase(arguments)
         default: throw ToolError.unknownTool(name, known: Self.definitions.map(\.name))
         }
     }
