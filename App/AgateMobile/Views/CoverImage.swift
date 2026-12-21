@@ -23,6 +23,12 @@ struct CoverImage: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
+                } else if !url.isFileURL, !loadsWebImages {
+                    // A web picture this iPhone does not load: said quietly.
+                    Image(systemName: "photo")
+                        .font(.system(size: 20, weight: .light))
+                        .foregroundStyle(Theme.tertiaryText)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .clipped()

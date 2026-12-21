@@ -12,6 +12,7 @@ struct BaseScreen: View {
     /// The pages Options opens on: none from its button.
     @State private var optionsStart: [OptionsPage] = []
     @State private var pageWidth: CGFloat = 402
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
     var body: some View {
         Group {
@@ -48,6 +49,7 @@ struct BaseScreen: View {
     @ViewBuilder
     private func content(_ node: SidebarNode) -> some View {
         let view = model.currentView(of: node)
+        let offersWebImages = !loadsWebImages && model.canOpen(node) && model.hasWebCovers(view, of: node)
         VStack(alignment: .leading, spacing: 0) {
             if model.canOpen(node) {
                 // The tabs float over the view, which scrolls under them,
@@ -90,11 +92,28 @@ struct BaseScreen: View {
                 // The bar gives a leading item hardly any width of its own:
                 // it takes the room left between Back and the buttons on
                 // the right, and truncates past it.
-                .frame(width: titleWidth(canOpen: model.canOpen(node)), alignment: .leading)
+                .frame(width: titleWidth(canOpen: model.canOpen(node), offersWebImages: offersWebImages), alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             }
             .sharedBackgroundVisibility(.hidden)
+            // The view's covers are on the web and this iPhone does not
+            // load them: a filled button, before Options, turns them on.
+            // Off by default, as a note from someone else could see when
+            // it is opened.
+            if offersWebImages {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation(Theme.motion) { loadsWebImages = true }
+                    } label: {
+                        Image(systemName: "photo")
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Theme.accent)
+                    .accessibilityLabel("Show Web Images")
+                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
             // Two buttons of their own, each in its glass.
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -136,10 +155,10 @@ struct BaseScreen: View {
         }
     }
 
-    /// The page's width less the margins, Back, and the one or two buttons
-    /// on the right with their glass.
-    private func titleWidth(canOpen: Bool) -> CGFloat {
-        let trailing: CGFloat = canOpen ? 116 : 52
+    /// The page's width less the margins, Back, and the buttons on the
+    /// right with their glass.
+    private func titleWidth(canOpen: Bool, offersWebImages: Bool) -> CGFloat {
+        let trailing: CGFloat = (canOpen ? 116 : 52) + (offersWebImages ? 64 : 0)
         return max(60, pageWidth - Theme.margin * 2 - 52 - 12 - trailing - 12)
     }
 
