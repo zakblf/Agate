@@ -162,4 +162,47 @@ import Testing
         let result = LinkRewriter.rewrite("un ` seul, [[Dune]]", from: "Dune", to: "Arrakis")
         #expect(result == "un ` seul, [[Arrakis]]")
     }
+
+    // MARK: Numbers as written
+
+    @Test(arguments: ["+33612345678", "12.50", "1.10", "4970101234567890", "12345678901234567890", "9782070612758", "0.30", "5."])
+    func aNumberKeepsItsFormWhenAnotherPropertyChanges(_ written: String) throws {
+        var note = NoteCodec.decode("---\nvalue: \(written)\nstatus: todo\n---\nBody")
+        note.frontmatter["status"] = .text("done")
+        #expect(try NoteCodec.encode(note) == "---\nvalue: \(written)\nstatus: done\n---\nBody")
+    }
+
+    @Test func aNumberChangedIsWrittenAsTheNewOne() throws {
+        var note = NoteCodec.decode("---\nprice: 12.50\n---\nBody")
+        note.frontmatter["price"] = .number(13)
+        #expect(try NoteCodec.encode(note) == "---\nprice: 13\n---\nBody")
+    }
+
+    @Test func aNumberThatWouldLoseDigitsStaysTextAndCountsAsANumber() {
+        let note = NoteCodec.decode("---\nphone: +33612345678\ncard: 4970101234567890\nprice: 12.50\n---\n")
+        #expect(note.frontmatter["phone"] == .text("+33612345678"))
+        #expect(note.frontmatter["phone"]?.numberValue == 33_612_345_678)
+        #expect(note.frontmatter["card"]?.textValue == "4970101234567890")
+        #expect(note.frontmatter["price"] == .number(12.5))
+    }
+
+    // MARK: Windows line endings
+
+    @Test func aNoteFromWindowsReadsAsAnyOther() throws {
+        let plain = "---\ntags: [a, b]\nstatus: todo\n---\nHello\nworld\n"
+        let note = NoteCodec.decode(plain.replacingOccurrences(of: "\n", with: "\r\n"))
+        #expect(note.hasSameContent(as: NoteCodec.decode(plain)))
+        #expect(note.tags == ["a", "b"])
+        var changed = note
+        changed.frontmatter["status"] = .text("done")
+        #expect(try NoteCodec.encode(changed) == "---\ntags: [a, b]\nstatus: done\n---\nHello\nworld\n")
+    }
+
+    @Test func aNoteFromWindowsMerges() throws {
+        func windows(_ text: String) -> Note { NoteCodec.decode(text.replacingOccurrences(of: "\n", with: "\r\n")) }
+        let base = windows("one\ntwo\nthree\nfour")
+        let merged = NoteMerge.merge(
+            base: base, mine: NoteCodec.decode("ONE\ntwo\nthree\nfour"), theirs: windows("one\ntwo\nthree\nFOUR"))
+        #expect(merged?.body == "ONE\ntwo\nthree\nFOUR")
+    }
 }

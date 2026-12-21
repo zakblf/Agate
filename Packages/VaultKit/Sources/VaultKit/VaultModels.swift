@@ -150,6 +150,7 @@ public enum VaultError: LocalizedError, Equatable {
     case alreadyExists(String)
     case invalidName(String)
     case brokenProperties(String)
+    case unreadableSettings(String)
     case imagesNotCarried([String])
 
     public var errorDescription: String? {
@@ -159,6 +160,7 @@ public enum VaultError: LocalizedError, Equatable {
         case .alreadyExists(let name): L10n.string("“\(name)” already exists.")
         case .invalidName(let name): L10n.string("“\(name)” is not a valid name.")
         case .brokenProperties(let name): L10n.string("The properties of “\(name)” can’t be read. Correct them in the note’s text first.")
+        case .unreadableSettings(let name): L10n.string("The settings of “\(name)” can’t be read, so nothing was changed. If iCloud is still downloading them, try again in a moment.")
         case .imagesNotCarried(let paths):
             L10n.string("The note moved, but these images could not come with it, and it no longer shows them: \(paths.joined(separator: ", ")). Copy them into its new base’s .assets folder.")
         }

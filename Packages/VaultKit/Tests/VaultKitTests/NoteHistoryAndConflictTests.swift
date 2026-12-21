@@ -58,6 +58,38 @@ import Testing
         #expect(history.versions(of: renamed).count == 1)
         #expect(history.versions(of: url).isEmpty)
     }
+
+    /// In the default folder, where locking looks for them.
+    @Test func lockingANoteDeletesItsVersionsInClear() throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
+        let history = NoteHistory(store: store, folder: NoteHistory.defaultLocation(forVault: store.root))
+        defer { try? FileManager.default.removeItem(at: history.folder) }
+        let secret = try store.createNote(inBase: store.inboxURL, title: "Secret")
+        let other = try store.createNote(inBase: store.inboxURL, title: "Other")
+        history.keepVersion(of: secret)
+        history.keepVersion(of: other)
+        #expect(history.versions(of: secret).count == 1)
+        try Locker(store: store, key: VaultKey()).lockItem(at: secret)
+        #expect(history.versions(of: secret).isEmpty)
+        #expect(history.versions(of: other).count == 1)
+    }
+
+    @Test func lockingABaseDeletesItsNotesVersions() throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
+        let history = NoteHistory(store: store, folder: NoteHistory.defaultLocation(forVault: store.root))
+        defer { try? FileManager.default.removeItem(at: history.folder) }
+        let base = try store.createBase(named: "Private")
+        let secret = try store.createNote(inBase: base, title: "Secret")
+        let other = try store.createNote(inBase: store.inboxURL, title: "Other")
+        history.keepVersion(of: secret)
+        history.keepVersion(of: other)
+        #expect(history.versions(of: secret).count == 1)
+        try Locker(store: store, key: VaultKey()).lockBase(at: base)
+        #expect(history.versions(of: secret).isEmpty)
+        #expect(history.versions(of: other).count == 1)
+    }
 }
 
 @Suite struct NoteConflictTests {

@@ -92,6 +92,8 @@ extension Locker {
             for file in written { try? FileIO.remove(file) }
             throw error
         }
+        // Its past versions hold the text in clear.
+        NoteHistory(store: store).forget(url)
         // The image in clear goes only once no other note needs it: each
         // locked one holds its own copy, and none can't be read.
         let needed = clearCopyNeeded(besides: url)
@@ -186,6 +188,7 @@ extension Locker {
         let (wrapped, baseKey) = try WrappedKey.make(with: key)
         let destination = Self.lockedBaseURL(named: base.lastPathComponent, in: base.deletingLastPathComponent())
         let sealer = Locker(store: store, key: baseKey)
+        var notes: [URL] = []
         // Sealed out of sight, then put in the base's place in one move: the
         // app never sees a second base, and the base stays as it was until
         // every file is sealed.
@@ -205,6 +208,7 @@ extension Locker {
             }
             let basePath = base.standardizedFileURL.path
             let files = try Self.files(in: base).map { ($0, String($0.path.dropFirst(basePath.count + 1))) }
+            notes = files.map(\.0).filter { ItemKind.isNote($0) }
             // The images that notes locked on their own kept sealed, as
             // their paths in the base: they come back as the base's files.
             var taken: Set<String> = []
@@ -256,6 +260,8 @@ extension Locker {
             throw error
         }
         let leftover = try Self.put(staging, at: destination, replacing: base, root: store.root, removing: remove)
+        // Their past versions hold them in clear.
+        for note in notes { NoteHistory(store: store).forget(note) }
         try store.baseRenamed(base.lastPathComponent, to: destination.lastPathComponent)
         // The base is locked, but its clear copy is still on the disk, hidden:
         // said rather than kept quiet.

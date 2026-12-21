@@ -8,7 +8,8 @@ import Foundation
 /// Before a note is written, the version on disk is kept if none was kept
 /// in the last five minutes: the history holds the note as it was before
 /// each stretch of editing. A version is the file's own bytes, compressed:
-/// the text of a locked note stays sealed in it, as on disk. Notes of a
+/// the text of a locked note stays sealed in it, as on disk. Locking a note
+/// or its base deletes the versions kept before, in clear. Notes of a
 /// locked base, sealed whole with their title, keep no history.
 public struct NoteHistory: Sendable {
     /// Where the versions of this vault's notes are: one folder per note.
@@ -88,6 +89,13 @@ public struct NoteHistory: Sendable {
         guard from != to, FileManager.default.fileExists(atPath: from.path) else { return }
         try? FileManager.default.removeItem(at: to)
         try? FileManager.default.moveItem(at: from, to: to)
+    }
+
+    /// Deletes a note's versions, as it is locked: they hold its text in
+    /// clear. Whether versions are kept now or not, those there go.
+    public func forget(_ url: URL) {
+        guard Self.keepsHistory(url) else { return }
+        try? FileManager.default.removeItem(at: folder(of: url))
     }
 
     /// Deletes every version older than seven days, in the background,

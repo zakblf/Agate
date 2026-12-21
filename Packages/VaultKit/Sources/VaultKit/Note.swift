@@ -14,6 +14,9 @@ public struct Note: Sendable, Hashable {
     fileprivate struct Original: Sendable, Hashable {
         var yaml: String
         var parsed: Frontmatter
+        /// Numbers as the note writes them, by property, when Agate would
+        /// write them otherwise: `12.50`, `+33612345678`.
+        var numbers: [String: String]
     }
 
     public init(frontmatter: Frontmatter = Frontmatter(), body: String = "") {
@@ -37,15 +40,20 @@ public struct Note: Sendable, Hashable {
 public enum NoteCodec {
     /// Parses note text. Text whose frontmatter is not valid YAML is kept
     /// whole in `body` so that nothing is lost when the note is saved again.
+    ///
+    /// Windows line endings are read as plain ones, and written so once the
+    /// note is saved: Swift takes `\r\n` for a single character, so no line
+    /// of such a note was found.
     public static func decode(_ text: String) -> Note {
+        let text = text.utf8.contains(13) ? text.replacingOccurrences(of: "\r\n", with: "\n") : text
         guard let (yaml, body) = splitFrontmatter(text) else {
             return Note(body: text)
         }
-        guard let frontmatter = parseYAML(yaml) else {
+        guard let (frontmatter, numbers) = parseYAML(yaml) else {
             return Note(body: text)
         }
         var note = Note(frontmatter: frontmatter, body: body)
-        note.original = Note.Original(yaml: yaml, parsed: frontmatter)
+        note.original = Note.Original(yaml: yaml, parsed: frontmatter, numbers: numbers)
         return note
     }
 
@@ -57,7 +65,7 @@ public enum NoteCodec {
         if let original = note.original, original.parsed == note.frontmatter {
             yaml = original.yaml
         } else {
-            yaml = try serializeYAML(note.frontmatter)
+            yaml = try serializeYAML(note.frontmatter, original: note.original)
         }
         var result = "---\n" + yaml
         if !yaml.isEmpty, !yaml.hasSuffix("\n") { result += "\n" }
@@ -71,12 +79,12 @@ public enum NoteCodec {
     /// text after the closing line.
     static func splitFrontmatter(_ text: String) -> (yaml: String, body: String)? {
         let normalized = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
-        guard normalized.hasPrefix("---\n") || normalized.hasPrefix("---\r\n") else { return nil }
-        let afterOpen = normalized.index(normalized.startIndex, offsetBy: normalized.hasPrefix("---\r\n") ? 5 : 4)
+        guard normalized.hasPrefix("---\n") else { return nil }
+        let afterOpen = normalized.index(normalized.startIndex, offsetBy: 4)
         var lineStart = afterOpen
         while lineStart < normalized.endIndex {
             let lineEnd = normalized[lineStart...].firstIndex(of: "\n") ?? normalized.endIndex
-            let line = normalized[lineStart..<lineEnd].trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
+            let line = normalized[lineStart..<lineEnd]
             if line == "---" || line == "..." {
                 let yaml = String(normalized[afterOpen..<lineStart])
                 let bodyStart = lineEnd < normalized.endIndex ? normalized.index(after: lineEnd) : lineEnd
@@ -90,19 +98,27 @@ public enum NoteCodec {
 
     // MARK: YAML → properties
 
-    static func parseYAML(_ yaml: String) -> Frontmatter? {
+    /// The properties, and the numbers Agate would write otherwise than the
+    /// note does (`Note.Original.numbers`).
+    private static func parseYAML(_ yaml: String) -> (Frontmatter, numbers: [String: String])? {
         if yaml.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return Frontmatter()
+            return (Frontmatter(), [:])
         }
         guard let node = YAMLLimits.compose(yaml), case .mapping(let mapping) = node else {
             return nil
         }
         var properties: [Property] = []
+        var numbers: [String: String] = [:]
         for (keyNode, valueNode) in mapping {
             guard let key = keyNode.string else { continue }
-            properties.append(Property(key: key, value: value(of: valueNode, key: key)))
+            let value = value(of: valueNode, key: key)
+            properties.append(Property(key: key, value: value))
+            if case .scalar(let scalar) = valueNode, !isQuoted(scalar), looksNumeric(scalar.string) {
+                if case .number(let number) = value, PropertyValue.format(number) == scalar.string { continue }
+                numbers[key] = scalar.string
+            }
         }
-        return Frontmatter(properties)
+        return (Frontmatter(properties), numbers)
     }
 
     private static func value(of node: Node, key: String) -> PropertyValue {
@@ -133,20 +149,28 @@ public enum NoteCodec {
 
     private static func scalarValue(_ scalar: Node.Scalar) -> PropertyValue {
         let text = scalar.string
-        if scalar.style == .singleQuoted || scalar.style == .doubleQuoted
-            || scalar.style == .literal || scalar.style == .folded {
-            return .text(text)
-        }
+        if isQuoted(scalar) { return .text(text) }
         if isNullWord(text) { return .null }
         switch text {
         case "true", "True", "TRUE": return .bool(true)
         case "false", "False", "FALSE": return .bool(false)
         default: break
         }
-        if looksNumeric(text), let number = Double(text) {
+        if looksNumeric(text), isExactNumber(text), let number = Double(text) {
             return .number(number)
         }
         return .text(text)
+    }
+
+    private static func isQuoted(_ scalar: Node.Scalar) -> Bool {
+        [.singleQuoted, .doubleQuoted, .literal, .folded].contains(scalar.style)
+    }
+
+    /// Whether a number holds all that `text` says. A phone number's "+"
+    /// would be lost, and digits past the fifteenth rounded: those stay
+    /// text, which a Number field still sorts and adds up as a number.
+    private static func isExactNumber(_ text: String) -> Bool {
+        !text.hasPrefix("+") && text.utf8.count { (48...57).contains($0) } <= 15
     }
 
     private static func isNullWord(_ text: String) -> Bool {
@@ -175,10 +199,18 @@ public enum NoteCodec {
 
     // MARK: properties → YAML
 
-    static func serializeYAML(_ frontmatter: Frontmatter) throws -> String {
+    /// A number that did not change since `original` was read is written as
+    /// it was: another property changing must not turn `12.50` into `12.5`.
+    private static func serializeYAML(_ frontmatter: Frontmatter, original: Note.Original?) throws -> String {
         var pairs: [(Node, Node)] = []
         for property in frontmatter.properties {
-            pairs.append((Node(property.key, Tag(.implicit), keyStyle(property.key)), try node(for: property.value)))
+            let value: Node
+            if let written = original?.numbers[property.key], original?.parsed[property.key] == property.value {
+                value = Node(written, Tag(.implicit), .plain)
+            } else {
+                value = try node(for: property.value)
+            }
+            pairs.append((Node(property.key, Tag(.implicit), keyStyle(property.key)), value))
         }
         let mapping = Node.mapping(Node.Mapping(pairs))
         return try Yams.serialize(node: mapping, width: -1, allowUnicode: true)

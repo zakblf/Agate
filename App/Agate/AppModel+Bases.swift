@@ -196,9 +196,19 @@ extension AppModel {
         // The caller may hold a copy from before the last change.
         let base = self.base(id: base.id) ?? base
         guard base.isOpen else { return }
-        var config = base.config ?? BaseConfig()
+        guard let store else { return }
+        var config: BaseConfig
+        if let shown = base.config {
+            config = shown
+        } else {
+            // They could not be read when the sidebar was: read now, never
+            // replaced with empty ones.
+            do { config = try store.baseConfig(at: base.url) } catch {
+                return show(VaultError.unreadableSettings(base.name))
+            }
+        }
         change(&config)
-        guard config != base.config, let store else { return }
+        guard config != base.config else { return }
         // A locked base's settings are sealed with its key.
         var lock: (key: VaultKey, name: String)?
         if base.kind == .lockedBase {

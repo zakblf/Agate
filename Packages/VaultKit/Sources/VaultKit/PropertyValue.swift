@@ -48,7 +48,7 @@ public enum PropertyValue: Sendable, Hashable, Codable {
     }
 
     static func format(_ n: Double) -> String {
-        if n.rounded() == n, abs(n) < 1e15 { return String(Int64(n)) }
+        if n.rounded() == n, abs(n) < 9e15 { return String(Int64(n)) }
         return String(n)
     }
 

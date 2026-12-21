@@ -150,7 +150,9 @@ public final class VaultStore: Sendable {
                     id: name, name: lock == nil ? L10n.string("Locked base") : BaseLock.name(of: entry), url: entry, kind: .lockedBase,
                     children: [], itemCount: 0, config: nil, lock: lock)
             } else if isBase(entry) {
-                let config = (try? baseConfig(at: entry)) ?? BaseConfig()
+                // Nil when they can't be read: shown as new ones, but never
+                // saved over what is there.
+                let config = try? baseConfig(at: entry)
                 let count = countItems ? (try? itemFiles(inBase: entry).count) ?? 0 : 0
                 bases[name] = SidebarNode(
                     id: name, name: name, url: entry, kind: .base,
