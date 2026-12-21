@@ -47,6 +47,9 @@ jobs:
       - name: VaultKit tests
         working-directory: Packages/VaultKit
         run: swift test --parallel
+      - name: Build agate-mcp
+        working-directory: Packages/VaultKit
+        run: swift build --product agate-mcp
       - name: Generate the project
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
