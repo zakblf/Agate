@@ -40,6 +40,14 @@ My Vault/
 - `base.json` says which **fields** a base has and how its **views** show its notes. Notes can hold other values too; the base's fields are the ones the views show and edit.
 - Anything **locked** (`.locked`, `.lockedbase`, a `agate-locked` block) is encrypted: read around it, never change it.
 
+## JSON Schemas
+
+[`schema/base.schema.json`](schema/base.schema.json) and [`schema/vault.schema.json`](schema/vault.schema.json) describe `base.json` and `vault.json` in [JSON Schema](https://json-schema.org) (2020-12), so an editor or a tool can check a file before writing it. They name every key and value this version of Agate reads, and only those: a key they don't know is most likely a typo. An editor finds them with a `$schema` key at the top of the file, which Agate keeps:
+
+```json
+{ "$schema": "https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/schema/base.schema.json" }
+```
+
 ## Where this comes from
 
-These pages describe what `Packages/VaultKit` reads and writes. The examples on them are read by VaultKit's tests (`FormatDocsTests`): an example that the app would read differently from what the page says breaks the build.
+These pages describe what `Packages/VaultKit` reads and writes. The examples on them are read by VaultKit's tests (`FormatDocsTests`): an example that the app would read differently from what the page says breaks the build. `FormatSchemaTests` checks that the schemas name exactly the keys and values the code knows.
