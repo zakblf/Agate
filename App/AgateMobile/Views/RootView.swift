@@ -215,6 +215,9 @@ struct WelcomeView: View {
     /// What the Files browser was opened for, kept past its closing: the
     /// browser may clear `picking` before it hands over the folder.
     @State private var lastPicking: Picking?
+    /// Copying the notes of a folder into the new vault, after the sheet
+    /// that chose them has gone: the welcome shows how far it is.
+    @State private var isCopying = false
     @State private var isNaming = false
     @State private var newName = ""
     @State private var plan: VaultConverter.Plan?
@@ -270,7 +273,10 @@ struct WelcomeView: View {
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
-            if model.isOpening || isPlanning {
+            if isCopying {
+                ImportProgressLine()
+                    .padding(.top, 24)
+            } else if model.isOpening || isPlanning {
                 ProgressView()
                     .padding(.top, 24)
             }
@@ -284,7 +290,7 @@ struct WelcomeView: View {
                         .transition(.opacity)
                 }
             }
-            .disabled(model.isOpening || isPlanning)
+            .disabled(model.isOpening || isPlanning || isCopying)
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
         }
@@ -404,7 +410,13 @@ struct WelcomeView: View {
             guard let pending else { return }
             self.pending = nil
             if let source = pending.source {
-                Task { await model.createVault(named: pending.name, in: url, from: source, bases: pending.bases, structure: pending.structure) }
+                isCopying = true
+                ImportProgress.shared.reset()
+                Task {
+                    await model.createVault(named: pending.name, in: url, from: source, bases: pending.bases, structure: pending.structure)
+                    ImportProgress.shared.reset()
+                    isCopying = false
+                }
             } else {
                 Task { await model.createVault(named: pending.name, in: url) }
             }
