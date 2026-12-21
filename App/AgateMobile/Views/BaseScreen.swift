@@ -38,9 +38,11 @@ struct BaseScreen: View {
             }
             // No, and the button goes for good; Settings still turns
             // web images on.
-            Button("Don’t Show Again", role: .cancel) {
+            Button("Don’t Show Again") {
                 withAnimation(Theme.motion) { WebImagesOffer.shared.decline() }
             }
+            // Not now: the button stays.
+            Button("Not Now", role: .cancel) {}
         } message: {
             Text("The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can change this at any time in Settings.")
         }
