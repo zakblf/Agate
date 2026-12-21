@@ -18,11 +18,16 @@ public struct AgateTools: Sendable {
     /// The app keeps its index current itself; `agate-mcp` has nobody
     /// else to, while the app or another device changes the files.
     public var refreshesIndex: Bool
+    /// Where the note on disk is kept before a tool changes it, so the
+    /// person can put it back from the note's history. The app's; nil for
+    /// `agate-mcp`, which can't reach it.
+    public var history: NoteHistory?
 
-    public init(store: VaultStore, index: SearchIndex, refreshesIndex: Bool = true) {
+    public init(store: VaultStore, index: SearchIndex, refreshesIndex: Bool = true, history: NoteHistory? = nil) {
         self.store = store
         self.index = index
         self.refreshesIndex = refreshesIndex
+        self.history = history
     }
 
     /// Where the format of a vault is described, for an AI that wants more
@@ -30,7 +35,7 @@ public struct AgateTools: Sendable {
     public static let formatDocs = "https://github.com/zakblf/Agate/tree/main/docs/format"
 
     /// Every tool, in the order an AI should meet them.
-    public static let definitions: [ToolDefinition] = readDefinitions
+    public static let definitions: [ToolDefinition] = readDefinitions + writeDefinitions
 
     public static func definition(named name: String) -> ToolDefinition? {
         definitions.first { $0.name == name }
@@ -52,6 +57,11 @@ public struct AgateTools: Sendable {
         case "query_view": return try queryView(arguments)
         case "backlinks": return try backlinks(arguments)
         case "list_tags": return try listTags(arguments)
+        case "create_note": return try createNote(arguments)
+        case "update_note": return try updateNote(arguments)
+        case "rename_note": return try renameNote(arguments)
+        case "move_note": return try moveNote(arguments)
+        case "trash_note": return try trashNote(arguments)
         default: throw ToolError.unknownTool(name, known: Self.definitions.map(\.name))
         }
     }
@@ -134,6 +144,9 @@ public struct ToolDefinition: Sendable, Hashable {
     public let inputSchema: ToolValue
     /// Whether it only reads, so an AI may call it without asking.
     public let isReadOnly: Bool
+    /// Whether what it changes can't be put back by the tools themselves:
+    /// sending a note to the Trash.
+    public var isDestructive = false
 
     /// The names of the arguments the tool takes.
     var argumentNames: Set<String> {
@@ -153,6 +166,8 @@ public enum ToolError: LocalizedError, Equatable {
     case invalidArgument(String, String)
     case notFound(String)
     case locked(String)
+    /// The file changed since the caller read it.
+    case conflict(String)
 
     public var errorDescription: String? {
         switch self {
@@ -166,7 +181,7 @@ public enum ToolError: LocalizedError, Equatable {
                 : "This tool takes no argument named “\(name)”. It takes: \(known.joined(separator: ", "))."
         case .invalidArgument(let name, let reason):
             "The argument “\(name)” is wrong. \(reason)"
-        case .notFound(let message), .locked(let message):
+        case .notFound(let message), .locked(let message), .conflict(let message):
             message
         }
     }

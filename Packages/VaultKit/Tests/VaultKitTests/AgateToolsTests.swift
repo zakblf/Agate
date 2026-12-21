@@ -85,6 +85,17 @@ import Testing
             try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: url.path)
         }
 
+        /// Every file of the vault, with its bytes.
+        func snapshot() throws -> [String: Data] {
+            var files: [String: Data] = [:]
+            let enumerator = FileManager.default.enumerator(at: store.root, includingPropertiesForKeys: [.isRegularFileKey])
+            while let url = enumerator?.nextObject() as? URL {
+                guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
+                files[store.relativePath(of: url)] = try Data(contentsOf: url)
+            }
+            return files
+        }
+
         func call(_ name: String, _ arguments: ToolValue = [:]) throws -> ToolValue {
             try tools.call(name, arguments: arguments)
         }
@@ -96,13 +107,22 @@ import Testing
         let library = try Library()
         let names = AgateTools.definitions.map(\.name)
         #expect(Set(names).count == names.count)
+        let version = try #require(try library.call("read_note", ["path": "Books/Dune.md"])["version"])
+        let before = try library.snapshot()
         let minimal: [String: ToolValue] = [
             "get_base": ["base": "Books"], "search_notes": ["query": "dune"], "read_note": ["path": "Books/Dune.md"],
             "query_view": ["base": "Books"], "backlinks": ["path": "Books/Dune.md"],
+            "create_note": ["base": "Books", "title": "New", "dry_run": true],
+            "update_note": ["path": "Books/Dune.md", "version": version, "append": "More.", "dry_run": true],
+            "rename_note": ["path": "Books/Dune.md", "title": "Arrakis", "dry_run": true],
+            "move_note": ["path": "Books/Dune.md", "base": "Inbox", "dry_run": true],
+            "trash_note": ["path": "Books/Dune.md", "dry_run": true],
         ]
         for definition in AgateTools.definitions {
             #expect(!definition.description.isEmpty)
-            #expect(definition.isReadOnly)
+            // The tools that write all have a dry run.
+            #expect(definition.isReadOnly == !definition.argumentNames.contains("dry_run"))
+            #expect(definition.isDestructive == (definition.name == "trash_note"))
             #expect(definition.inputSchema["type"] == "object")
             #expect(definition.inputSchema["additionalProperties"] == false)
             #expect(Set(definition.requiredArguments).isSubset(of: definition.argumentNames))
@@ -111,6 +131,8 @@ import Testing
             #expect(result.object != nil)
             #expect(try ToolValue.parse(Data(result.json().utf8)) == result)
         }
+        // A dry run writes nothing.
+        #expect(try library.snapshot() == before)
     }
 
     @Test func aCallAskedWrongSaysWhatToCorrect() throws {
