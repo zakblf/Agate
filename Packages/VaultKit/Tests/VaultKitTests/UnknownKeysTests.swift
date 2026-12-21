@@ -104,6 +104,21 @@ import Testing
         #expect(views.first { $0["id"] as? String == "board" }?["zoom"] as? Int == 3)
     }
 
+    @Test func aBaseWithAFilterOfANewerAgateCanBeChangedAndKeepsIt() async throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
+        let file = store.inboxURL.appendingPathComponent(VaultLayout.baseConfigFile)
+        try FileIO.write(#"{ "version": 1, "views": [{ "id": "a", "name": "A", "type": "list", "filter": [{ "field": "x", "op": "matches" }] }] }"#, to: file)
+        let written = try await VaultSession.updateBaseSettings(at: store.inboxURL, store: store) { $0.color = "red" }
+        #expect(written.color == "red")
+        #expect(written.views.map(\.id) == ["a"])
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] ?? [:]
+        let views = json["views"] as? [[String: Any]] ?? []
+        let filters = views.first?["filter"] as? [[String: Any]] ?? []
+        #expect(filters.map { $0["op"] as? String } == ["matches"])
+        #expect(json["color"] as? String == "red")
+    }
+
     @Test func theVaultsUnknownKeysStayThroughTheAppsWrites() throws {
         let folder = try TemporaryFolder()
         let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))

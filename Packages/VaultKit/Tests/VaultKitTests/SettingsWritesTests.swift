@@ -44,10 +44,13 @@ import Testing
     }
 
     /// Settings that can't be read are left as they are, not replaced with
-    /// empty ones: damaged, or with a filter of a newer Agate.
+    /// empty ones: damaged, or with views of a shape Agate doesn't know. (A
+    /// filter of a newer Agate no longer makes them unreadable: its view
+    /// shows without it, and it is kept, `UnknownKeysTests`.)
     @Test(arguments: [
         "{ \"fields\": [",
-        #"{ "version": 1, "views": [{ "id": "a", "name": "A", "type": "list", "filter": [{ "field": "x", "op": "matches" }] }] }"#,
+        #"{ "version": 1, "views": "list" }"#,
+        #"{ "version": 1, "views": [{ "id": "a", "type": "list" }] }"#,
     ])
     func settingsThatCantBeReadAreNotReplaced(_ text: String) async throws {
         let folder = try TemporaryFolder()
