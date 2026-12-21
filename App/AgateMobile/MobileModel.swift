@@ -292,7 +292,7 @@ final class MobileModel {
         monitor = SyncMonitor(store: store) { [weak self] status in
             self?.syncChanged(status)
         }
-        let presenter = FolderPresenter(root: store.root) { [weak self] paths in
+        let presenter = FolderPresenter(root: store.root, onConflict: { [weak self] in self?.checkSync() }) { [weak self] paths in
             self?.filesChanged(paths)
         }
         presenter.start()
@@ -472,6 +472,13 @@ final class MobileModel {
         }
     }
 
+    /// Asks iCloud what else is coming, when something came from elsewhere.
+    /// While files come down, a pass runs every two seconds already.
+    private func checkSync() {
+        guard syncStatus.isInICloud, !syncStatus.isDownloading else { return }
+        monitor?.poke()
+    }
+
     private func syncChanged(_ status: SyncStatus) {
         let previous = syncStatus
         guard status != previous || !status.conflictCopies.isEmpty else { return }
@@ -500,7 +507,8 @@ final class MobileModel {
     }
 
     /// Files changed in the vault, as the presenter heard: a note of a
-    /// base already listed is read back alone; a file iCloud has still to
+    /// base already listed is read back alone, unless it is as the app wrote
+    /// it; a file iCloud has still to
     /// download starts a sync pass; settings are read again only when they
     /// differ from the ones shown (the app's own writes are heard too);
     /// anything else reads everything again.
@@ -536,7 +544,10 @@ final class MobileModel {
             }
         }
         if pokes { monitor?.poke() }
-        if reloads { return scheduleReload() }
+        if reloads {
+            if !pokes { checkSync() }
+            return scheduleReload()
+        }
         let shown = settings.map { ($0.url.deletingLastPathComponent(), $0.base?.config, $0.base == nil ? vaultConfig : nil) }
         guard !notes.isEmpty || !shown.isEmpty else { return }
         Task {
@@ -546,9 +557,16 @@ final class MobileModel {
                     return (try? store.baseConfig(at: folder)) != base
                 }
             }) ?? true
-            if differ { return scheduleReload() }
-            for note in notes { await session?.refresh(file: note) }
-            if !notes.isEmpty {
+            if differ {
+                checkSync()
+                return scheduleReload()
+            }
+            var isChanged = false
+            for note in notes {
+                if await session?.refreshIfChanged(file: note) == true { isChanged = true }
+            }
+            if isChanged {
+                checkSync()
                 await session?.refreshRecent()
                 changeCount += 1
             }

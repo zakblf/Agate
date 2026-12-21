@@ -38,6 +38,39 @@ import Testing
         #expect(session.titles(matching: "zzz").isEmpty)
     }
 
+    @Test func aFileAsTheAppWroteItIsNotReadAgain() async throws {
+        let (session, store) = try makeSession()
+        let base = try inbox(store)
+        let url = try store.createNote(inBase: base.url, title: "Dune")
+        await session.refresh(base)
+        let item = try #require(session.content(of: base.id).items.first)
+        try await session.setValue(.text("read"), field: "status", of: item)
+        #expect(await session.refreshIfChanged(file: url) == false)
+
+        // A change from elsewhere is read, in the open note too.
+        let document = try await session.openDocument(at: url)
+        var note = try store.readNote(at: url)
+        note.body = "From the Mac, longer than before"
+        try store.writeNote(note, at: url)
+        #expect(await session.refreshIfChanged(file: url))
+        #expect(document.text == note.body)
+        #expect(await session.refreshIfChanged(file: url) == false)
+
+        try FileIO.remove(url)
+        #expect(await session.refreshIfChanged(file: url))
+        #expect(session.content(of: base.id).items.isEmpty)
+    }
+
+    @Test func aNewNoteShowsFromItsFileAlone() async throws {
+        let (session, store) = try makeSession()
+        let base = try inbox(store)
+        try store.createNote(inBase: base.url, title: "Dune")
+        await session.refresh(base)
+        let url = try store.createNote(inBase: base.url, title: "Hyperion")
+        await session.refresh(file: url)
+        #expect(Set(session.content(of: base.id).items.map(\.title)) == ["Dune", "Hyperion"])
+    }
+
     @Test func aLockedNoteClosedAsItsKeyLocksIsNotKeptReady() async throws {
         let (session, store) = try makeSession()
         let url = try store.createNote(inBase: try inbox(store).url, title: "Diary")

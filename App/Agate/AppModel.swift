@@ -362,7 +362,7 @@ final class AppModel {
         self.watcher = watcher
         // The watcher hears of files iCloud adds or changes, so the whole
         // vault is listed only then, and every few minutes in case.
-        let monitor = SyncMonitor(store: store, idleInterval: .seconds(300)) { [weak self] status in
+        let monitor = SyncMonitor(store: store) { [weak self] status in
             self?.syncChanged(status)
         }
         syncMonitor = monitor
