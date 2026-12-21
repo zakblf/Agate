@@ -90,7 +90,7 @@ public enum ViewLayout: Sendable, Hashable {
 }
 
 public struct SortRule: Sendable, Hashable, Codable {
-    public enum Direction: String, Sendable, Hashable, Codable { case asc, desc }
+    public enum Direction: String, Sendable, Hashable, Codable, CaseIterable { case asc, desc }
     /// A field id, or one of the built-in keys `title`, `created`, `modified`.
     public var field: String
     public var dir: Direction
@@ -102,7 +102,7 @@ public struct SortRule: Sendable, Hashable, Codable {
 }
 
 public struct FilterRule: Sendable, Hashable, Codable {
-    public enum Operator: String, Sendable, Hashable, Codable {
+    public enum Operator: String, Sendable, Hashable, Codable, CaseIterable {
         case `is`, isNot, contains, before, after, isEmpty, isNotEmpty
     }
     public var field: String
@@ -360,7 +360,7 @@ public enum FieldStyle: String, Sendable, Hashable, Codable, CaseIterable {
 }
 
 /// How tall card covers were, before `ViewConfig.coverRatio`.
-public enum CoverSize: String, Sendable, Hashable, Codable {
+public enum CoverSize: String, Sendable, Hashable, Codable, CaseIterable {
     case small, medium, large
 }
 
