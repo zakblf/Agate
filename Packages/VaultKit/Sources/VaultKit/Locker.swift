@@ -347,7 +347,8 @@ public struct Locker: Sendable {
         let parent = lockedBase.deletingLastPathComponent()
         // A base locked one by one may have been renamed since: its name is
         // its folder's.
-        let name = BaseLock.read(at: lockedBase) != nil ? BaseLock.name(of: lockedBase) : header.name
+        let lock = BaseLock.read(at: lockedBase)
+        let name = lock != nil ? BaseLock.name(of: lockedBase) : header.name
         var destination = parent.appendingPathComponent(name, isDirectory: true)
         var counter = 2
         while FileIO.exists(destination) {
@@ -357,8 +358,9 @@ public struct Locker: Sendable {
         Self.removeLeftovers(in: store.root)
         let staging = try Self.makeStaging(in: store.root)
         let sealedElsewhere: [URL]
+        let notes: [(sealed: String, name: String)]
         do {
-            sealedElsewhere = try decrypt(lockedBase, header: header, into: staging)
+            (sealedElsewhere, notes) = try decrypt(lockedBase, header: header, into: staging)
         } catch {
             try? FileManager.default.removeItem(at: staging)
             throw error
@@ -366,6 +368,12 @@ public struct Locker: Sendable {
         // A sealed copy that could not be removed yet is harmless: it goes
         // as a leftover.
         _ = try Self.put(staging, at: destination, replacing: lockedBase, root: store.root)
+        if let id = lock?.key.id {
+            let history = NoteHistory(store: store)
+            for (sealed, name) in notes {
+                history.open(inLockedBase: id, file: sealed, key: key, to: destination.appendingPathComponent(name))
+            }
+        }
         try store.baseRenamed(lockedBase.lastPathComponent, to: destination.lastPathComponent)
         // Images a note had sealed in another base, back in clear in this one.
         for file in sealedElsewhere { try? FileIO.remove(file) }
@@ -375,9 +383,12 @@ public struct Locker: Sendable {
     /// Writes a locked base's settings and files, decrypted, in `folder`,
     /// each file with the dates of the sealed one. Changes nothing in the
     /// locked base; returns the sealed images found in other bases, for
-    /// the caller to remove once the base is in clear.
-    private func decrypt(_ lockedBase: URL, header: (name: String, config: BaseConfig), into folder: URL) throws -> [URL] {
+    /// the caller to remove once the base is in clear, and the name each
+    /// sealed note got.
+    private func decrypt(_ lockedBase: URL, header: (name: String, config: BaseConfig), into folder: URL) throws
+        -> (elsewhere: [URL], notes: [(sealed: String, name: String)]) {
         try store.saveBaseConfig(header.config, at: folder)
+        var notes: [(sealed: String, name: String)] = []
         var notesWithImages: [(note: URL, attachments: [String: String], source: URL)] = []
         for file in try Self.files(in: lockedBase) where file.pathExtension == VaultLayout.lockedNoteExtension {
             let payload = try readPayload(at: file)
@@ -386,6 +397,7 @@ public struct Locker: Sendable {
             if !relative.contains("/") {
                 let name = relative as NSString
                 target = store.uniqueFileURL(in: folder, title: name.deletingPathExtension, extension: name.pathExtension)
+                if ItemKind.isNote(target) { notes.append((file.lastPathComponent, target.lastPathComponent)) }
                 if let attachments = payload.attachments { notesWithImages.append((target, attachments, file)) }
             } else {
                 try FileIO.createDirectory(target.deletingLastPathComponent())
@@ -403,7 +415,7 @@ public struct Locker: Sendable {
             Self.copyDates(from: source, to: note)
             elsewhere += sealed.filter { !$0.standardizedFileURL.path.hasPrefix(lockedPath) }
         }
-        return elsewhere
+        return (elsewhere, notes)
     }
 
     // MARK: Out of sight

@@ -20,7 +20,7 @@ Agate also keeps a few things on your device only, in its own app folders: a sea
 
 You can lock a note, a file or a whole base. Locked content is encrypted on your device with AES-256-GCM before it is written to disk. The vault's key is kept in your device's keychain, behind Face ID, Touch ID or your passcode, and never leaves the device. A 24-word recovery key is shown to you once: keep it safe, because without it no one, including us, can recover locked content on a new device.
 
-Some details stay readable so the app can list and sort your notes: the title and properties of a locked note, and the name, icon and color of a locked base. To hide a note's title and properties too, lock its whole base. Locking a note that was saved unencrypted before does not erase its earlier copies (iCloud versions, Time Machine, snapshots). The earlier versions Agate itself keeps on that device for the note's history are deleted.
+Some details stay readable so the app can list and sort your notes: the title and properties of a locked note, and the name, icon and color of a locked base. To hide a note's title and properties too, lock its whole base. Locking a note that was saved unencrypted before does not erase its earlier copies (iCloud versions, Time Machine, snapshots). The earlier versions Agate itself keeps on that device for the note's history are encrypted with it.
 
 Face ID and Touch ID are handled by Apple's system: Agate only learns whether you were recognized, never your face or fingerprint.
 

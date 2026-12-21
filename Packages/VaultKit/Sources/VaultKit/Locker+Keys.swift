@@ -93,7 +93,7 @@ extension Locker {
             throw error
         }
         // Its past versions hold the text in clear.
-        NoteHistory(store: store).forget(url)
+        NoteHistory(store: store).seal(url, as: wrapped, key: itemKey, vaultKey: key)
         // The image in clear goes only once no other note needs it: each
         // locked one holds its own copy, and none can't be read.
         let needed = clearCopyNeeded(besides: url)
@@ -135,6 +135,7 @@ extension Locker {
         }
         note.body = String(decoding: text, as: UTF8.self)
         try store.writeNote(note, at: url)
+        NoteHistory(store: store).open(url, id: locked.key.id, key: key)
         for file in sealed { try? FileIO.remove(file) }
     }
 
@@ -188,7 +189,7 @@ extension Locker {
         let (wrapped, baseKey) = try WrappedKey.make(with: key)
         let destination = Self.lockedBaseURL(named: base.lastPathComponent, in: base.deletingLastPathComponent())
         let sealer = Locker(store: store, key: baseKey)
-        var notes: [URL] = []
+        var notes: [(note: URL, sealed: String)] = []
         // Sealed out of sight, then put in the base's place in one move: the
         // app never sees a second base, and the base stays as it was until
         // every file is sealed.
@@ -199,16 +200,17 @@ extension Locker {
             try sealer.writeHeader(LockedBaseHeader(name: base.lastPathComponent, config: config), in: staging)
             let extras = staging.appendingPathComponent(Self.extrasDirectory, isDirectory: true)
             /// Seals a file with the dates of the one it comes from, so
-            /// locking changes none of them.
-            func seal(_ payload: LockedPayload, in folder: URL, from source: URL) throws {
+            /// locking changes none of them. Returns its name.
+            @discardableResult
+            func seal(_ payload: LockedPayload, in folder: URL, from source: URL) throws -> String {
                 try FileIO.createDirectory(folder)
                 let url = sealer.newLockedURL(in: folder)
                 try sealer.writePayload(payload, to: url)
                 Self.copyDates(from: source, to: url)
+                return url.lastPathComponent
             }
             let basePath = base.standardizedFileURL.path
             let files = try Self.files(in: base).map { ($0, String($0.path.dropFirst(basePath.count + 1))) }
-            notes = files.map(\.0).filter { ItemKind.isNote($0) }
             // The images that notes locked on their own kept sealed, as
             // their paths in the base: they come back as the base's files.
             var taken: Set<String> = []
@@ -229,7 +231,8 @@ extension Locker {
                         note.body = content.body
                         data = Data(try NoteCodec.encode(note).utf8)
                     }
-                    try seal(LockedPayload(name: relative, data: data), in: staging, from: file)
+                    let sealed = try seal(LockedPayload(name: relative, data: data), in: staging, from: file)
+                    notes.append((file, sealed))
                 } else if ext == VaultLayout.lockedNoteExtension {
                     var payload: LockedPayload
                     if let fileKey = try LockedFile.key(of: file) {
@@ -261,7 +264,10 @@ extension Locker {
         }
         let leftover = try Self.put(staging, at: destination, replacing: base, root: store.root, removing: remove)
         // Their past versions hold them in clear.
-        for note in notes { NoteHistory(store: store).forget(note) }
+        let history = NoteHistory(store: store)
+        for (note, sealed) in notes {
+            history.seal(note, inLockedBase: wrapped.id, as: sealed, key: baseKey, vaultKey: key)
+        }
         try store.baseRenamed(base.lastPathComponent, to: destination.lastPathComponent)
         // The base is locked, but its clear copy is still on the disk, hidden:
         // said rather than kept quiet.
