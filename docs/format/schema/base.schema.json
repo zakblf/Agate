@@ -1,0 +1,404 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/schema/base.schema.json",
+  "title": "Agate base.json",
+  "description": "The settings of a base: its fields, views, templates and the values of its PDFs and images. See https://github.com/zakblf/Agate/blob/main/docs/format/bases.md. This schema lists the keys this version of Agate uses. Agate keeps any other key and writes it back, but does nothing with it: a tool should not write one.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "For editors only; Agate keeps it."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "icon": {
+      "type": "string",
+      "description": "An emoji, or the name of an SF Symbol such as \"book\"."
+    },
+    "color": {
+      "$ref": "#/$defs/color"
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/field"
+      },
+      "description": "In the order notes show them."
+    },
+    "views": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/view"
+      },
+      "description": "In the order of their tabs. None shows one List."
+    },
+    "template": {
+      "type": "string",
+      "description": "Older form of one template: its text. Read when templates is absent."
+    },
+    "templates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/template"
+      },
+      "description": "What new notes can start from; the first is the default."
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/fileValues"
+      },
+      "description": "The values of PDFs and images, by file name."
+    },
+    "encrypted": {
+      "type": "boolean",
+      "default": false,
+      "description": "Kept for older builds; write false. A base is locked by becoming a .lockedbase folder."
+    },
+    "modifiedVisibility": {
+      "$ref": "#/$defs/visibility"
+    },
+    "createdVisibility": {
+      "$ref": "#/$defs/visibility"
+    },
+    "propertyOrder": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Field ids with created and modified, in the order a note shows them."
+    },
+    "notePanelWidth": {
+      "type": "number",
+      "description": "On the Mac, the width in points of a note opened beside the views."
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "string",
+      "enum": [
+        "orange",
+        "red",
+        "pink",
+        "purple",
+        "blue",
+        "teal",
+        "green",
+        "yellow",
+        "gray"
+      ],
+      "description": "One of the nine colors: Apricot, Coral, Rose, Lilac, Sky, Lagoon, Mint, Honey, Ash."
+    },
+    "visibility": {
+      "type": "string",
+      "enum": [
+        "always",
+        "never"
+      ]
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "enum": [
+              "title",
+              "created",
+              "modified"
+            ]
+          },
+          "description": "The property's key in each note. Never change it: notes keep the old key."
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "text",
+            "number",
+            "rating",
+            "date",
+            "select",
+            "multiSelect",
+            "checkbox",
+            "url",
+            "image",
+            "link"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "select and multiSelect: the choices, in order."
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "rating: the number of stars. Default 5."
+        },
+        "visibility": {
+          "$ref": "#/$defs/visibility"
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "list",
+            "table",
+            "cards"
+          ],
+          "description": "A list with checkbox is a checklist; cards with groupBy (a select field) is a board."
+        },
+        "icon": {
+          "type": "string"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "sort": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sortRule"
+          }
+        },
+        "filter": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/filterRule"
+          }
+        },
+        "show": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Field ids shown, in order. Absent: the layout's choice."
+        },
+        "groupBy": {
+          "type": "string",
+          "description": "A field id: a board's columns (a select field), or sections."
+        },
+        "cover": {
+          "type": "string",
+          "description": "cards: the image field shown on each card."
+        },
+        "checkbox": {
+          "type": "string",
+          "description": "list: the checkbox field that makes it a checklist."
+        },
+        "hideChecked": {
+          "type": "boolean"
+        },
+        "open": {
+          "type": "string",
+          "enum": [
+            "side",
+            "full"
+          ]
+        },
+        "widths": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "table: column widths in points, by field id."
+        },
+        "showsTotals": {
+          "type": "boolean"
+        },
+        "coverSize": {
+          "type": "string",
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "From older builds; read when coverRatio is absent."
+        },
+        "coverRatio": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 1
+        },
+        "coverFormat": {
+          "type": "string",
+          "enum": [
+            "landscape",
+            "square",
+            "portrait",
+            "original"
+          ]
+        },
+        "cardWidth": {
+          "type": "number",
+          "minimum": 160,
+          "maximum": 600
+        },
+        "cardsPerRow": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "showsContent": {
+          "type": "boolean"
+        },
+        "fieldStyle": {
+          "type": "string",
+          "enum": [
+            "detailed",
+            "inline",
+            "compact"
+          ]
+        }
+      }
+    },
+    "sortRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "dir"
+      ],
+      "properties": {
+        "field": {
+          "type": "string",
+          "description": "A field id, or title, created or modified."
+        },
+        "dir": {
+          "type": "string",
+          "enum": [
+            "asc",
+            "desc"
+          ]
+        }
+      }
+    },
+    "filterRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "op"
+      ],
+      "properties": {
+        "field": {
+          "type": "string",
+          "description": "A field id, or title, created or modified."
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "is",
+            "isNot",
+            "contains",
+            "before",
+            "after",
+            "isEmpty",
+            "isNotEmpty"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "description": "Left out for isEmpty and isNotEmpty."
+        }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "description": "Note text: an optional frontmatter block, then the body. {{title}}, {{date}} and {{time}} are filled in."
+        },
+        "title": {
+          "type": "string",
+          "description": "What new notes are named, with {{date}} and {{time}}."
+        }
+      }
+    },
+    "fileValues": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "description": "The file's other values, by field id."
+        }
+      }
+    }
+  }
+}

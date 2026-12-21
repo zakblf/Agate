@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/schema/vault.schema.json",
+  "title": "Agate .agate/vault.json",
+  "description": "The vault's sidebar: categories, order, favorites and colors of values. See https://github.com/zakblf/Agate/blob/main/docs/format/vault.md. This schema lists the keys this version of Agate uses. Agate keeps any other key and writes it back, but does nothing with it: a tool should not write one.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "For editors only; Agate keeps it."
+    },
+    "version": {
+      "type": "integer",
+      "enum": [
+        1,
+        2
+      ],
+      "default": 2
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "bases"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Base folder names, in order."
+          }
+        }
+      }
+    },
+    "baseOrder": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The order of the bases in no category, by folder name."
+    },
+    "favorites": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Bases shown on Home, by folder name."
+    },
+    "tagColors": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/color"
+      },
+      "description": "A color picked for a tag or a choice value, by its text."
+    },
+    "id": {
+      "type": "string",
+      "description": "Set once when encryption is turned on. Never write, change or remove it."
+    },
+    "keyCheck": {
+      "type": "string",
+      "description": "Set once when encryption is turned on. Never write, change or remove it."
+    },
+    "order": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "From version 1, read once, never written again."
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "string",
+      "enum": [
+        "orange",
+        "red",
+        "pink",
+        "purple",
+        "blue",
+        "teal",
+        "green",
+        "yellow",
+        "gray"
+      ],
+      "description": "One of the nine colors: Apricot, Coral, Rose, Lilac, Sky, Lagoon, Mint, Honey, Ash."
+    }
+  }
+}
