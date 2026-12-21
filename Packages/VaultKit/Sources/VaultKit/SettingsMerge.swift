@@ -20,6 +20,7 @@ public enum SettingsMerge {
         merged.color = current.color ?? other.color
         merged.encrypted = current.encrypted || other.encrypted
         merged.notePanelWidth = current.notePanelWidth ?? other.notePanelWidth
+        merged.unknownKeys.add(other.unknownKeys)
         return merged
     }
 
@@ -39,6 +40,7 @@ public enum SettingsMerge {
         merged.baseOrder += other.baseOrder.filter { !current.baseOrder.contains($0) && !filed.contains($0) }
         merged.id = current.id ?? other.id
         merged.keyCheck = current.keyCheck ?? other.keyCheck
+        merged.unknownKeys.add(other.unknownKeys)
         return merged
     }
 

@@ -495,6 +495,9 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     /// The width of the note opened beside the base's views on the Mac,
     /// as last dragged; nil until it is.
     public var notePanelWidth: Double?
+    /// What the file holds that this build doesn't know, kept to be written
+    /// back (`UnknownKeys`).
+    var unknownKeys = UnknownKeys()
 
     public init(
         version: Int = 1, icon: String? = nil, color: String? = nil,
@@ -513,15 +516,12 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         self.template = template
     }
 
-    private enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, CodingKey, CaseIterable {
         case version, icon, color, fields, template, templates, views, files, encrypted, modifiedVisibility
         case createdVisibility, propertyOrder, notePanelWidth
     }
 
-    /// A view's layout as stored, which may be one older builds had.
-    private struct StoredType: Decodable {
-        var type: String?
-    }
+    static let knownKeys = Set(CodingKeys.allCases.map(\.stringValue))
 
     /// The default template's text. Kept as `template` in `base.json` too,
     /// so a build that knows only one template still starts notes from it.
@@ -561,6 +561,12 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
         color = try c.decodeIfPresent(String.self, forKey: .color)
         fields = try c.decodeIfPresent([FieldDefinition].self, forKey: .fields) ?? []
+        var unknown = UnknownKeys()
+        unknown.top = try UnknownKeys.top(of: decoder, known: Self.knownKeys)
+        let rawFields: [JSONValue] = (try? c.decodeIfPresent([JSONValue].self, forKey: .fields)) ?? []
+        unknown.fields = UnknownKeys.byID(rawFields, known: FieldDefinition.knownKeys)
+        let rawTemplates: [JSONValue] = (try? c.decodeIfPresent([JSONValue].self, forKey: .templates)) ?? []
+        unknown.templates = UnknownKeys.byID(rawTemplates, known: NamedTemplate.knownKeys)
         if let named = try c.decodeIfPresent([NamedTemplate].self, forKey: .templates), !named.isEmpty {
             templates = named
         } else if let text = try c.decodeIfPresent(String.self, forKey: .template) {
@@ -568,8 +574,19 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         } else {
             templates = []
         }
-        let decodedViews = try c.decodeIfPresent([ViewConfig].self, forKey: .views) ?? []
-        let storedTypes = try c.decodeIfPresent([StoredType].self, forKey: .views)?.map(\.type) ?? []
+        // A view with a sort or filter rule of a kind this build doesn't
+        // know shows without it, rather than the whole base being unreadable.
+        let rawViews: [JSONValue] = (try? c.decodeIfPresent([JSONValue].self, forKey: .views)) ?? []
+        unknown.views = UnknownKeys.byID(rawViews, known: ViewConfig.knownKeys)
+        let decodedViews: [ViewConfig]
+        if let typed = try? c.decodeIfPresent([ViewConfig].self, forKey: .views) {
+            decodedViews = typed
+        } else {
+            decodedViews = try rawViews.map { try unknown.readableView($0) }
+        }
+        let storedTypes = decodedViews.indices.map { index in
+            index < rawViews.count ? rawViews[index].object?["type"]?.string : nil
+        }
         var merged: [ViewConfig] = []
         for (index, view) in decodedViews.enumerated() {
             // Bases made by the first French builds named their list "Liste".
@@ -586,6 +603,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         createdVisibility = try c.decodeIfPresent(FieldVisibility.self, forKey: .createdVisibility)
         propertyOrder = try c.decodeIfPresent([String].self, forKey: .propertyOrder)
         notePanelWidth = try c.decodeIfPresent(Double.self, forKey: .notePanelWidth)
+        unknownKeys = unknown
     }
 
     /// One template under its old name writes only `template`, as before.
@@ -594,20 +612,42 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         try c.encode(version, forKey: .version)
         try c.encodeIfPresent(icon, forKey: .icon)
         try c.encodeIfPresent(color, forKey: .color)
-        try c.encode(fields, forKey: .fields)
+        var fieldList = c.nestedUnkeyedContainer(forKey: .fields)
+        for field in fields {
+            if let extra = unknownKeys.fields[field.id] {
+                try fieldList.encode(UnknownKeys.merged(field, adding: extra))
+            } else {
+                try fieldList.encode(field)
+            }
+        }
         try c.encodeIfPresent(template, forKey: .template)
         let isPlain = templates.count == 1 && templates[0].id == NamedTemplate.defaultID
             && templates[0].name == NamedTemplate.defaultName && templates[0].title == nil
         if !templates.isEmpty, !isPlain {
-            try c.encode(templates, forKey: .templates)
+            var templateList = c.nestedUnkeyedContainer(forKey: .templates)
+            for template in templates {
+                if let extra = unknownKeys.templates[template.id] {
+                    try templateList.encode(UnknownKeys.merged(template, adding: extra))
+                } else {
+                    try templateList.encode(template)
+                }
+            }
         }
-        try c.encode(views, forKey: .views)
+        var viewList = c.nestedUnkeyedContainer(forKey: .views)
+        for view in views {
+            if let kept = try unknownKeys.encodable(view) {
+                try viewList.encode(kept)
+            } else {
+                try viewList.encode(view)
+            }
+        }
         try c.encode(files, forKey: .files)
         try c.encode(encrypted, forKey: .encrypted)
         try c.encodeIfPresent(modifiedVisibility, forKey: .modifiedVisibility)
         try c.encodeIfPresent(createdVisibility, forKey: .createdVisibility)
         try c.encodeIfPresent(propertyOrder, forKey: .propertyOrder)
         try c.encodeIfPresent(notePanelWidth, forKey: .notePanelWidth)
+        try unknownKeys.encodeTop(to: encoder, known: Self.knownKeys)
     }
 
     public func field(_ id: String) -> FieldDefinition? {
@@ -727,6 +767,9 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     /// folder ("" for the top of the vault), its children's names. Read
     /// once to bring the bases to the top, never written again.
     public var folderOrder: [String: [String]]
+    /// What the file holds that this build doesn't know, kept to be written
+    /// back (`UnknownKeys`).
+    var unknownKeys = UnknownKeys()
 
     public init(
         version: Int = 2, tagColors: [String: String] = [:], favorites: [String] = [],
@@ -745,10 +788,12 @@ public struct VaultConfig: Sendable, Hashable, Codable {
 
     public var isEncryptionSetUp: Bool { id != nil && keyCheck != nil }
 
-    private enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, CodingKey, CaseIterable {
         case version, tagColors, favorites, id, keyCheck, categories, baseOrder
         case folderOrder = "order"
     }
+
+    static let knownKeys = Set(CodingKeys.allCases.map(\.stringValue))
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -760,6 +805,7 @@ public struct VaultConfig: Sendable, Hashable, Codable {
         categories = try c.decodeIfPresent([VaultCategory].self, forKey: .categories) ?? []
         baseOrder = try c.decodeIfPresent([String].self, forKey: .baseOrder) ?? []
         folderOrder = try c.decodeIfPresent([String: [String]].self, forKey: .folderOrder) ?? [:]
+        unknownKeys.top = try UnknownKeys.top(of: decoder, known: Self.knownKeys)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -772,6 +818,7 @@ public struct VaultConfig: Sendable, Hashable, Codable {
         try c.encode(categories, forKey: .categories)
         try c.encode(baseOrder, forKey: .baseOrder)
         if !folderOrder.isEmpty { try c.encode(folderOrder, forKey: .folderOrder) }
+        try unknownKeys.encodeTop(to: encoder, known: Self.knownKeys)
     }
 }
 

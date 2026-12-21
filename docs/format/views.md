@@ -56,7 +56,7 @@ Older builds wrote `"kanban"` and `"checklist"` as types; Agate reads them as a 
 | `open` | all | `"side"` opens a note beside the view (default), `"full"` over it. |
 | `coverSize` | Cards | From older builds: `small`, `medium` or `large`. Read when `coverRatio` is absent; not written. |
 
-Values out of range are brought back into it. An unknown `type` is read as `list`, and unknown values of `coverFormat`, `fieldStyle` and `open` take the default. But an unknown sort `dir` or filter `op` makes the whole `base.json` unreadable: write only the values listed below.
+Values out of range are brought back into it. An unknown `type` is read as `list`, and unknown values of `coverFormat`, `fieldStyle` and `open` take the default. A sort or filter rule with an unknown `dir` or `op` is left out of the view and kept in the file.
 
 ## Sort
 

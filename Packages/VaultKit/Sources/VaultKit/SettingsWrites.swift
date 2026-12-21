@@ -29,8 +29,11 @@ extension VaultSession {
         _ = try writer.sync {
             try changeBaseSettings(at: base, store: store, lock: lock) { stored in
                 let files = stored.files
+                // What another build or tool wrote since they were read.
+                let unknown = stored.unknownKeys
                 stored = config
                 stored.files = files
+                stored.unknownKeys.add(unknown)
             }
         }
     }

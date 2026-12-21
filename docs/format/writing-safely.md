@@ -13,7 +13,7 @@ These rules are for any tool that writes to a vault without the app: a script, a
 4. **Write the whole file at once**: to a temporary file in the same folder, then rename it over the old one. Never leave a half-written note or `base.json`.
 5. **UTF-8, `\n` line endings.**
 6. **Valid JSON only** in `base.json` and `vault.json`. Agate won't change a settings file it can't read, so a typo blocks every change to that base until it is fixed.
-7. **Only the keys these pages list** in `base.json` and `vault.json`. Unknown keys are dropped the next time Agate saves them, and an unknown sort `dir` or filter `op` makes the file unreadable.
+7. **Only the keys and values these pages list** in `base.json` and `vault.json`. Agate keeps the others but does nothing with them: an unknown sort `dir` or filter `op` is ignored, an unknown field type is read as `text`.
 8. **Valid YAML** in a note's frontmatter, starting on the very first line. A block Agate can't read is kept as text, and no value of the note can be changed until it is fixed.
 
 ## Notes

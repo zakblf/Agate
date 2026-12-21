@@ -71,13 +71,14 @@ import Testing
         #expect(Set(labels).isSubset(of: ["base.json", "vault.json", "note"]), "an example has an unknown label")
     }
 
-    /// Each `base.json` opens with nothing dropped or read as a default,
-    /// and its views name fields the base has.
+    /// Each `base.json` opens with no key unknown, nothing dropped or read
+    /// as a default, and its views name fields the base has.
     @Test func baseExamplesReadAsWritten() throws {
         for example in try Self.examples() where example.label == "base.json" {
             let place = "\(example.page), base.json"
             let data = Data(example.text.utf8)
             let config = try JSONCoding.decode(BaseConfig.self, from: data)
+            #expect(config.unknownKeys.isEmpty, "\(place): a key or a rule the app doesn't know")
             let written = try JSONSerialization.jsonObject(with: data)
             Self.expectKept(written, in: try JSONSerialization.jsonObject(with: JSONCoding.encode(config)), at: place)
 
@@ -130,6 +131,7 @@ import Testing
         for example in try Self.examples() where example.label == "vault.json" {
             let data = Data(example.text.utf8)
             let config = try JSONCoding.decode(VaultConfig.self, from: data)
+            #expect(config.unknownKeys.isEmpty, "\(example.page): a key the app doesn't know")
             let written = try JSONSerialization.jsonObject(with: data)
             Self.expectKept(written, in: try JSONSerialization.jsonObject(with: JSONCoding.encode(config)), at: "\(example.page), vault.json")
             for color in config.tagColors.values {

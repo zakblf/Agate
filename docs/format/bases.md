@@ -68,7 +68,7 @@ Every key may be left out: a missing one takes its default. An empty `base.json`
 
 Agate writes `base.json` with its keys sorted and indented. Formatting is free when you write it: any valid JSON is read.
 
-**Keys Agate doesn't know are dropped** the next time it saves the base's settings. Don't store your own data in `base.json`: put it in the notes' properties, which Agate keeps.
+**Keys Agate doesn't know are kept** and written back where they were, at the top of the file and in each field, view and template, so a setting written by a later version or another tool survives Agate's own changes. Still, prefer the notes' properties for your own data: Agate shows them.
 
 **A `base.json` that isn't valid JSON** is left alone: the base shows with default settings, and Agate refuses to change them until the file is fixed, so nothing is written over it.
 
