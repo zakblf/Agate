@@ -347,21 +347,23 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         model.revertSort(of: view.id, in: base.id)
     }
 
-    /// What loading web images means, before it is done; Don't Show
-    /// Again takes the button away for good.
+    /// What loading web images means, before it is done; Not Now leaves
+    /// the button, Don't Show Again takes it away for good.
     @objc private func offerWebImages() {
         guard let window else { return }
         let alert = NSAlert()
         alert.messageText = String(localized: "Show Web Images?")
         alert.informativeText = String(localized: "The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can change this at any time in Settings.")
         alert.addButton(withTitle: String(localized: "Show Images"))
+        // Not now, also on Escape: the button stays.
+        alert.addButton(withTitle: String(localized: "Not Now")).keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: String(localized: "Don’t Show Again"))
         alert.beginSheetModal(for: window) { response in
             MainActor.assumeIsolated {
-                if response == .alertFirstButtonReturn {
-                    WebImagesOffer.shared.turnOn()
-                } else {
-                    WebImagesOffer.shared.decline()
+                switch response {
+                case .alertFirstButtonReturn: WebImagesOffer.shared.turnOn()
+                case .alertThirdButtonReturn: WebImagesOffer.shared.decline()
+                default: break
                 }
             }
         }
