@@ -126,6 +126,8 @@ public final class VaultStore: Sendable {
         if let stored = try storedVaultConfig() {
             config.id = stored.id ?? config.id
             config.keyCheck = stored.keyCheck ?? config.keyCheck
+            // What another build or tool wrote since it was read.
+            config.unknownKeys.add(stored.unknownKeys)
         }
         try FileIO.createDirectory(vaultConfigURL.deletingLastPathComponent())
         try FileIO.write(JSONCoding.encode(config), to: vaultConfigURL)

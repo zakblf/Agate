@@ -10,6 +10,7 @@
 A simple notes app for Mac and iPhone. Notes are Markdown files in folders you own, grouped in bases with views you shape (list, table, cards, kanban, checklist). Agate syncs reliably through iCloud Drive, encrypts what you choose, and sends nothing anywhere.
 
 - Interface rules, to read before touching the design: [docs/DESIGN.md](docs/DESIGN.md)
+- The file format, for anyone (person, script or AI) who reads or changes a vault without the app: [docs/format](docs/format/README.md)
 - Brand (icon, logo, colors, type): [docs/BRAND.md](docs/BRAND.md)
 - Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md) ([en français](docs/PRIVACY.fr.md))
 - Targets macOS 26 and iOS 26 (Liquid Glass), in Swift and SwiftUI
