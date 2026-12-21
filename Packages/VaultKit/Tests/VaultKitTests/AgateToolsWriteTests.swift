@@ -84,7 +84,7 @@ import Testing
         let dry = try library.call("create_note", ["base": "Books", "title": "X", "dry_run": true, "properties": [
             "status": "Abandoned", "genre": "sf",
         ]])
-        let warnings = try #require(dry["warnings"]?.array?.compactMap(\.string))
+        let warnings = (dry["warnings"]?.array ?? []).compactMap { $0.string }
         #expect(warnings.count == 2)
         #expect(warnings.contains { $0.contains("Abandoned") })
         #expect(warnings.contains { $0.contains("no field “genre”") })
