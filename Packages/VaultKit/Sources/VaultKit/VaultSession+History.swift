@@ -6,7 +6,7 @@ extension VaultSession {
     public var history: NoteHistory { NoteHistory(store: store) }
 
     /// The versions kept of an open note, the newest first. A note of a
-    /// locked base keeps none.
+    /// locked base shows none: they come back as its lock is removed.
     public func versions(of document: NoteDocument) -> [NoteVersion] {
         guard !document.isLocked else { return [] }
         return history.versions(of: document.url)

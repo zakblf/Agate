@@ -42,4 +42,29 @@ import Testing
         #expect(vault.favorites == ["Inbox"])
         #expect(vault.tagColors["work"] == "blue")
     }
+
+    /// Settings that can't be read are left as they are, not replaced with
+    /// empty ones: damaged, or with a filter of a newer Agate.
+    @Test(arguments: [
+        "{ \"fields\": [",
+        #"{ "version": 1, "views": [{ "id": "a", "name": "A", "type": "list", "filter": [{ "field": "x", "op": "matches" }] }] }"#,
+    ])
+    func settingsThatCantBeReadAreNotReplaced(_ text: String) async throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
+        let base = store.inboxURL
+        let file = base.appendingPathComponent(VaultLayout.baseConfigFile)
+        try FileIO.write(text, to: file)
+        await #expect(throws: VaultError.unreadableSettings("Inbox")) {
+            _ = try await VaultSession.updateBaseSettings(at: base, store: store) { $0.color = "red" }
+        }
+        #expect(throws: VaultError.unreadableSettings("Inbox")) {
+            try VaultSession.saveBaseSettingsNow(BaseConfig(), at: base, store: store)
+        }
+        #expect(try FileIO.readString(file) == text)
+        // Said to be unread, so no one saves empty ones over them.
+        let node = try #require(try store.sidebar().first { $0.url.lastPathComponent == "Inbox" })
+        #expect(node.kind == .base)
+        #expect(node.config == nil)
+    }
 }

@@ -8,8 +8,10 @@ import Foundation
 /// Before a note is written, the version on disk is kept if none was kept
 /// in the last five minutes: the history holds the note as it was before
 /// each stretch of editing. A version is the file's own bytes, compressed:
-/// the text of a locked note stays sealed in it, as on disk. Notes of a
-/// locked base, sealed whole with their title, keep no history.
+/// the text of a locked note stays sealed in it, as on disk. Locking a note
+/// or its base seals the versions kept before with the same key, and
+/// removing the lock opens them again. Notes of a locked base, sealed whole
+/// with their title, keep no new version until then.
 public struct NoteHistory: Sendable {
     /// Where the versions of this vault's notes are: one folder per note.
     public let folder: URL
@@ -67,7 +69,7 @@ public struct NoteHistory: Sendable {
         if !force, let last = versions.first, now.timeIntervalSince(last.date) < Self.interval { return }
         // The same bytes as the newest version: nothing to keep.
         if let last = versions.first, let previous = try? Self.decompress(Data(contentsOf: last.file)), previous == data { return }
-        guard let compressed = try? (data as NSData).compressed(using: .lzfse) as Data else { return }
+        guard let compressed = try? Self.compress(data) else { return }
         do {
             try FileIO.createDirectory(notes)
             Self.excludeFromBackup(folder)
@@ -88,6 +90,97 @@ public struct NoteHistory: Sendable {
         guard from != to, FileManager.default.fileExists(atPath: from.path) else { return }
         try? FileManager.default.removeItem(at: to)
         try? FileManager.default.moveItem(at: from, to: to)
+    }
+
+    // MARK: Locking
+
+    /// Seals the text of a note's versions with the key it was just locked
+    /// with, as its file is. Ones sealed by an earlier lock are sealed
+    /// again with this key, when `vaultKey` opens theirs. One that can't be
+    /// sealed is deleted: none stays in clear.
+    func seal(_ url: URL, as wrapped: WrappedKey, key: VaultKey, vaultKey: VaultKey) {
+        for version in versions(of: url) {
+            rewriteOrDelete(version) { data in
+                var note = Self.decode(try Self.decompress(data))
+                if let locked = note.lockedBody {
+                    guard let text = Self.text(of: locked, vaultKey: vaultKey) else { return data }
+                    note.body = text
+                }
+                note.body = try LockedBody.seal(.init(body: note.body, attachments: nil), key: key, wrapped: wrapped).text
+                return try Self.compress(Data(NoteCodec.encode(note).utf8))
+            }
+        }
+    }
+
+    /// Puts the text of a note's versions back in clear, as its lock is
+    /// removed. One sealed with another key stays as it is.
+    func open(_ url: URL, id: String, key: VaultKey) {
+        for version in versions(of: url) {
+            guard var note = try? note(of: version), let locked = note.lockedBody, locked.key.id == id,
+                  let content = try? locked.open(with: key)
+            else { continue }
+            note.body = content.body
+            guard let text = try? NoteCodec.encode(note), let data = try? Self.compress(Data(text.utf8)) else { continue }
+            try? data.write(to: version.file, options: .atomic)
+        }
+    }
+
+    /// Seals a note's versions whole, title and properties included, with
+    /// the key its base was just locked with. They are kept under the name
+    /// of the note's sealed file, so nothing tells whose they are. One that
+    /// can't be sealed is deleted.
+    func seal(_ url: URL, inLockedBase id: String, as file: String, key: VaultKey, vaultKey: VaultKey) {
+        let from = folder(of: url)
+        let versions = versions(of: url)
+        guard !versions.isEmpty else { return }
+        let to = folder(inLockedBase: id, file: file)
+        try? FileIO.createDirectory(to)
+        for version in versions {
+            guard var data = try? Data(contentsOf: version.file) else { continue }
+            // The base's key opens all of it: a note locked on its own in
+            // the base loses its own key, and so do its versions.
+            if var note = try? note(of: version), let locked = note.lockedBody,
+               let text = Self.text(of: locked, vaultKey: vaultKey) {
+                note.body = text
+                if let clear = try? Self.compress(Data(NoteCodec.encode(note).utf8)) { data = clear }
+            }
+            try? key.seal(data).write(to: to.appendingPathComponent(version.file.lastPathComponent), options: .atomic)
+        }
+        try? FileManager.default.removeItem(at: from)
+    }
+
+    /// Gives a note of a base whose lock was removed its versions back, in
+    /// clear, at the note's place.
+    func open(inLockedBase id: String, file: String, key: VaultKey, to url: URL) {
+        let from = folder(inLockedBase: id, file: file)
+        let versions = Self.versions(in: from)
+        guard !versions.isEmpty else { return }
+        let to = folder(of: url)
+        try? FileIO.createDirectory(to)
+        for version in versions {
+            guard let data = try? key.unseal(Data(contentsOf: version.file)) else { continue }
+            try? data.write(to: to.appendingPathComponent(version.file.lastPathComponent), options: .atomic)
+        }
+        try? FileManager.default.removeItem(at: from)
+    }
+
+    /// Where the versions of a locked base's note are. The base's key names
+    /// it rather than its path: it stays the same if the base is renamed.
+    func folder(inLockedBase id: String, file: String) -> URL {
+        folder.appendingPathComponent(Self.digest("\(id)/\(file)"), isDirectory: true)
+    }
+
+    private static func text(of locked: LockedBody, vaultKey: VaultKey) -> String? {
+        guard let key = try? locked.key.open(with: vaultKey) else { return nil }
+        return try? locked.open(with: key).body
+    }
+
+    private func rewriteOrDelete(_ version: NoteVersion, _ change: (Data) throws -> Data) {
+        do {
+            try change(Data(contentsOf: version.file)).write(to: version.file, options: .atomic)
+        } catch {
+            try? FileManager.default.removeItem(at: version.file)
+        }
     }
 
     /// Deletes every version older than seven days, in the background,
@@ -126,8 +219,15 @@ public struct NoteHistory: Sendable {
 
     /// The note a version holds, its text still sealed if it was.
     public func note(of version: NoteVersion) throws -> Note {
-        let data = try Self.decompress(Data(contentsOf: version.file))
-        return NoteCodec.decode(String(decoding: data, as: UTF8.self))
+        Self.decode(try Self.decompress(Data(contentsOf: version.file)))
+    }
+
+    private static func decode(_ data: Data) -> Note {
+        NoteCodec.decode(String(decoding: data, as: UTF8.self))
+    }
+
+    static func compress(_ data: Data) throws -> Data {
+        try (data as NSData).compressed(using: .lzfse) as Data
     }
 
     static func decompress(_ data: Data) throws -> Data {

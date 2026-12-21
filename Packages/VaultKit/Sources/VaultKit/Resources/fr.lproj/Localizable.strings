@@ -174,6 +174,9 @@
 "The properties of “%@” can’t be read. Correct them in the note’s text first." = "Impossible de lire les propriétés de « %@ ». Corrigez-les d’abord dans le texte de la note.";
 
 /* No comment provided by engineer. */
+"The settings of “%@” can’t be read, so nothing was changed. If iCloud is still downloading them, try again in a moment." = "Impossible de lire les réglages de « %@ » : rien n’a été modifié. Si iCloud les télécharge encore, réessayez dans un instant.";
+
+/* No comment provided by engineer. */
 "This key does not open this vault." = "Cette clé n’ouvre pas ce coffre.";
 
 /* No comment provided by engineer. */

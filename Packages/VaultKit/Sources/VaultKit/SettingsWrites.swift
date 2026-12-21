@@ -63,9 +63,24 @@ extension VaultSession {
             try locker.saveHeader(name: lock.name, config: config, ofLockedBase: base)
             return config
         }
-        var config = (try? store.baseConfig(at: base)) ?? BaseConfig()
+        var config = try storedSettings(at: base, store: store)
         change(&config)
         try store.saveBaseConfig(config, at: base)
         return config
+    }
+
+    /// The settings a change applies to. Settings that are there but can't
+    /// be read (not downloaded yet, damaged, or written by a newer Agate)
+    /// stop the change: written over from empty ones, the base would lose
+    /// its fields, its views and its files' values.
+    private nonisolated static func storedSettings(at base: URL, store: VaultStore) throws -> BaseConfig {
+        let file = base.appendingPathComponent(VaultLayout.baseConfigFile)
+        let placeholder = base.appendingPathComponent("." + VaultLayout.baseConfigFile + ".icloud")
+        guard FileIO.exists(file) || FileIO.exists(placeholder) else { return BaseConfig() }
+        do {
+            return try store.baseConfig(at: base)
+        } catch {
+            throw VaultError.unreadableSettings(base.lastPathComponent)
+        }
     }
 }
