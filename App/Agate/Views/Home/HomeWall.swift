@@ -50,7 +50,8 @@ struct WallGrid: View {
                         .homeEntrance(firstIndex + index)
                         .transition(.opacity)
                         .layoutValue(key: WallSpan.self, value: (aspects[item.id] ?? 0) >= 0.9 ? 2 : 1)
-                        .layoutValue(key: WallStretches.self, value: model.homeCoverURL(item) == nil)
+                        // A page until its picture is read.
+                        .layoutValue(key: WallStretches.self, value: aspects[item.id] == nil)
                     }
                 }
             }
@@ -124,9 +125,9 @@ private struct WallPicture: View {
                 }
                 .onAppear { onAspect(image.size.width / image.size.height) }
             } else {
-                Theme.card
-                    .aspectRatio(3 / 4, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
+                // Its page of text until the picture is here, or while web
+                // images are off, rather than an empty card.
+                WallPage(item: item)
             }
         }
     }

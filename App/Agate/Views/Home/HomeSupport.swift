@@ -31,10 +31,12 @@ struct HomeCover<Content: View>: View {
     var maxPixel = 600
     @ViewBuilder let content: (NSImage?) -> Content
     @State private var image: NSImage?
+    /// Read again once web images are turned on.
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
     var body: some View {
         content(image)
-            .task(id: url) {
+            .task(id: "\(loadsWebImages)|\(url?.absoluteString ?? "")") {
                 guard let url else {
                     image = nil
                     return

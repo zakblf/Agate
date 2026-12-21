@@ -27,6 +27,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     private static let tabs = NSToolbarItem.Identifier("Agate.tabs")
     private static let views = NSToolbarItem.Identifier("Agate.views")
     private static let saveSort = NSToolbarItem.Identifier("Agate.saveSort")
+    private static let webImages = NSToolbarItem.Identifier("Agate.webImages")
     private static let options = NSToolbarItem.Identifier("Agate.options")
     private static let newNote = NSToolbarItem.Identifier("Agate.newNote")
     private static let search = NSToolbarItem.Identifier("Agate.search")
@@ -52,6 +53,8 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     private weak var tabsView: TabsToolbarView?
     private var views: NSToolbarItem?
     private var saveSort: NSToolbarItem?
+    /// Offers web images when the view's covers are on the web.
+    private var webImages: NSToolbarItem?
     private weak var viewsBar: ViewsToolbarView?
     /// The views' menu, while it shows.
     private var viewsPopover: MenuPanel?
@@ -102,6 +105,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         followOptions()
         followViews()
         followRenaming()
+        followWebImages()
     }
 
     /// Takes the toolbar off its closing window, which would otherwise
@@ -137,7 +141,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         // the views on the right, Options right after them, which sets
         // them, so AppKit draws them in one bar; New Note in its own, the
         // main action; Search in its own, at the end.
-        [Self.sidebar, Self.vault, Self.navigation, Self.tabs, .flexibleSpace, Self.saveSort, Self.views,
+        [Self.sidebar, Self.vault, Self.navigation, Self.tabs, .flexibleSpace, Self.webImages, .space, Self.saveSort, Self.views,
          Self.options, .space, Self.newNote, .space, Self.search]
     }
 
@@ -224,6 +228,17 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             item.visibilityPriority = .high
             saveSort = item
             followSaveSort()
+            return item
+        case Self.webImages:
+            // A picture with an orange mark, apart before the views: the open
+            // view's covers are on the web and this Mac does not load them.
+            let item = button(identifier, symbol: "photo.badge.exclamationmark", label: String(localized: "Show Web Images"), help: String(localized: "Show Web Images"), action: #selector(offerWebImages))
+            // In a palette, the first color paints the badge, the second
+            // the picture.
+            item.image = item.image?.withSymbolConfiguration(.init(paletteColors: [.systemOrange, .labelColor]))
+            item.isHidden = true
+            webImages = item
+            followWebImages()
             return item
         case Self.options:
             let item = NSToolbarItem(itemIdentifier: identifier)
@@ -332,6 +347,26 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         model.revertSort(of: view.id, in: base.id)
     }
 
+    /// What loading web images means, before it is done; Don't Show
+    /// Again takes the button away for good.
+    @objc private func offerWebImages() {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Show Web Images?")
+        alert.informativeText = String(localized: "The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can change this at any time in Settings.")
+        alert.addButton(withTitle: String(localized: "Show Images"))
+        alert.addButton(withTitle: String(localized: "Don’t Show Again"))
+        alert.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated {
+                if response == .alertFirstButtonReturn {
+                    WebImagesOffer.shared.turnOn()
+                } else {
+                    WebImagesOffer.shared.decline()
+                }
+            }
+        }
+    }
+
     @objc private func showSearch() {
         windowModel.isSearchPresented = true
     }
@@ -433,6 +468,28 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             Task { @MainActor [weak self] in self?.followViews() }
         }
         showViews(isShown)
+    }
+
+    /// The web images button, while the open view's covers are on the
+    /// web and the offer is open.
+    private func followWebImages() {
+        let isShown = withObservationTracking {
+            guard WebImagesOffer.shared.isOpen, windowModel.selectedBaseID != nil,
+                  let base = windowModel.pageBase, let field = windowModel.currentView?.cover
+            else { return false }
+            return windowModel.items.prefix(24).contains { item in
+                CoverSource.url(for: item, field: field, base: base, model: model).map { !$0.isFileURL } ?? false
+            }
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followWebImages() }
+        }
+        if let webImages, webImages.isHidden == isShown { webImages.isHidden = !isShown }
+        // In its own glass, apart from the views: the space after it goes
+        // with it.
+        if let webImages, let index = toolbar.items.firstIndex(of: webImages), index + 1 < toolbar.items.count {
+            let space = toolbar.items[index + 1]
+            if space.itemIdentifier == .space, space.isHidden == isShown { space.isHidden = !isShown }
+        }
     }
 
     /// Update View, while the open view's sort is not saved to it.
