@@ -281,21 +281,15 @@ struct BaseViewContent: View {
 }
 
 /// The button that offers web images: a filled circle in the accent with
-/// a picture, and a small orange dot to say something waits.
+/// the system's picture and its orange exclamation mark.
 private struct WebImagesBadge: View {
     var body: some View {
-        Image(systemName: "photo")
+        Image(systemName: "photo.badge.exclamationmark")
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(Theme.onAccent, Color.orange)
             .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(Theme.onAccent)
             .frame(width: 40, height: 40)
             .background(Theme.accent, in: .circle)
-            .overlay(alignment: .topTrailing) {
-                Circle()
-                    .fill(Color.orange)
-                    .frame(width: 10, height: 10)
-                    .overlay(Circle().strokeBorder(Theme.page, lineWidth: 2))
-                    .offset(x: 1, y: -1)
-            }
             .contentShape(.circle)
     }
 }
