@@ -141,7 +141,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         // the views on the right, Options right after them, which sets
         // them, so AppKit draws them in one bar; New Note in its own, the
         // main action; Search in its own, at the end.
-        [Self.sidebar, Self.vault, Self.navigation, Self.tabs, .flexibleSpace, Self.webImages, Self.saveSort, Self.views,
+        [Self.sidebar, Self.vault, Self.navigation, Self.tabs, .flexibleSpace, Self.webImages, .space, Self.saveSort, Self.views,
          Self.options, .space, Self.newNote, .space, Self.search]
     }
 
@@ -230,7 +230,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             followSaveSort()
             return item
         case Self.webImages:
-            // A picture with an orange mark, before the views: the open
+            // A picture with an orange mark, apart before the views: the open
             // view's covers are on the web and this Mac does not load them.
             let item = button(identifier, symbol: "photo.badge.exclamationmark", label: String(localized: "Show Web Images"), help: String(localized: "Show Web Images"), action: #selector(offerWebImages))
             // In a palette, the first color paints the badge, the second
@@ -484,6 +484,12 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             Task { @MainActor [weak self] in self?.followWebImages() }
         }
         if let webImages, webImages.isHidden == isShown { webImages.isHidden = !isShown }
+        // In its own glass, apart from the views: the space after it goes
+        // with it.
+        if let webImages, let index = toolbar.items.firstIndex(of: webImages), index + 1 < toolbar.items.count {
+            let space = toolbar.items[index + 1]
+            if space.itemIdentifier == .space, space.isHidden == isShown { space.isHidden = !isShown }
+        }
     }
 
     /// Update View, while the open view's sort is not saved to it.
