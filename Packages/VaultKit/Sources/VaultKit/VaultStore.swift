@@ -657,13 +657,17 @@ public final class VaultStore: Sendable {
     }
 
     /// Every image file in the vault by lowercased file name, to resolve
-    /// Obsidian-style `[[cover.png]]` values wherever the file sits.
+    /// Obsidian-style `[[cover.png]]` values wherever the file sits. An
+    /// image iCloud has not brought down yet counts by its real name, not
+    /// its `.cover.png.icloud` placeholder's, so its cover is found and
+    /// shows once it arrives.
     public func imageFilesByName() -> [String: URL] {
         guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: nil, options: [.skipsPackageDescendants]) else { return [:] }
         var map: [String: URL] = [:]
-        for case let url as URL in enumerator {
+        for case var url as URL in enumerator {
             if url.lastPathComponent == VaultLayout.oldTrashDirectory { enumerator.skipDescendants(); continue }
+            if let real = VaultSync.realURL(forPlaceholder: url) { url = real }
             if VaultLayout.imageExtensions.contains(url.pathExtension.lowercased()) {
                 map[url.lastPathComponent.lowercased()] = map[url.lastPathComponent.lowercased()] ?? url
             }
