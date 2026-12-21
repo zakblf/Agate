@@ -291,6 +291,9 @@ struct WelcomeView: View {
                 }
             }
             .disabled(model.isOpening || isPlanning || isCopying)
+            // The capsules draw their own colors: dimmed, they look off too.
+            .opacity(model.isOpening || isPlanning || isCopying ? 0.4 : 1)
+            .animation(Theme.quick, value: model.isOpening || isPlanning || isCopying)
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
         }
