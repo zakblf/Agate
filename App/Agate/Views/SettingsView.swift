@@ -6,7 +6,8 @@ import VaultKit
 /// containers on the page's own color. General (the vaults with their
 /// iCloud state, what opens at launch, the language), Appearance (the
 /// theme, the accent color, the app's icon), the security of the open
-/// vault and the app lock, importing notes, and the keyboard shortcuts. As the main window, the
+/// vault and the app lock, importing notes, connecting an AI, and the
+/// keyboard shortcuts. As the main window, the
 /// sidebar and the pane are one surface of the page's color, under a bar
 /// that is only that color too: no split view panel, no bar of its own.
 struct SettingsView: View {
@@ -32,6 +33,7 @@ struct SettingsView: View {
                 case .appearance: AppearancePane()
                 case .security: SecurityPane()
                 case .importing: ImportPane()
+                case .ai: AIPane()
                 case .shortcuts: ShortcutsPane()
                 case .webExtension: WebExtensionPane()
                 }
@@ -52,7 +54,7 @@ struct SettingsView: View {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, appearance, security, importing, shortcuts, webExtension
+    case general, appearance, security, importing, ai, shortcuts, webExtension
 
     var id: Self { self }
 
@@ -62,6 +64,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: String(localized: "Appearance")
         case .security: String(localized: "Security")
         case .importing: String(localized: "Import")
+        case .ai: String(localized: "AI")
         case .shortcuts: String(localized: "Shortcuts")
         case .webExtension: String(localized: "Web Extension")
         }
@@ -73,6 +76,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: "paintpalette"
         case .security: "lock.shield"
         case .importing: "square.and.arrow.down"
+        case .ai: "sparkles"
         case .shortcuts: "keyboard"
         case .webExtension: "puzzlepiece.extension"
         }
@@ -767,6 +771,153 @@ private struct ImportPane: View {
                 }
             }
         }
+    }
+}
+
+// MARK: AI
+
+/// How to let an AI work on the open vault with agate-mcp, Agate's own
+/// tools over MCP (docs/mcp.md): where to get it, and what to give each
+/// client to start it on this vault, to copy.
+private struct AIPane: View {
+    @Environment(AppModel.self) private var model
+    @State private var readOnly = false
+    /// What was copied last, for its button to say so a moment.
+    @State private var copied: String?
+
+    static let instructions = URL(string: "https://github.com/zakblf/Agate/blob/main/docs/mcp.md")!
+    /// The repository is its own Homebrew tap (Formula/agate-mcp.rb).
+    static let install = "brew tap zakblf/agate https://github.com/zakblf/Agate\nbrew install --HEAD zakblf/agate/agate-mcp\n"
+
+    var body: some View {
+        SettingsPage {
+            SettingsGroup {
+                HStack(spacing: 12) {
+                    SettingsSymbol(symbol: "sparkles")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Let an AI Work on Your Notes")
+                            .font(Theme.bodySemibold)
+                        Text("With agate-mcp, Claude, Codex or another AI reads and changes your vault through Agate's own tools. It sees your bases and views as Agate shows them, and never opens what is locked.")
+                            .font(Theme.small)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        Button("Instructions") { NSWorkspace.shared.open(Self.instructions) }
+                        copyButton(Self.install, key: "install")
+                    }
+                } label: {
+                    Text("Install agate-mcp")
+                    Text("A small command-line tool, built from Agate's code with Homebrew.")
+                }
+            }
+            if let root = model.store?.root {
+                SettingsGroup(title: String(localized: "Connect")) {
+                    LabeledContent {
+                        Toggle("Read Only", isOn: $readOnly)
+                            .toggleStyle(.switch)
+                            .switchTint()
+                            .labelsHidden()
+                    } label: {
+                        Text("Read Only")
+                        Text("The AI can read the vault, but not change it.")
+                    }
+                    ForEach(AIClient.allCases) { client in
+                        LabeledContent {
+                            copyButton(client.setup(vault: root.path, readOnly: readOnly), key: client.rawValue)
+                        } label: {
+                            Text(verbatim: client.name)
+                            Text(verbatim: client.preview(vault: root.path, readOnly: readOnly))
+                                .monospaced()
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                }
+            } else {
+                SettingsGroup {
+                    Text("Open a vault to connect an AI to it.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    /// Copies `text`, and says Copied a moment.
+    private func copyButton(_ text: String, key: String) -> some View {
+        Button(copied == key ? String(localized: "Copied") : String(localized: "Copy")) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = key
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                if copied == key { copied = nil }
+            }
+        }
+    }
+}
+
+/// The MCP clients the AI pane gives a setup for, each in its own form.
+private enum AIClient: String, CaseIterable, Identifiable {
+    case claudeCode, claudeDesktop, codex
+
+    var id: Self { self }
+
+    var name: String {
+        switch self {
+        case .claudeCode: "Claude Code"
+        case .claudeDesktop: "Claude Desktop"
+        case .codex: "Codex"
+        }
+    }
+
+    func arguments(vault: String, readOnly: Bool) -> [String] {
+        ["--vault", vault] + (readOnly ? ["--read-only"] : [])
+    }
+
+    /// What is copied: a command for Claude Code, the lines of a settings
+    /// file for the others.
+    func setup(vault: String, readOnly: Bool) -> String {
+        let arguments = arguments(vault: vault, readOnly: readOnly)
+        switch self {
+        case .claudeCode:
+            return "claude mcp add agate -- agate-mcp " + arguments.map(Self.shellQuoted).joined(separator: " ")
+        case .claudeDesktop:
+            let config: [String: Any] = ["mcpServers": ["agate": ["command": Self.installedPath, "args": arguments]]]
+            let data = (try? JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()
+            return String(decoding: data, as: UTF8.self)
+        case .codex:
+            let list = arguments.map(Self.tomlQuoted).joined(separator: ", ")
+            return "[mcp_servers.agate]\ncommand = \"agate-mcp\"\nargs = [\(list)]\n"
+        }
+    }
+
+    /// The line under the client's name: the command, or where the lines go.
+    func preview(vault: String, readOnly: Bool) -> String {
+        switch self {
+        case .claudeCode: setup(vault: vault, readOnly: readOnly)
+        case .claudeDesktop: "claude_desktop_config.json › mcpServers"
+        case .codex: "~/.codex/config.toml"
+        }
+    }
+
+    /// Where Homebrew puts agate-mcp: Claude Desktop needs the whole path.
+    static var installedPath: String {
+        #if arch(arm64)
+        return "/opt/homebrew/bin/agate-mcp"
+        #else
+        return "/usr/local/bin/agate-mcp"
+        #endif
+    }
+
+    static func shellQuoted(_ text: String) -> String {
+        guard text.contains(where: { !($0.isLetter || $0.isNumber || "-_./~".contains($0)) }) else { return text }
+        return "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    static func tomlQuoted(_ text: String) -> String {
+        "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 }
 

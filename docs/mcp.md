@@ -6,7 +6,14 @@
 
 ## Install
 
-Until it ships with Homebrew, build it from this repository (Xcode 26 or its command-line tools):
+With [Homebrew](https://brew.sh), from this repository, which is its own tap (Xcode 26 or its command-line tools):
+
+```sh
+brew tap zakblf/agate https://github.com/zakblf/Agate
+brew install --HEAD zakblf/agate/agate-mcp
+```
+
+`brew upgrade --fetch-HEAD agate-mcp` brings it up to date. Without Homebrew, build it yourself:
 
 ```sh
 git clone https://github.com/zakblf/Agate.git
@@ -17,6 +24,8 @@ sudo cp .build/release/agate-mcp /usr/local/bin/
 
 `agate-mcp --vault <folder>` serves one vault: the folder that holds `.agate/vault.json`. It won't make a vault of a folder that isn't one. `--read-only` offers only the tools that read.
 
+In Agate on the Mac, **Settings › AI** gives the commands to copy, with the open vault's path.
+
 ## Connect it
 
 Claude Code:
@@ -25,12 +34,12 @@ Claude Code:
 claude mcp add agate -- agate-mcp --vault ~/Notes
 ```
 
-Claude Desktop, in `claude_desktop_config.json`:
+Claude Desktop, in `claude_desktop_config.json`, with the whole path (`/usr/local/bin` on an Intel Mac):
 
 ```json
 {
   "mcpServers": {
-    "agate": { "command": "/usr/local/bin/agate-mcp", "args": ["--vault", "/Users/you/Notes"] }
+    "agate": { "command": "/opt/homebrew/bin/agate-mcp", "args": ["--vault", "/Users/you/Notes"] }
   }
 }
 ```
