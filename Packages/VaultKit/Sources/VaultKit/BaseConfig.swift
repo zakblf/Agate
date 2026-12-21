@@ -576,7 +576,8 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         }
         // A view with a sort or filter rule of a kind this build doesn't
         // know shows without it, rather than the whole base being unreadable.
-        let rawViews: [JSONValue] = (try? c.decodeIfPresent([JSONValue].self, forKey: .views)) ?? []
+        // Views that are not a list still make the settings unreadable.
+        let rawViews = try c.decodeIfPresent([JSONValue].self, forKey: .views) ?? []
         unknown.views = UnknownKeys.byID(rawViews, known: ViewConfig.knownKeys)
         let decodedViews: [ViewConfig]
         if let typed = try? c.decodeIfPresent([ViewConfig].self, forKey: .views) {
