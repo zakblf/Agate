@@ -893,12 +893,18 @@ private struct AIPane: View {
                 VStack(alignment: .leading, spacing: 6) {
                     apps
                     if let look = settings.lastLook {
-                        Text(Calendar.current.isDateInToday(look)
-                             ? String(localized: "Checked today at \(look.formatted(date: .omitted, time: .shortened))")
-                             : String(localized: "Checked on \(look.formatted(date: .abbreviated, time: .omitted))"))
-                            .font(Theme.small)
-                            .foregroundStyle(Theme.secondaryText)
-                            .padding(.horizontal, 4)
+                        HStack(spacing: 4) {
+                            Text(Calendar.current.isDateInToday(look)
+                                 ? String(localized: "Checked today at \(look.formatted(date: .omitted, time: .shortened))")
+                                 : String(localized: "Checked on \(look.formatted(date: .abbreviated, time: .omitted))"))
+                            Text(verbatim: "·")
+                            Button("Stop Finding…") { asking = .stop }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.primary)
+                        }
+                        .font(Theme.small)
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.horizontal, 4)
                     }
                 }
                 SettingsGroup(title: String(localized: "API Keys")) {
@@ -951,9 +957,9 @@ private struct AIPane: View {
             Task { await settings.lookForApps() }
         }
         return SettingsGroup(title: String(localized: "Apps"), action: settings.findsApps ? refresh : nil) {
-            toggleRow(Text("Find Apps on This Mac"), isOn: Binding(
-                // Asked first, both ways.
-                get: { settings.findsApps }, set: { asking = $0 ? .find : .stop }))
+            if !settings.findsApps, settings.addedApps.count < CLITool.allCases.count {
+                FindAppsRow { asking = .find }
+            }
             ForEach(settings.apps) { app in
                 SourceRow(source: ModelSource(id: app.id, name: app.name),
                           open: settings.addedApps.contains(app) ? { page = .source(app.id) } : nil)
@@ -1141,6 +1147,32 @@ private struct SheetButtons: View {
         }
         .controlSize(.large)
         .buttonBorderShape(.capsule)
+    }
+}
+
+/// Before Agate may look for apps: the ones it knows and Find…, which asks
+/// first. Once allowed, the apps found take its place.
+private struct FindAppsRow: View {
+    let find: () -> Void
+
+    var body: some View {
+        let apps = CLITool.allCases.filter { !AISettings.shared.addedApps.contains($0) }
+        HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                ForEach(apps) { ModelLogo(source: ModelSource(id: $0.id, name: $0.name)) }
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                // The app is in English, wherever the Mac is.
+                Text(apps.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en"))))
+                Text(apps.count > 1 ? "Agate can look for them on this Mac." : "Agate can look for it on this Mac.")
+                    .font(Theme.small)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 8)
+            Button("Find…", action: find)
+                .buttonBorderShape(.capsule)
+        }
     }
 }
 
