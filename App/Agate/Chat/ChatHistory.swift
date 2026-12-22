@@ -230,7 +230,7 @@ private struct ChatHistoryRow: View {
         .onTapGesture(perform: open)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(perform: open)
+        .accessibilityAction { open() }
         .accessibilityAction(named: Text("Delete Chat"), delete)
     }
 }
