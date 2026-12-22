@@ -58,6 +58,13 @@ enum MotionMode {
             await film(window, "17-chat-back", seconds: 0.8, to: output)
             windowModel.isChatVisible = false
             await film(window, "18-chat-close", seconds: 0.6, to: output)
+            // The same without the filming, which slows them.
+            for (name, change) in [("open", { windowModel.isChatVisible = true }),
+                                   ("page", { windowModel.isChatWide = true }),
+                                   ("back", { windowModel.isChatWide = false })] as [(String, () -> Void)] {
+                change()
+                await pace(name)
+            }
             print("motion: done")
             NSApp.terminate(nil)
             return
@@ -193,6 +200,23 @@ enum MotionMode {
         // How long taking a frame took: past 33 ms, frames repeat because
         // of the filming itself.
         print("motion: filmed \(name), frames took \(total / max(count, 1)) on average, \(slowest) at most")
+    }
+
+    /// How long the main thread kept a motion waiting, at worst: past
+    /// 16 ms, a frame was late.
+    private static func pace(_ name: String) async {
+        var longest = Duration.zero
+        var late = 0
+        var last = ContinuousClock.now
+        let end = last + .milliseconds(700)
+        while last < end {
+            try? await Task.sleep(for: .milliseconds(2))
+            let now = ContinuousClock.now
+            longest = max(longest, now - last)
+            if now - last > .milliseconds(16) { late += 1 }
+            last = now
+        }
+        print("motion: chat \(name), \(late) waits past 16 ms, \(longest) at most")
     }
 
     /// What the window shows now: its layers as they are on screen, in

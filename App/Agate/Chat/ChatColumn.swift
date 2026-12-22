@@ -40,9 +40,10 @@ private struct ChatRoom: View {
 }
 
 /// The chat's card. Open as Page widens it over the whole page, from its
-/// left edge: its buttons stay under the pointer, its glass fades into the
-/// page's color, and the conversation, laid out once for each width, fades
-/// from one to the other rather than wrap again at every step.
+/// left edge: its buttons stay under the pointer and its glass fades into
+/// the page's color. The conversation is laid out once for each width, each
+/// in its own place that never moves: one fades out, then the other fades
+/// in, so no line wraps again or shows twice on the way.
 private struct ChatPanel: View {
     @Environment(WindowModel.self) private var window
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,7 +53,8 @@ private struct ChatPanel: View {
     var body: some View {
         let chat = window.chat
         let isWide = window.isChatWide
-        let width = isWide ? fullWidth : window.chatWidth
+        let room = max(fullWidth, window.chatWidth)
+        let width = isWide ? room : window.chatWidth
         let shape = RoundedRectangle(cornerRadius: ChatPanel.radius, style: .continuous)
         ZStack(alignment: .topTrailing) {
             if isWide {
@@ -61,29 +63,36 @@ private struct ChatPanel: View {
                     .contentShape(.rect)
                     .transition(.opacity)
             }
-            VStack(spacing: 0) {
-                ChatHeader(chat: chat)
-                ZStack(alignment: .trailing) {
-                    if isWide {
-                        ChatContent(chat: chat)
-                            .frame(maxWidth: ChatPanel.pageWidth)
-                            .frame(width: fullWidth)
-                            .transition(.opacity)
-                    } else {
-                        ChatContent(chat: chat)
-                            .frame(width: window.chatWidth)
-                            .transition(.opacity)
+            ZStack(alignment: .trailing) {
+                Color.clear
+                    .frame(width: width)
+                    .glassEffect(isWide ? .identity : .regular, in: shape)
+                VStack(alignment: .trailing, spacing: 0) {
+                    ChatHeader(chat: chat)
+                        .frame(width: width)
+                    ZStack(alignment: .trailing) {
+                        if isWide {
+                            ChatContent(chat: chat)
+                                .frame(maxWidth: ChatPanel.pageWidth)
+                                .frame(width: room)
+                                .transition(ChatPanel.relay)
+                        } else {
+                            ChatContent(chat: chat)
+                                .frame(width: window.chatWidth)
+                                .transition(ChatPanel.relay)
+                        }
                     }
+                    .frame(width: room, alignment: .trailing)
                 }
-                .frame(width: width, alignment: .trailing)
+                .mask(alignment: .trailing) { shape.frame(width: width) }
+                if !isWide {
+                    Color.clear
+                        .frame(width: width)
+                        .allowsHitTesting(false)
+                        .overlay(alignment: .leading) { edge }
+                }
             }
-            .frame(width: width)
-            .frame(maxHeight: .infinity)
-            .clipShape(shape)
-            .glassEffect(isWide ? .identity : .regular, in: shape)
-            .overlay(alignment: .leading) {
-                if !isWide { edge }
-            }
+            .frame(width: room, alignment: .trailing)
             .padding(.top, 4)
             .padding(.trailing, ChatPanel.margin)
             .padding(.bottom, ChatPanel.margin)
@@ -117,6 +126,10 @@ private struct ChatPanel: View {
             .offset(x: -4)
     }
 
+    /// One conversation out, then the other in.
+    private static let relay = AnyTransition.asymmetric(
+        insertion: .opacity.animation(Theme.quick.delay(Theme.quickDuration)),
+        removal: .opacity.animation(Theme.quick))
     static let radius: CGFloat = 20
     /// From the window's edges.
     static let margin: CGFloat = 10
@@ -198,14 +211,12 @@ private struct ChatHeader: View {
                 chat.startNew()
             }
             .disabled(chat.isEmpty)
-            if window.isChatWide {
-                ChatIconButton(symbol: "arrow.down.right.and.arrow.up.left", help: String(localized: "Back to Sidebar")) {
-                    window.isChatWide = false
-                }
-            } else {
-                ChatIconButton(symbol: "arrow.up.left.and.arrow.down.right", help: String(localized: "Open as Page")) {
-                    window.isChatWide = true
-                }
+            // One button for both ways, so it keeps its place.
+            ChatIconButton(
+                symbol: window.isChatWide ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                help: window.isChatWide ? String(localized: "Back to Sidebar") : String(localized: "Open as Page")
+            ) {
+                window.isChatWide.toggle()
             }
             ChatIconButton(symbol: "xmark", help: String(localized: "Hide Chat")) {
                 window.isChatVisible = false
@@ -228,6 +239,7 @@ private struct ChatIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .contentTransition(.symbolEffect(.replace))
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Theme.secondaryText)
                 .frame(width: 28, height: 28)
