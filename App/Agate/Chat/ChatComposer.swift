@@ -40,7 +40,7 @@ struct ChatComposer: View {
                 if chat.isRunning {
                     SendButton(symbol: "stop.fill", help: String(localized: "Stop"), action: chat.stop)
                         .padding(.bottom, (height - SendButton.size) / 2)
-                } else if chat.draft.hasQuestion && AISettings.shared.isReady {
+                } else if chat.draft.hasQuestion && !chat.shortcuts.isShown && AISettings.shared.isReady {
                     SendButton(symbol: "arrow.up", help: String(localized: "Send"), action: send)
                         .padding(.bottom, (height - SendButton.size) / 2)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -65,8 +65,9 @@ struct ChatComposer: View {
                             .padding(.bottom, 8)
                             .transition(.opacity)
                     } else if chat.shortcuts.isShown {
+                        // No wider than the field, as tall as it is.
                         ShortcutList(chat: chat) { use($0) }
-                            .fixedSize()
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.leading, height + Self.spacing)
                             .padding(.bottom, 8)
                             .transition(.opacity)

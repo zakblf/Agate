@@ -138,11 +138,13 @@ private struct ChatContent: View {
                             .frame(width: column)
                             .frame(width: room)
                             .opacity(isEditing ? 0.3 : 1)
+                            .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
                             .transition(Self.relay)
                     } else {
                         ChatMessages(chat: chat)
                             .frame(width: card)
                             .opacity(isEditing ? 0.3 : 1)
+                            .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
                             .transition(Self.relay)
                     }
                 } else if !isReady {

@@ -213,7 +213,7 @@ struct ShortcutList: View {
             NewShortcutRow(height: Self.rowHeight) { chat.newShortcut(in: window) }
         }
         .padding(6)
-        .frame(width: 270)
+        .frame(maxWidth: 270)
         .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
     }
 
@@ -314,6 +314,9 @@ struct ShortcutEditor: View {
         _shortcut = State(initialValue: shortcut)
         _question = State(initialValue: shortcut.draft)
     }
+
+    /// The room the pill takes over the field.
+    static let pillRoom: CGFloat = 44
 
     var body: some View {
         let height: CGFloat = isLarge ? 44 : 36

@@ -73,7 +73,7 @@ final class ChatShortcuts {
                          question: String(localized: "Summarize @This")),
             ChatShortcut(id: "missing", title: String(localized: "Find Missing Values"), icon: "magnifyingglass",
                          question: String(localized: "Which fields of @This are missing a value?")),
-            ChatShortcut(id: "spelling", title: String(localized: "Fix Spelling"), icon: "textformat.abc",
+            ChatShortcut(id: "spelling", title: String(localized: "Fix Spelling"), icon: "checkmark.circle",
                          question: String(localized: "Fix the spelling in @This, without changing what it says")),
             ChatShortcut(id: "week", title: String(localized: "This Week"), icon: "calendar",
                          question: String(localized: "What did I write about this week?")),
