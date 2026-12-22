@@ -104,7 +104,7 @@ final class ChatSession {
         let messages = conversation.messages
         let id = conversation.id
         // Off the main thread: the tools read and write files.
-        run(Task.detached {
+        run(Task.detached { [weak self] in
             try await agent.respond(to: messages, update: { [weak self] update in
                 await self?.receive(update, in: id)
             }, approve: { [weak self] changes in
