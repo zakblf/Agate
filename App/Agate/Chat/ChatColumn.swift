@@ -206,6 +206,9 @@ private struct ChatContent: View {
                         }
                     }
                     .frame(width: (isWide ? column : card) - 24)
+                    // Its text stays where it is in it, not drawn again at
+                    // each step of the way.
+                    .geometryGroup()
                     .frame(width: card)
                     .padding(.bottom, 12)
                 }
@@ -213,6 +216,8 @@ private struct ChatContent: View {
             }
         }
         .frame(width: card)
+        // As one: what shows on the way slides too, not only what stays.
+        .geometryGroup()
         .offset(x: isWide ? (card - page) / 2 : 0)
         .animation(Theme.quick, value: chat.editing?.id)
     }
@@ -268,6 +273,7 @@ private struct ChatHeader: View {
                 if isBack { chat.history.close() } else { window.isChatVisible = false }
             }
             .glassEffect(.regular.interactive(), in: .circle)
+            .geometryGroup()
             .offset(x: -leading)
             Spacer()
             HStack(spacing: 0) {
