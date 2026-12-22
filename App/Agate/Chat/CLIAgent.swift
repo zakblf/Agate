@@ -224,7 +224,7 @@ struct CLIAgent: Sendable {
         let running = RunningProcess(process)
 
         return try await withTaskCancellationHandler {
-            var reader = Reader(tool: tool, vault: vault, canEdit: canEdit)
+            var reader = Reader(tool: tool, canEdit: canEdit)
             for try await line in output.fileHandleForReading.bytes.lines {
                 for event in reader.read(line) { await update(event) }
                 if let problem = reader.problem {
@@ -424,7 +424,6 @@ struct CLIAgent: Sendable {
     /// Reads the agent's events, one JSON object a line.
     struct Reader {
         let tool: CLITool
-        let vault: URL
         let canEdit: Bool
         var answer = Answer()
         var failure: String?
@@ -435,9 +434,8 @@ struct CLIAgent: Sendable {
         /// the first five, about ten seconds, say enough.
         private static let attemptsOffline = 5
 
-        init(tool: CLITool, vault: URL, canEdit: Bool) {
+        init(tool: CLITool, canEdit: Bool) {
             self.tool = tool
-            self.vault = vault
             self.canEdit = canEdit
         }
 
@@ -451,8 +449,6 @@ struct CLIAgent: Sendable {
             case "system":
                 if let id = event["session_id"]?.string { answer.session = id }
                 switch event["subtype"]?.string {
-                case "init":
-                    if let folder = event["cwd"]?.string { checkFolder(folder) }
                 case "api_retry":
                     return retry(event)
                 default:
@@ -491,13 +487,6 @@ struct CLIAgent: Sendable {
                 break
             }
             return []
-        }
-
-        /// A `claude` that starts the real one in a container can leave the
-        /// vault behind: it would answer about, or change, other files.
-        private mutating func checkFolder(_ folder: String) {
-            guard URL(filePath: folder).resolvingSymlinksInPath().path != vault.resolvingSymlinksInPath().path else { return }
-            problem = String(localized: "Claude Code can't see this vault: it opened \(folder) instead of \(vault.path). If it runs in a container on this Mac, share the vault's folder with it.")
         }
 
         /// The service did not answer, and Claude Code tries again. With no
