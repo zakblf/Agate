@@ -64,21 +64,30 @@ struct ChatPanel: View {
         let isEmpty = chat.isEmpty && !chat.isRunning
         let isListing = chat.history.isShown
         ZStack(alignment: .topTrailing) {
-            // The glass stays under the page's color: seen again, as it was,
-            // once the page is back to the card.
+            // Under the glass, and of the color already there: what it grows
+            // over is covered at once, not seen through it as it fades in.
+            GrowingPage(progress: isWide ? 1 : 0, card: card, top: toolbar + Self.top)
+                .fill(Theme.page)
+                .allowsHitTesting(isWide)
+                .ignoresSafeArea()
             Color.clear
                 .frame(width: card)
                 .glassEffect(.regular, in: .rect(cornerRadius: Self.radius, style: .continuous))
+                // As a page, the card alone turns to the page's color, the
+                // glass kept under it: seen again, as it was, on the way
+                // back.
+                .overlay {
+                    RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+                        .fill(Theme.page)
+                        .padding(-1)
+                        .animation(isWide ? Theme.quick : Theme.quick.delay(Theme.motionResponse / 2)) {
+                            $0.opacity(isWide ? 1 : 0)
+                        }
+                        .allowsHitTesting(false)
+                }
                 .overlay(alignment: .leading) { if !isWide { edge } }
                 .padding(.top, Self.top)
                 .padding([.trailing, .bottom], Self.margin)
-            GrowingPage(progress: isWide ? 1 : 0, card: card, top: toolbar + Self.top)
-                .fill(Theme.page)
-                .animation(isWide ? Theme.quick : Theme.quick.delay(Theme.motionResponse / 2)) {
-                    $0.opacity(isWide ? 1 : 0)
-                }
-                .allowsHitTesting(isWide)
-                .ignoresSafeArea()
             VStack(spacing: 0) {
                 ChatHeader(chat: chat, leading: isWide ? room - card : 0)
                     .frame(width: card)

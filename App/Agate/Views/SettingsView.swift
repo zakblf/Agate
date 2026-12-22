@@ -1036,6 +1036,13 @@ private struct AIPane: View {
         entry = nil
     }
 
+    /// The menu a screenshot is of, its first row lit.
+    private func show(_ items: [GlassMenu.Item], from owner: String) {
+        guard shownMenu == owner else { return }
+        menu.open(items, from: owner)
+        menu.selection = items.first?.id
+    }
+
     /// One listed, or what is typed for it while it is changed.
     @ViewBuilder
     private func row(_ source: ModelSource, actions: [GlassMenu.Item]) -> some View {
@@ -1043,7 +1050,7 @@ private struct AIPane: View {
             SourceEntryRow(entry: entry, close: close).id(ObjectIdentifier(entry))
         } else {
             SourceRow(source: source, actions: actions, menu: menu)
-                .onAppear { if shownMenu == source.id { menu.open(actions, from: source.id) } }
+                .onAppear { show(actions, from: source.id) }
         }
     }
 
@@ -1082,7 +1089,7 @@ private struct AIPane: View {
         }
         .buttonStyle(.plain)
         .glassMenuOwner(owner, of: menu)
-        .onAppear { if shownMenu == owner { menu.open(choices, from: owner) } }
+        .onAppear { show(choices, from: owner) }
     }
 }
 

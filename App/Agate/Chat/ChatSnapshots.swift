@@ -72,6 +72,7 @@ extension SnapshotMode {
             await shoot("chat-17-history-search-\(mode)")
             windowModel.isChatWide = true
             windowModel.chat.preview(conversation)
+            try? await Task.sleep(for: .milliseconds(500))
             windowModel.chat.history.toggle()
             windowModel.chat.history.selection = others[1].id
             await shoot("chat-18-history-page-\(mode)")
