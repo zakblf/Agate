@@ -64,30 +64,22 @@ struct ChatPanel: View {
         let isEmpty = chat.isEmpty && !chat.isRunning
         let isListing = chat.history.isShown
         ZStack(alignment: .topTrailing) {
+            // Two sheets grow as one. The one under the glass is opaque from
+            // the first step, so what they grow over is covered at once, not
+            // seen through them. The one over it hides the glass and its
+            // shadow, which would show in the page, and fades as the card
+            // comes and goes.
+            sheet(isWide: isWide)
             Color.clear
                 .frame(width: card)
                 .glassEffect(.regular, in: .rect(cornerRadius: Self.radius, style: .continuous))
                 .overlay(alignment: .leading) { if !isWide { edge } }
                 .padding(.top, Self.top)
                 .padding([.trailing, .bottom], Self.margin)
-            // Over the glass and its shadow, which would show in the page.
-            // Opaque from the first step, so nothing is seen through it as
-            // it grows, and until it is back to the card, where it fades to
-            // the glass; the card's gray fades in it meanwhile.
-            ZStack {
-                GrowingPage(progress: isWide ? 1 : 0, card: card, top: toolbar + Self.top)
-                    .fill(Theme.page)
-                GrowingPage(progress: 0, card: card, top: toolbar + Self.top)
-                    .fill(Theme.card)
-                    .animation(isWide ? Theme.quick : Theme.quick.delay(Theme.motionResponse / 2)) {
-                        $0.opacity(isWide ? 0 : 1)
-                    }
-            }
-            .animation(isWide ? nil : Theme.quick.delay(Theme.motionResponse)) {
-                $0.opacity(isWide ? 1 : 0)
-            }
-            .allowsHitTesting(isWide)
-            .ignoresSafeArea()
+            sheet(isWide: isWide)
+                .animation(isWide ? Theme.quick : Theme.quick.delay(Theme.motionResponse / 2)) {
+                    $0.opacity(isWide ? 1 : 0)
+                }
             VStack(spacing: 0) {
                 ChatHeader(chat: chat, leading: isWide ? room - card : 0)
                     .frame(width: card)
@@ -115,6 +107,14 @@ struct ChatPanel: View {
         // answer: the page shows it, the chat back beside it.
         .onChange(of: window.place) { window.isChatWide = false }
         .task { await AISettings.shared.loadModels() }
+    }
+
+    /// The page's color, as large as the card or the page.
+    private func sheet(isWide: Bool) -> some View {
+        GrowingPage(progress: isWide ? 1 : 0, card: window.chatWidth, top: toolbar + Self.top)
+            .fill(Theme.page)
+            .allowsHitTesting(isWide)
+            .ignoresSafeArea()
     }
 
     /// The card's left edge, dragged to set its width.
