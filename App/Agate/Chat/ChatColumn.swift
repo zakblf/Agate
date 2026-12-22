@@ -64,30 +64,30 @@ struct ChatPanel: View {
         let isEmpty = chat.isEmpty && !chat.isRunning
         let isListing = chat.history.isShown
         ZStack(alignment: .topTrailing) {
-            // Under the glass, and of the color already there: what it grows
-            // over is covered at once, not seen through it as it fades in.
-            GrowingPage(progress: isWide ? 1 : 0, card: card, top: toolbar + Self.top)
-                .fill(Theme.page)
-                .allowsHitTesting(isWide)
-                .ignoresSafeArea()
             Color.clear
                 .frame(width: card)
                 .glassEffect(.regular, in: .rect(cornerRadius: Self.radius, style: .continuous))
-                // As a page, the card alone turns to the page's color, the
-                // glass kept under it: seen again, as it was, on the way
-                // back.
-                .overlay {
-                    RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
-                        .fill(Theme.page)
-                        .padding(-1)
-                        .animation(isWide ? Theme.quick : Theme.quick.delay(Theme.motionResponse / 2)) {
-                            $0.opacity(isWide ? 1 : 0)
-                        }
-                        .allowsHitTesting(false)
-                }
                 .overlay(alignment: .leading) { if !isWide { edge } }
                 .padding(.top, Self.top)
                 .padding([.trailing, .bottom], Self.margin)
+            // Over the glass and its shadow, which would show in the page.
+            // Opaque from the first step, so nothing is seen through it as
+            // it grows, and until it is back to the card, where it fades to
+            // the glass; the card's gray fades in it meanwhile.
+            ZStack {
+                GrowingPage(progress: isWide ? 1 : 0, card: card, top: toolbar + Self.top)
+                    .fill(Theme.page)
+                GrowingPage(progress: 0, card: card, top: toolbar + Self.top)
+                    .fill(Theme.card)
+                    .animation(isWide ? Theme.quick : Theme.quick.delay(Theme.motionResponse / 2)) {
+                        $0.opacity(isWide ? 0 : 1)
+                    }
+            }
+            .animation(isWide ? nil : Theme.quick.delay(Theme.motionResponse)) {
+                $0.opacity(isWide ? 1 : 0)
+            }
+            .allowsHitTesting(isWide)
+            .ignoresSafeArea()
             VStack(spacing: 0) {
                 ChatHeader(chat: chat, leading: isWide ? room - card : 0)
                     .frame(width: card)

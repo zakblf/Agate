@@ -60,7 +60,7 @@ struct ChatComposer: View {
                 .frame(height: 0)
                 .overlay(alignment: .bottomLeading) {
                     if models.isShown {
-                        ModelList(picker: models, button: height)
+                        ModelList(picker: models)
                             .fixedSize()
                             .padding(.bottom, 8)
                             .transition(.opacity)

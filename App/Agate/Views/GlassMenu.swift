@@ -1,6 +1,25 @@
 import AppKit
 import SwiftUI
 
+/// The look of every menu of glass, the chat's models as what Settings › AI
+/// adds: one panel, rows of an icon and a name, the one lit in gray.
+extension View {
+    func glassMenuRow(isLit: Bool) -> some View {
+        font(.system(size: 13.5))
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .frame(height: GlassMenu.rowHeight)
+            .background(isLit ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+            .contentShape(.rect)
+    }
+
+    func glassMenuPanel() -> some View {
+        padding(GlassMenu.padding)
+            .frame(width: GlassMenu.width)
+            .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+    }
+}
+
 /// A menu of the app's own, on one panel of glass beside the button that
 /// opens it, for what a system menu can't draw as well: the logos of
 /// Settings › AI. As a system menu, it has one row lit at a time, the
@@ -8,6 +27,10 @@ import SwiftUI
 @MainActor
 @Observable
 final class GlassMenu {
+    static let width: CGFloat = 250
+    static let rowHeight: CGFloat = 34
+    static let padding: CGFloat = 6
+
     struct Item: Identifiable {
         enum Icon {
             case logo(ModelSource)
@@ -105,18 +128,16 @@ private struct GlassMenuPanel: View {
 
     /// From its button.
     static let gap: CGFloat = 12
-    private static let rowHeight: CGFloat = 32
-    private static let padding: CGFloat = 6
 
     static func size(of items: [GlassMenu.Item]) -> CGSize {
-        CGSize(width: 210, height: CGFloat(items.count) * rowHeight + padding * 2)
+        CGSize(width: GlassMenu.width, height: CGFloat(items.count) * GlassMenu.rowHeight + GlassMenu.padding * 2)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(menu.items) { row($0) }
         }
-        .padding(Self.padding)
+        .glassMenuPanel()
         .background(OutsideEvents(close: menu.close) { key in
             switch key {
             case .up: menu.move(-1)
@@ -124,33 +145,27 @@ private struct GlassMenuPanel: View {
             case .enter: menu.pick()
             }
         })
-        .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { menu.close() }
     }
 
     private func row(_ item: GlassMenu.Item) -> some View {
-        let isLit = item.id == menu.selection
-        return Button { menu.pick(item) } label: {
+        Button { menu.pick(item) } label: {
             HStack(spacing: 10) {
                 switch item.icon {
                 case .logo(let source):
                     ModelLogo(source: source, size: 20)
                 case .symbol(let symbol):
                     Image(systemName: symbol)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.secondaryText)
                         .frame(width: 20)
                 }
                 Text(item.title)
-                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(isLit ? Theme.onAccent : .primary)
-            .padding(.horizontal, 9)
-            .frame(height: Self.rowHeight)
-            .background(isLit ? Theme.accent : .clear, in: .rect(cornerRadius: 10, style: .continuous))
-            .contentShape(.rect)
+            .glassMenuRow(isLit: item.id == menu.selection)
         }
         .buttonStyle(.plain)
         .onHover { inside in

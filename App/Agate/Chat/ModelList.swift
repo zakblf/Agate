@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import VaultKit
 
@@ -74,11 +73,9 @@ final class ModelPicker {
 /// each with its logo, the one in use checked.
 struct ModelList: View {
     @Bindable var picker: ModelPicker
-    /// As wide as the button under it, whose click is its own.
-    let button: CGFloat
     @FocusState private var isSearching: Bool
 
-    private static let rowHeight: CGFloat = 34
+    private static let rowHeight = GlassMenu.rowHeight
     private static let mostRows: CGFloat = 8.5
 
     var body: some View {
@@ -107,10 +104,8 @@ struct ModelList: View {
                 }
             }
         }
-        .padding(6)
-        .frame(width: 250)
-        .background(ClicksOutside(below: button) { picker.close() })
-        .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+        .glassMenuPanel()
+        .background(OutsideEvents(close: picker.close))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "Models"))
     }
@@ -132,12 +127,9 @@ struct ModelList: View {
             HStack(spacing: 10) {
                 ModelLogo(source: source, size: 20)
                 Text("Can't Reach \(source.name)")
-                    .font(.system(size: 13.5))
                     .foregroundStyle(Theme.tertiaryText)
-                    .lineLimit(1)
             }
-            .padding(.horizontal, 10)
-            .frame(height: Self.rowHeight)
+            .glassMenuRow(isLit: false)
             .help(error)
         }
     }
@@ -147,8 +139,6 @@ struct ModelList: View {
         return HStack(spacing: 10) {
             ModelLogo(source: option.source, size: 20)
             Text(option.info.name)
-                .font(.system(size: 13.5))
-                .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
             if isUsed {
@@ -157,10 +147,7 @@ struct ModelList: View {
                     .foregroundStyle(Theme.accent)
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: Self.rowHeight)
-        .background(option.id == picker.selection ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
-        .contentShape(.rect)
+        .glassMenuRow(isLit: option.id == picker.selection)
         .onHover { if $0 { picker.selection = option.id } }
         .onTapGesture { picker.pick(option.id) }
         .accessibilityElement(children: .combine)
@@ -198,51 +185,5 @@ struct ModelList: View {
         let titles = isTitled ? Set(options.map(\.source)).count : 0
         let whole = CGFloat(rows) * Self.rowHeight + CGFloat(titles) * (Self.titleHeight + Self.titleGap)
         return min(whole, Self.mostRows * Self.rowHeight)
-    }
-}
-
-/// Tells of a click anywhere but in the panel it is behind, or on the
-/// button under it.
-private struct ClicksOutside: NSViewRepresentable {
-    let below: CGFloat
-    let action: () -> Void
-
-    func makeNSView(context: Context) -> Watcher { Watcher() }
-
-    func updateNSView(_ view: Watcher, context: Context) {
-        view.below = below
-        view.action = action
-    }
-
-    static func dismantleNSView(_ view: Watcher, coordinator: ()) { view.stop() }
-
-    final class Watcher: NSView {
-        var below: CGFloat = 0
-        var action: () -> Void = {}
-        private var monitor: Any?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stop()
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
-                MainActor.assumeIsolated { self?.follow(event) }
-                return event
-            }
-        }
-
-        func stop() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
-        }
-
-        private func follow(_ event: NSEvent) {
-            if event.window === window {
-                let point = convert(event.locationInWindow, from: nil)
-                let isUnder = point.y < bounds.minY && (0...below).contains(point.x)
-                if bounds.contains(point) || isUnder { return }
-            }
-            action()
-        }
     }
 }

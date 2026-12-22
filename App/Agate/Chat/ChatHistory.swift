@@ -105,7 +105,8 @@ struct ChatHistoryView: View {
     /// As a menu.
     private static let width: CGFloat = 320
     private static let mostHeight: CGFloat = 400
-    private static let rowHeight: CGFloat = 35
+    /// The gap to the next one included.
+    private static let rowHeight: CGFloat = 36
     private static let titleHeight: CGFloat = 34
 
     var body: some View {
@@ -113,30 +114,24 @@ struct ChatHistoryView: View {
         let all = model.chats?.conversations ?? []
         let chats = history.matches(in: all)
         let sections = ChatHistory.sections(of: chats)
+        let height = CGFloat(chats.count) * Self.rowHeight + CGFloat(sections.count) * Self.titleHeight
+        // The same in both: a menu is only as tall as what it lists.
+        let content = VStack(spacing: 0) {
+            search(chats)
+            list(sections, isEmpty: all.isEmpty)
+                .frame(height: isMenu ? (chats.isEmpty ? 80 : min(height, Self.mostHeight)) : nil)
+        }
         if isMenu {
-            let height = CGFloat(chats.count) * Self.rowHeight + CGFloat(sections.count) * Self.titleHeight
-            VStack(spacing: 0) {
-                search(chats)
-                    .padding(.horizontal, 10)
-                    .frame(height: Self.rowHeight)
-                list(sections, isEmpty: all.isEmpty)
-                    .frame(height: chats.isEmpty ? 80 : min(height, Self.mostHeight))
-            }
-            .padding(6)
-            .frame(width: Self.width)
-            .background(OutsideEvents(close: history.close))
-            .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(String(localized: "All Chats"))
+            content
+                .padding(8)
+                .frame(width: Self.width)
+                .background(OutsideEvents(close: history.close))
+                .glassEffect(.regular, in: .rect(cornerRadius: ChatComposer.height / 2 + 8, style: .continuous))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(String(localized: "All Chats"))
         } else {
-            VStack(spacing: 0) {
-                search(chats)
-                    .padding(.horizontal, 13)
-                    .frame(height: ChatComposer.height)
-                    .glassEffect(.regular, in: .capsule)
-                list(sections, isEmpty: all.isEmpty)
-            }
-            .padding([.horizontal, .bottom], 12)
+            content
+                .padding([.horizontal, .bottom], 12)
         }
     }
 
@@ -179,8 +174,6 @@ struct ChatHistoryView: View {
             height: Self.rowHeight,
             isOpen: chat.conversation.id == conversation.id,
             isLit: history.selection == conversation.id,
-            // One row lit at a time: the chat shown, until another is.
-            isFilled: (history.selection ?? chat.conversation.id) == conversation.id,
             open: { open(conversation) },
             delete: { delete(conversation) })
             .onHover { inside in
@@ -215,7 +208,10 @@ struct ChatHistoryView: View {
                 }
                 .onExitCommand { history.close() }
         }
-        .contentShape(.rect)
+        .padding(.horizontal, 13)
+        .frame(height: ChatComposer.height)
+        .glassEffect(.regular, in: .capsule)
+        .contentShape(.capsule)
         .onTapGesture { isSearching = true }
         .onAppear { isSearching = true }
     }
@@ -238,7 +234,6 @@ private struct ChatHistoryRow: View {
     let isOpen: Bool
     /// Under the pointer, or where the arrows are.
     let isLit: Bool
-    let isFilled: Bool
     let open: () -> Void
     let delete: () -> Void
 
@@ -268,8 +263,11 @@ private struct ChatHistoryRow: View {
         }
         .padding(.leading, 10)
         .padding(.trailing, isLit ? 4 : 10)
-        .frame(height: height)
-        .background(isFilled ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+        .frame(height: height - 2)
+        // The chat shown keeps its gray; the pointer's is lighter, and
+        // never touches it.
+        .background(isOpen ? Theme.fill : isLit ? Theme.fill.opacity(0.6) : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+        .padding(.vertical, 1)
         .contentShape(.rect)
         .onTapGesture(perform: open)
         .accessibilityElement(children: .combine)

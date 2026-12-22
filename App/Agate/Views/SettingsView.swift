@@ -869,7 +869,8 @@ private struct AIPane: View {
             SettingsGroup {
                 toggleRow(Text("Use AI"), isOn: $settings.isOn)
             }
-            if settings.isOn {
+            // Off, what is set stays in sight, only dimmed.
+            Group {
                 apps
                 keys
                 servers
@@ -888,12 +889,15 @@ private struct AIPane: View {
                     SettingsLinkRow(title: String(localized: "Use Agate from Claude or Codex")) { showsOtherApps = true }
                 }
             }
+            .disabled(!settings.isOn)
+            .opacity(settings.isOn ? 1 : 0.4)
         }
         .animation(Theme.quick, value: settings.isOn)
         .animation(Theme.quick, value: settings.apps)
         .animation(Theme.quick, value: settings.providers)
         .animation(Theme.quick, value: entry?.source.id)
         .glassMenu(menu)
+        .onChange(of: settings.isOn) { close() }
         .task { await settings.lookForApps() }
         // Again when one is turned on: its models were not asked while off.
         .task(id: settings.sources) { await settings.loadModels() }
