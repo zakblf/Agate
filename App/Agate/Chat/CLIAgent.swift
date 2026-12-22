@@ -235,7 +235,7 @@ struct CLIAgent: Sendable {
             if let failure = reader.failure { throw ChatError.service(status: Int(process.terminationStatus), message: failure) }
             guard process.terminationStatus == 0 else {
                 throw ChatError.service(status: Int(process.terminationStatus),
-                                        message: said.isEmpty ? "\(tool.name) stopped (\(process.terminationStatus))." : String(said.suffix(400)))
+                                        message: why(said, status: process.terminationStatus))
             }
             return reader.answer
         } onCancel: {
@@ -294,10 +294,21 @@ struct CLIAgent: Sendable {
             process.waitUntilExit()
             let said = String(decoding: await errorText.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw ChatError.service(status: Int(process.terminationStatus),
-                                    message: said.isEmpty ? "\(tool.name) stopped (\(process.terminationStatus))." : String(said.suffix(400)))
+                                    message: why(said, status: process.terminationStatus))
         } onCancel: {
             running.terminate()
         }
+    }
+
+    /// Why the agent stopped, from what it wrote on its way out: how to sign
+    /// in when that is all it lacks, else its own words.
+    private func why(_ said: String, status: Int32) -> String {
+        if ["not logged in", "codex login"].contains(where: { said.localizedCaseInsensitiveContains($0) }) {
+            return String(localized: "Sign in to \(tool.name) first: run `\(tool.signIn)` in Terminal.")
+        }
+        // Codex says this each time it starts.
+        let lines = said.split(separator: "\n").filter { !$0.hasPrefix("Reading additional input from stdin") }
+        return lines.isEmpty ? "\(tool.name) stopped (\(status))." : String(lines.joined(separator: "\n").suffix(400))
     }
 
     /// The models the agent says it has: it is started, asked, and told to
