@@ -93,9 +93,9 @@ final class ChatHistory {
     }
 }
 
-/// Every chat, newest first, under the day they were had. In the card, in
-/// the conversation's place, over a search where the question is otherwise
-/// written; as a page, a menu of glass under its button, its search on top.
+/// Every chat, newest first, under the day they were had, its search on
+/// top. In the card, in the conversation's place; as a page, a menu of
+/// glass under its button.
 struct ChatHistoryView: View {
     @Environment(AppModel.self) private var model
     let chat: ChatSession
@@ -129,12 +129,12 @@ struct ChatHistoryView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel(String(localized: "All Chats"))
         } else {
-            VStack(spacing: 10) {
-                list(sections, isEmpty: all.isEmpty)
+            VStack(spacing: 0) {
                 search(chats)
                     .padding(.horizontal, 13)
                     .frame(height: ChatComposer.height)
                     .glassEffect(.regular, in: .capsule)
+                list(sections, isEmpty: all.isEmpty)
             }
             .padding([.horizontal, .bottom], 12)
         }
