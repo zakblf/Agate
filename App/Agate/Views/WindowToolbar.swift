@@ -144,9 +144,9 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         // The tabs right after Back and Forward, as wide as they need;
         // the views on the right, Options right after them, which sets
         // them, so AppKit draws them in one bar; New Note in its own, the
-        // main action; Search in its own, at the end.
+        // main action; the chat and Search in theirs, Search at the end.
         [Self.sidebar, Self.vault, Self.navigation, Self.tabs, .flexibleSpace, Self.webImages, .space, Self.saveSort, Self.views,
-         Self.options, .space, Self.newNote, .space, Self.search, Self.chat]
+         Self.options, .space, Self.newNote, .space, Self.chat, Self.search]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {

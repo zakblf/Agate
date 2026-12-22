@@ -3,8 +3,8 @@ import SwiftUI
 import VaultKit
 
 #if DEBUG || SCRIPTED_RUNS
-/// The chat's screenshots (`AGATE_SNAPSHOT_CHAT`): the card empty, Settings
-/// › AI on and off, a conversation with changes to review, in light and
+/// The chat's screenshots (`AGATE_SNAPSHOT_CHAT`): the card empty, the
+/// panes of Settings, a conversation with changes to review, in light and
 /// dark, as a page, and the window with AI off. Nothing is asked of a model: the chat
 /// is filled as it would be.
 extension SnapshotMode {
@@ -19,39 +19,24 @@ extension SnapshotMode {
         try? await Task.sleep(for: .seconds(2))
         capture(window, to: output.appendingPathComponent("chat-1-empty.png"))
 
-        // Settings › AI, in its own window as the app's.
-        SettingsRoute.shared.pane = .ai
-        let settingsWindow = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 700, height: 560),
-            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-        settingsWindow.isReleasedWhenClosed = false
-        settingsWindow.titlebarAppearsTransparent = true
-        settingsWindow.contentView = NSHostingView(rootView: SettingsView().environment(model))
-        settingsWindow.orderFront(nil)
-        try? await Task.sleep(for: .seconds(2))
-        capture(settingsWindow, to: output.appendingPathComponent("chat-2-settings-empty.png"))
-        let anthropic = ChatProvider.presets[0]
-        let ollama = ChatProvider(id: "custom-preview", name: "Ollama", format: .openAI,
-                                  baseURL: URL(string: "http://localhost:11434/v1")!, needsKey: false)
-        let opus = ChatModelInfo(id: "claude-opus-5-6", name: "Claude Opus 5.6")
-        settings.preview(
-            providers: [anthropic, ollama], agents: [.claudeCode],
-            models: [anthropic.id: [opus, ChatModelInfo(id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6"),
-                                    ChatModelInfo(id: "claude-haiku-5-5", name: "Claude Haiku 5.5")],
-                     ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")]],
-            model: ChatModelRef(provider: anthropic.id, model: opus.id))
-        try? await Task.sleep(for: .seconds(1))
-        capture(settingsWindow, to: output.appendingPathComponent("chat-3-settings.png"))
+        // Settings, pane by pane, in a window as the app's.
+        await captureSettings("settings-4-ai-empty", SettingsView(pane: .ai), model: model, output: output)
+        let reference = previewModels()
+        await captureSettings("settings-1-general", SettingsView(), model: model, output: output)
+        await captureSettings("settings-2-appearance", SettingsView(pane: .appearance), model: model, output: output)
+        await captureSettings("settings-3-security", SettingsView(pane: .security), model: model, output: output)
+        await captureSettings("settings-5-ai", SettingsView(pane: .ai), model: model, output: output)
+        await captureSettings("settings-7-connections", SettingsView(pane: .connections), model: model, output: output)
+        await captureSettings("settings-8-claude-codex", SettingsView(pane: .connections, connection: .otherAI), model: model, output: output)
+        await captureSettings("settings-9-extension", SettingsView(pane: .connections, connection: .webExtension), model: model, output: output)
         settings.isOn = false
-        try? await Task.sleep(for: .seconds(1))
-        capture(settingsWindow, to: output.appendingPathComponent("chat-4-settings-off.png"))
+        await captureSettings("settings-6-ai-off", SettingsView(pane: .ai), model: model, output: output)
         settings.isOn = true
-        settingsWindow.orderOut(nil)
 
         try? await Task.sleep(for: .seconds(1))
         capture(window, to: output.appendingPathComponent("chat-5-suggestions.png"))
 
-        let (conversation, changes) = sampleChat(model: ChatModelRef(provider: anthropic.id, model: opus.id))
+        let (conversation, changes) = sampleChat(model: reference)
         windowModel.chat.preview(conversation, pending: changes)
         model.chats?.save(conversation)
         try? await Task.sleep(for: .seconds(2))
@@ -59,8 +44,10 @@ extension SnapshotMode {
         NSApp.appearance = NSAppearance(named: .darkAqua)
         try? await Task.sleep(for: .seconds(2))
         capture(window, to: output.appendingPathComponent("chat-7-changes-dark.png"))
-        NSApp.appearance = NSAppearance(named: .aqua)
         windowModel.isChatWide = true
+        try? await Task.sleep(for: .seconds(2))
+        capture(window, to: output.appendingPathComponent("chat-11-page-dark.png"))
+        NSApp.appearance = NSAppearance(named: .aqua)
         try? await Task.sleep(for: .seconds(2))
         capture(window, to: output.appendingPathComponent("chat-10-page.png"))
         windowModel.isChatWide = false
@@ -79,9 +66,39 @@ extension SnapshotMode {
         model.chats?.delete(conversation.id)
     }
 
+    /// Providers and an agent, as if the person had added them; the model
+    /// picked among theirs.
+    static func previewModels() -> ChatModelRef {
+        let anthropic = ChatProvider.presets[0]
+        let ollama = ChatProvider(id: "custom-preview", name: "Ollama", format: .openAI,
+                                  baseURL: URL(string: "http://localhost:11434/v1")!, needsKey: false)
+        let opus = ChatModelInfo(id: "claude-opus-5-6", name: "Claude Opus 5.6")
+        let reference = ChatModelRef(provider: anthropic.id, model: opus.id)
+        AISettings.shared.preview(
+            providers: [anthropic, ollama], agents: [.claudeCode],
+            models: [anthropic.id: [opus, ChatModelInfo(id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6"),
+                                    ChatModelInfo(id: "claude-haiku-5-5", name: "Claude Haiku 5.5")],
+                     ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")]],
+            model: reference)
+        return reference
+    }
+
+    private static func captureSettings(_ name: String, _ view: SettingsView, model: AppModel, output: URL) async {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 700, height: 560),
+            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.titlebarAppearsTransparent = true
+        window.contentView = NSHostingView(rootView: view.environment(model))
+        window.orderFront(nil)
+        try? await Task.sleep(for: .seconds(1.5))
+        capture(window, to: output.appendingPathComponent(name + ".png"))
+        window.orderOut(nil)
+    }
+
     /// A question about the Reads table, the tools the answer used, and two
     /// changes to review.
-    private static func sampleChat(model: ChatModelRef) -> (ChatConversation, [ProposedChange]) {
+    static func sampleChat(model: ChatModelRef) -> (ChatConversation, [ProposedChange]) {
         let list = ChatToolCall(id: "call-1", name: "query_view", arguments: ["base": "Reads", "view": "table"])
         let dune = ChatToolCall(id: "call-2", name: "update_note", arguments: ["path": "Reads/Dune.md", "properties": ["status": "Reading"]])
         let foundation = ChatToolCall(id: "call-3", name: "update_note", arguments: ["path": "Reads/Foundation.md", "properties": ["status": "Reading"]])

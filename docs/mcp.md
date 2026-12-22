@@ -24,7 +24,7 @@ sudo cp .build/release/agate-mcp /usr/local/bin/
 
 `agate-mcp --vault <folder>` serves one vault: the folder that holds `.agate/vault.json`. It won't make a vault of a folder that isn't one. `--read-only` offers only the tools that read.
 
-In Agate on the Mac, **Settings › AI** gives the commands to copy, with the open vault's path.
+In Agate on the Mac, **Settings › Connections › Claude and Codex** gives the commands to copy, with the open vault's path.
 
 ## Connect it
 

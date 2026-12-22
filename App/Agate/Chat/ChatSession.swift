@@ -83,7 +83,7 @@ final class ChatSession {
         let settings = AISettings.shared
         guard !text.isEmpty, !isRunning, settings.isOn else { return }
         guard let ref = settings.model, settings.provider(id: ref.provider) != nil || settings.agent(id: ref.provider) != nil else {
-            error = String(localized: "Pick a model first: add a provider in Settings › AI.")
+            error = String(localized: "Pick a model first: connect one in Settings › AI.")
             return
         }
         guard let store = model.store, let index = model.index else { return }

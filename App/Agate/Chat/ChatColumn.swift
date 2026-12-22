@@ -1,89 +1,141 @@
 import SwiftUI
 import VaultKit
 
-/// The chat on the right of the window (⌘J): a card of Liquid Glass inset
+/// The page, and the chat on its right (⌘J): a card of Liquid Glass inset
 /// from the window's edges, with what was asked and answered, the changes
-/// waiting for the person, and where to write. It reads what the window
-/// shows, so a question can be about “this view”. Open as Page shows the
-/// same chat in place of the page (`ChatPage`).
-struct ChatColumn: View {
+/// waiting for the person, and where to write. The page makes room for the
+/// card, and keeps that room while the card grows over it (Open as Page),
+/// so nothing of the page moves then.
+struct ChatBeside: ViewModifier {
+    let isShown: Bool
+    /// The page and the card's room together: how wide the card can grow.
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        HStack(spacing: 0) {
+            content
+            if isShown {
+                ChatRoom()
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .overlay(alignment: .topTrailing) {
+            if isShown {
+                ChatPanel(fullWidth: width - ChatPanel.margin)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(Theme.slide, value: isShown)
+    }
+}
+
+/// The room the page leaves for the chat's card.
+private struct ChatRoom: View {
     @Environment(WindowModel.self) private var window
+
+    var body: some View {
+        Color.clear.frame(width: window.chatWidth + ChatPanel.margin)
+    }
+}
+
+/// The chat's card. Open as Page widens it over the whole page, from its
+/// left edge: its buttons stay under the pointer, its glass fades into the
+/// page's color, and the conversation, laid out once for each width, fades
+/// from one to the other rather than wrap again at every step.
+private struct ChatPanel: View {
+    @Environment(WindowModel.self) private var window
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let fullWidth: CGFloat
     @State private var dragStart: CGFloat?
 
     var body: some View {
         let chat = window.chat
+        let isWide = window.isChatWide
+        let width = isWide ? fullWidth : window.chatWidth
+        let shape = RoundedRectangle(cornerRadius: ChatPanel.radius, style: .continuous)
+        ZStack(alignment: .topTrailing) {
+            if isWide {
+                Theme.page
+                    .ignoresSafeArea()
+                    .contentShape(.rect)
+                    .transition(.opacity)
+            }
+            VStack(spacing: 0) {
+                ChatHeader(chat: chat)
+                ZStack(alignment: .trailing) {
+                    if isWide {
+                        ChatContent(chat: chat)
+                            .frame(maxWidth: ChatPanel.pageWidth)
+                            .frame(width: fullWidth)
+                            .transition(.opacity)
+                    } else {
+                        ChatContent(chat: chat)
+                            .frame(width: window.chatWidth)
+                            .transition(.opacity)
+                    }
+                }
+                .frame(width: width, alignment: .trailing)
+            }
+            .frame(width: width)
+            .frame(maxHeight: .infinity)
+            .clipShape(shape)
+            .glassEffect(isWide ? .identity : .regular, in: shape)
+            .overlay(alignment: .leading) {
+                if !isWide { edge }
+            }
+            .padding(.top, 4)
+            .padding(.trailing, ChatPanel.margin)
+            .padding(.bottom, ChatPanel.margin)
+            .zIndex(1)
+        }
+        .animation(reduceMotion ? nil : Theme.motion, value: isWide)
+        // Another base, view or note, from the sidebar or a link of the
+        // answer: the page shows it, the chat back beside it.
+        .onChange(of: window.place) { window.isChatWide = false }
+        .task { await AISettings.shared.loadModels() }
+    }
+
+    /// The card's left edge, dragged to set its width.
+    private var edge: some View {
+        Color.clear
+            .frame(width: 8)
+            .contentShape(.rect)
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { drag in
+                        let start = dragStart ?? window.chatWidth
+                        dragStart = start
+                        let range = WindowModel.chatWidths
+                        window.chatWidth = min(max(start - drag.translation.width, range.lowerBound), range.upperBound)
+                    }
+                    .onEnded { _ in
+                        dragStart = nil
+                        WindowModel.savedChatWidth = window.chatWidth
+                    })
+            .offset(x: -4)
+    }
+
+    static let radius: CGFloat = 20
+    /// From the window's edges.
+    static let margin: CGFloat = 10
+    /// The conversation's column, once the card is the page.
+    static let pageWidth: CGFloat = 640
+}
+
+/// The conversation, and where to write.
+private struct ChatContent: View {
+    let chat: ChatSession
+
+    var body: some View {
         VStack(spacing: 0) {
-            ChatHeader(chat: chat)
             ChatBody(chat: chat)
             ChatComposer(chat: chat)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 12)
         }
-        .frame(width: window.chatWidth)
-        .frame(maxHeight: .infinity)
-        .glassEffect(.regular, in: .rect(cornerRadius: ChatColumn.radius, style: .continuous))
-        .overlay(alignment: .leading) {
-            // The card's left edge, dragged to set its width.
-            Color.clear
-                .frame(width: 8)
-                .contentShape(.rect)
-                .pointerStyle(.columnResize)
-                .gesture(
-                    DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                        .onChanged { drag in
-                            let start = dragStart ?? window.chatWidth
-                            dragStart = start
-                            let range = WindowModel.chatWidths
-                            window.chatWidth = min(max(start - drag.translation.width, range.lowerBound), range.upperBound)
-                        }
-                        .onEnded { _ in
-                            dragStart = nil
-                            WindowModel.savedChatWidth = window.chatWidth
-                        })
-                .offset(x: -4)
-        }
-        .padding(.top, 4)
-        .padding(.trailing, 10)
-        .padding(.bottom, 10)
-        .task { await AISettings.shared.loadModels() }
     }
-
-    static let radius: CGFloat = 20
-}
-
-/// The chat in place of the page, its text in a centered column, for a
-/// long conversation. Back to Sidebar puts it back in its card.
-struct ChatPage: View {
-    @Environment(WindowModel.self) private var window
-
-    var body: some View {
-        let chat = window.chat
-        VStack(spacing: 0) {
-            ChatBody(chat: chat)
-                .frame(maxWidth: ChatPage.width)
-            ChatComposer(chat: chat)
-                .frame(maxWidth: ChatPage.width - 32)
-                .padding(.bottom, 18)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.page)
-        .overlay(alignment: .topTrailing) {
-            HStack(spacing: 2) {
-                ChatIconButton(symbol: "square.and.pencil", help: String(localized: "New Chat")) {
-                    chat.startNew()
-                }
-                .disabled(chat.isEmpty)
-                ChatIconButton(symbol: "arrow.down.right.and.arrow.up.left", help: String(localized: "Back to Sidebar")) {
-                    window.isChatWide = false
-                }
-            }
-            .padding(.top, 6)
-            .padding(.trailing, 12)
-        }
-        .task { await AISettings.shared.loadModels() }
-    }
-
-    static let width: CGFloat = 640
 }
 
 /// The conversation, or before the first question what to start from.
@@ -102,7 +154,7 @@ private struct ChatBody: View {
 // MARK: Header
 
 /// The chat's name, a menu with the chats kept, Save as Note and Delete;
-/// then New Chat, Open as Page and Hide.
+/// then New Chat, Open as Page or back to the card, and Hide.
 private struct ChatHeader: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -146,8 +198,14 @@ private struct ChatHeader: View {
                 chat.startNew()
             }
             .disabled(chat.isEmpty)
-            ChatIconButton(symbol: "arrow.up.left.and.arrow.down.right", help: String(localized: "Open as Page")) {
-                window.isChatWide = true
+            if window.isChatWide {
+                ChatIconButton(symbol: "arrow.down.right.and.arrow.up.left", help: String(localized: "Back to Sidebar")) {
+                    window.isChatWide = false
+                }
+            } else {
+                ChatIconButton(symbol: "arrow.up.left.and.arrow.down.right", help: String(localized: "Open as Page")) {
+                    window.isChatWide = true
+                }
             }
             ChatIconButton(symbol: "xmark", help: String(localized: "Hide Chat")) {
                 window.isChatVisible = false
@@ -221,9 +279,9 @@ private struct ChatEmptyState: View {
                 }
                 .padding(.top, 14)
             } else {
-                Text("Add a Provider to Start")
+                Text("Connect a Model to Start")
                     .font(.system(size: 15, weight: .semibold))
-                Text("Turn on Claude Code or Codex, paste a key from Anthropic, OpenAI, Google, Mistral or OpenRouter, or connect Ollama on this Mac.")
+                Text("Your Claude or ChatGPT account, an API key, or a server such as Ollama.")
                     .font(.system(size: 12.5))
                     .foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)
@@ -263,7 +321,7 @@ private struct ChatEmptyState: View {
     }
 }
 
-/// Rows on white, parted by hairlines, in a rounded box: the grouped list
+/// Rows parted by hairlines, in a rounded box: the grouped list
 /// of System Settings.
 private struct GroupedList<Row: View>: View {
     let count: Int
@@ -279,7 +337,7 @@ private struct GroupedList<Row: View>: View {
             }
         }
         .font(.system(size: 13))
-        .background(Theme.page, in: .rect(cornerRadius: 10, style: .continuous))
+        .background(Theme.inset, in: .rect(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.5))
     }
 }
@@ -629,9 +687,9 @@ private struct ChangeLine: View {
 
 // MARK: Composer
 
-/// Where the question is written: one rounded field with Send, or Stop
-/// while the answer comes; under it, what the window shows (sent with the
-/// question while it is on) and the model.
+/// Where the question is written: one rounded field, the text on top; at
+/// its foot, what the window shows, sent with the question, then the model
+/// and Send, or Stop while the answer comes.
 private struct ChatComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -639,47 +697,38 @@ private struct ChatComposer: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        let settings = AISettings.shared
-        VStack(spacing: 6) {
-            HStack(alignment: .bottom, spacing: 6) {
-                TextField(placeholder, text: $chat.draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13.5))
-                    .lineLimit(1...8)
-                    .focused($isFocused)
-                    .onSubmit(send)
-                    .padding(.vertical, 8)
-                Group {
-                    if chat.isRunning {
-                        SendButton(symbol: "stop.fill", help: String(localized: "Stop"), isEnabled: true, action: chat.stop)
-                    } else {
-                        SendButton(symbol: "arrow.up", help: String(localized: "Send"),
-                                    isEnabled: settings.isReady && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                                    action: send)
-                    }
-                }
-                .padding(.bottom, 4)
-            }
-            .padding(.leading, 14)
-            .padding(.trailing, 4)
-            .background(Theme.page, in: .rect(cornerRadius: 17, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.5))
-            .contentShape(.rect)
-            .onTapGesture { isFocused = true }
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        VStack(spacing: 8) {
+            TextField(String(localized: "Ask anything"), text: $chat.draft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13.5))
+                .lineLimit(1...8)
+                .focused($isFocused)
+                .onSubmit(send)
+                .padding(.horizontal, 6)
             HStack(spacing: 8) {
                 if let label = ChatSession.label(of: window) {
-                    ContextLabel(label: label, isOn: $chat.attachesContext)
+                    ContextChip(label: label, base: window.selectedItem == nil ? window.selectedBase : nil,
+                                isOn: $chat.attachesContext)
                 }
                 Spacer(minLength: 0)
                 ModelPicker()
+                if chat.isRunning {
+                    SendButton(symbol: "stop.fill", help: String(localized: "Stop"), isEnabled: true, action: chat.stop)
+                } else {
+                    SendButton(symbol: "arrow.up", help: String(localized: "Send"),
+                               isEnabled: AISettings.shared.isReady && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                               action: send)
+                }
             }
-            .padding(.horizontal, 8)
         }
+        .padding(.top, 10)
+        .padding([.horizontal, .bottom], 6)
+        .background(Theme.inset, in: shape)
+        .overlay(shape.strokeBorder(Theme.border, lineWidth: 0.5))
+        .contentShape(.rect)
+        .onTapGesture { isFocused = true }
         .onAppear { isFocused = true }
-    }
-
-    private var placeholder: String {
-        window.selectedBase.map { String(localized: "Ask about \($0.name)") } ?? String(localized: "Ask anything")
     }
 
     private func send() {
@@ -687,27 +736,42 @@ private struct ChatComposer: View {
     }
 }
 
-/// What the window shows, sent with the question while it is on: struck
-/// through when it is off.
-private struct ContextLabel: View {
+/// What the window shows, the base and its view or the note, sent with the
+/// question: a click leaves it out, another puts it back.
+private struct ContextChip: View {
     let label: String
+    /// The base shown, for its icon; nil for a note.
+    let base: SidebarNode?
     @Binding var isOn: Bool
+    @State private var isHovered = false
 
     var body: some View {
         Button {
             isOn.toggle()
         } label: {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 if !isOn {
-                    Image(systemName: "eye.slash")
+                    Image(systemName: "plus")
+                } else if let base {
+                    BaseIcon(base: base, size: 12)
+                } else {
+                    Image(systemName: "doc.text")
                 }
                 Text(label)
                     .lineLimit(1)
-                    .strikethrough(!isOn)
+                if isOn {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(Theme.tertiaryText)
+                }
             }
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.tertiaryText)
-            .contentShape(.rect)
+            .font(.system(size: 11.5))
+            .foregroundStyle(isOn ? Theme.secondaryText : Theme.tertiaryText)
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(isHovered ? Theme.hover : isOn ? Theme.fill : .clear, in: .capsule)
+            .contentShape(.capsule)
+            .onHover { isHovered = $0 }
         }
         .buttonStyle(.plain)
         .help(isOn ? String(localized: "The AI reads what this window shows. Click to leave it out.")
@@ -750,14 +814,16 @@ private struct ModelPicker: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
             }
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.tertiaryText)
+            .font(.system(size: 11.5))
+            .foregroundStyle(Theme.secondaryText)
+            .frame(height: 24)
             .contentShape(.rect)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .help(String(localized: "Model"))
         .disabled(settings.providers.isEmpty && settings.agents.isEmpty)
     }
 }

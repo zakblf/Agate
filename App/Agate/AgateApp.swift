@@ -51,6 +51,17 @@ struct AgateApp: App {
             }
             .keyboardFocusRings()
         }
+
+        // From the Help menu only: neither at launch nor in the Window menu.
+        Window(String(localized: "Keyboard Shortcuts"), id: ShortcutsView.windowID) {
+            ShortcutsView()
+                .frame(width: 460)
+                .frame(minHeight: 400, idealHeight: 620)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
     }
 }
 

@@ -16,7 +16,7 @@ final class AISettings {
     private let defaults = UserDefaults.standard
 
     var isOn: Bool {
-        didSet { defaults.set(isOn, forKey: "ai.isOn") }
+        didSet { if keeps { defaults.set(isOn, forKey: "ai.isOn") } }
     }
 
     var asksBeforeChanging: Bool {
@@ -167,7 +167,11 @@ final class AISettings {
         return list.first
     }
 
+    /// Whether changes are written: not those a scripted run makes.
+    private var keeps: Bool { !ScriptedRun.isActive }
+
     private func save<T: Encodable>(_ value: T?, as key: String) {
+        guard keeps else { return }
         if let value, let data = try? JSONEncoder().encode(value) {
             defaults.set(data, forKey: key)
         } else {

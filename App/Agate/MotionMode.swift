@@ -10,7 +10,8 @@ import VaultKit
 /// `AGATE_DEMO_VAULT`, plays each motion of the Cards, Board and List views
 /// (the cards arriving, the card under the pointer rising, a sort, a note
 /// opening) and writes what the window shows every 1/30 s as PNGs, from
-/// the layers as they are on screen at that moment, then quits.
+/// the layers as they are on screen at that moment, then quits. With
+/// `AGATE_MOTION_CHAT`, only the chat's.
 @MainActor
 enum MotionMode {
     static let isActive = ProcessInfo.processInfo.environment["AGATE_MOTION_DIR"] != nil
@@ -44,6 +45,23 @@ enum MotionMode {
         model.selectedBaseID = env["AGATE_MOTION_BASE"] ?? "Reads"
         model.selectView("table")
         try? await Task.sleep(for: .seconds(2))
+
+        // The chat alone: its card opening, growing into the page and back.
+        if env["AGATE_MOTION_CHAT"] != nil {
+            let (conversation, changes) = SnapshotMode.sampleChat(model: SnapshotMode.previewModels())
+            windowModel.chat.preview(conversation, pending: changes)
+            windowModel.isChatVisible = true
+            await film(window, "15-chat-open", seconds: 0.6, to: output)
+            windowModel.isChatWide = true
+            await film(window, "16-chat-page", seconds: 0.8, to: output)
+            windowModel.isChatWide = false
+            await film(window, "17-chat-back", seconds: 0.8, to: output)
+            windowModel.isChatVisible = false
+            await film(window, "18-chat-close", seconds: 0.6, to: output)
+            print("motion: done")
+            NSApp.terminate(nil)
+            return
+        }
 
         // The cards arriving as the Cards view shows.
         model.selectView("cards")

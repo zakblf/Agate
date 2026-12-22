@@ -41,6 +41,10 @@ enum Theme {
     /// dark mode, as on the iPhone, tinted with the accent once Boring
     /// Mode is off (`PageTint`).
     @MainActor static var page: Color { Color(nsColor: Palette.shownPage) }
+    /// A field or a list set into a card of glass, as the chat's: the page
+    /// in light mode, a light veil in dark mode, where the page's black
+    /// would be a hole in the glass.
+    @MainActor static var inset: Color { Color(nsColor: Palette.shownInset) }
     /// What floats over everything without glass: the label that follows
     /// the pointer while a note is dragged.
     @MainActor static var raised: Color { Color(nsColor: Palette.shownRaised) }
@@ -268,6 +272,7 @@ enum Palette {
     @MainActor static var shownPage: NSColor { shown("Agate.page", resolvedPage) }
     @MainActor static var shownChosen: NSColor { shown("Agate.chosen", resolvedChosen) }
     @MainActor static var shownRaised: NSColor { shown("Agate.raised", resolvedRaised) }
+    @MainActor static var shownInset: NSColor { shown("Agate.inset", resolvedInset) }
 
     private typealias Resolve = @Sendable (NSAppearance, Bool, AccentChoice) -> NSColor
 
@@ -296,6 +301,9 @@ enum Palette {
         if isBoring { return appearance.isDark ? .black : .textBackgroundColor }
         return PageTint.page(over: appearance.isDark ? .black : .white, dark: appearance.isDark,
                              isBoring: false, accent: accent)
+    }
+    private static let resolvedInset: Resolve = kept { appearance, isBoring, accent in
+        appearance.isDark ? NSColor(white: 1, alpha: 0.08) : resolvedPage(appearance, isBoring, accent)
     }
     private static let resolvedRaised: Resolve = kept { appearance, isBoring, accent in
         if appearance.isDark { return NSColor(white: 0.16, alpha: 1) }

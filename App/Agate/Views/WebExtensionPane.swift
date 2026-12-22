@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import VaultKit
 
-/// Settings › Web Extension: what Save to Agate, the browser extension,
+/// Settings › Connections › Web Extension: what Save to Agate, the browser extension,
 /// may fill in the open vault. The bases on the left, each with its fields,
 /// whether it keeps the page's text and its template; on the right the
 /// configuration to copy into the extension, made from them. The choices
