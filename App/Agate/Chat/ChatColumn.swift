@@ -307,7 +307,11 @@ private struct ChatMessages: View {
                         if !chat.streaming.isEmpty {
                             ChatText(text: chat.streaming)
                         }
-                        if chat.streaming.isEmpty && chat.pending.isEmpty { Thinking() }
+                        if let waiting = chat.waiting {
+                            Thinking(line: waiting)
+                        } else if chat.streaming.isEmpty && chat.pending.isEmpty {
+                            Thinking()
+                        }
                     }
                     if !chat.pending.isEmpty {
                         ChangeCard(changes: chat.pending, decide: chat.decide)
@@ -494,13 +498,15 @@ private struct StepsLine: View {
     }
 }
 
-/// While the answer has not started.
+/// While the answer has not started, or is held up.
 private struct Thinking: View {
+    var line = String(localized: "Thinking…")
+
     var body: some View {
         HStack(spacing: 6) {
             ProgressView()
                 .controlSize(.mini)
-            Text("Thinking…")
+            Text(line)
         }
         .font(.system(size: 12))
         .foregroundStyle(Theme.tertiaryText)

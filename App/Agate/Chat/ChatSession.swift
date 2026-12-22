@@ -58,6 +58,8 @@ final class ChatSession {
     var error: String?
     /// What a command-line agent does as it answers, one line each.
     private(set) var liveSteps: [String] = []
+    /// Why a command-line agent has nothing to show yet.
+    private(set) var waiting: String?
     /// The files a command-line agent asked to change, not being allowed
     /// to: the person lets it, or not.
     private(set) var agentEdits: AgentEdits?
@@ -119,6 +121,7 @@ final class ChatSession {
         isRunning = true
         streaming = ""
         liveSteps = []
+        waiting = nil
         task = Task { [weak self] in
             do {
                 try await withTaskCancellationHandler {
@@ -336,9 +339,11 @@ extension ChatSession {
 
     private func receiveAgent(_ update: CLIAgent.Update, in id: UUID) {
         guard conversation.id == id else { return }
+        waiting = nil
         switch update {
         case .text(let text): streaming += text
         case .step(let step): liveSteps.append(step)
+        case .waiting(let why): waiting = why
         }
     }
 

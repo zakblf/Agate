@@ -106,6 +106,8 @@ struct CLIAgent: Sendable {
     enum Update: Sendable {
         case text(String)
         case step(String)
+        /// Why nothing comes yet, until something does.
+        case waiting(String)
     }
 
     struct Answer: Sendable {
@@ -148,9 +150,13 @@ struct CLIAgent: Sendable {
         let running = RunningProcess(process)
 
         return try await withTaskCancellationHandler {
-            var reader = Reader(tool: tool)
+            var reader = Reader(tool: tool, vault: vault)
             for try await line in output.fileHandleForReading.bytes.lines {
                 for event in reader.read(line) { await update(event) }
+                if let problem = reader.problem {
+                    running.interrupt()
+                    throw ChatError.service(status: 0, message: problem)
+                }
             }
             process.waitUntilExit()
             let said = String(decoding: await errorText.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -192,14 +198,19 @@ struct CLIAgent: Sendable {
     /// Reads the agent's events, one JSON object a line.
     struct Reader {
         let tool: CLITool
+        let vault: URL
         var answer = Answer()
         var failure: String?
-        /// Claude Code's text of the message being written, to tell a new
-        /// message's text from more of the last one's.
-        private var streamed = ""
+        /// Why there is no use waiting for the agent to end by itself.
+        private(set) var problem: String?
 
-        init(tool: CLITool) {
+        /// Claude Code tries ten times over some minutes. With no network,
+        /// the first five, about ten seconds, say enough.
+        private static let attemptsOffline = 5
+
+        init(tool: CLITool, vault: URL) {
             self.tool = tool
+            self.vault = vault
         }
 
         mutating func read(_ line: String) -> [Update] {
@@ -211,6 +222,14 @@ struct CLIAgent: Sendable {
             switch event["type"]?.string {
             case "system":
                 if let id = event["session_id"]?.string { answer.session = id }
+                switch event["subtype"]?.string {
+                case "init":
+                    if let folder = event["cwd"]?.string { checkFolder(folder) }
+                case "api_retry":
+                    return retry(event)
+                default:
+                    break
+                }
             case "stream_event":
                 let inner = event["event"]
                 if inner?["type"]?.string == "message_start", !answer.text.isEmpty {
@@ -241,6 +260,27 @@ struct CLIAgent: Sendable {
                 break
             }
             return []
+        }
+
+        /// A `claude` that starts the real one in a container can leave the
+        /// vault behind: it would answer about, or change, other files.
+        private mutating func checkFolder(_ folder: String) {
+            guard URL(filePath: folder).resolvingSymlinksInPath().path != vault.resolvingSymlinksInPath().path else { return }
+            problem = String(localized: "Claude Code can't see this vault: it opened \(folder) instead of \(vault.path). If it runs in a container on this Mac, share the vault's folder with it.")
+        }
+
+        /// The service did not answer, and Claude Code tries again. With no
+        /// status, it was not even reached.
+        private mutating func retry(_ event: ToolValue) -> [Update] {
+            let attempt = Int(event["attempt"]?.number ?? 1)
+            guard event["error_status"]?.number == nil else {
+                return [.waiting(String(localized: "The service is busy. Trying again (\(attempt))…"))]
+            }
+            if attempt >= Self.attemptsOffline {
+                problem = String(localized: "Claude Code can't connect. Check the network, and that `claude` answers in Terminal.")
+                return []
+            }
+            return [.waiting(String(localized: "Can't connect. Trying again (\(attempt))…"))]
         }
 
         private mutating func readCodex(_ event: ToolValue) -> [Update] {
