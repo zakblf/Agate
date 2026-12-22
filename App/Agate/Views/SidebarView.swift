@@ -62,6 +62,12 @@ struct SidebarView: View {
             }
 
             groups(selected: selected)
+
+            if AISettings.shared.isOn, let chats = model.chats, !chats.conversations.isEmpty {
+                Section("Chats", isExpanded: expanded("💬")) {
+                    ChatRows(chats: chats)
+                }
+            }
         }
         .listStyle(.sidebar)
         // On the page's color, as the page around it.
@@ -624,6 +630,44 @@ struct ListTuner: NSViewRepresentable {
                 table.selectionHighlightStyle = .none
             }
             enclosingScrollView?.tuneScrollEdges()
+        }
+    }
+}
+
+/// The chats kept for this vault, newest first: the last five, then all of
+/// them once asked. A click opens one in the chat column.
+private struct ChatRows: View {
+    @Environment(WindowModel.self) private var window
+    let chats: ChatLibrary
+    @State private var showsAll = false
+
+    var body: some View {
+        let all = chats.conversations
+        ForEach(showsAll ? all : Array(all.prefix(5))) { conversation in
+            Button {
+                window.chat.open(conversation)
+                window.isChatVisible = true
+            } label: {
+                Label(conversation.displayTitle, systemImage: "bubble.left")
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(SelectionPill(isOn: window.isChatVisible && window.chat.conversation.id == conversation.id))
+            .contextMenu {
+                Button("Delete Chat", role: .destructive) {
+                    if window.chat.conversation.id == conversation.id { window.chat.startNew() }
+                    chats.delete(conversation.id)
+                }
+            }
+        }
+        if all.count > 5 {
+            Button(showsAll ? String(localized: "Show Fewer") : String(localized: "All Chats")) {
+                withAnimation(Theme.motion) { showsAll.toggle() }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.secondaryText)
         }
     }
 }

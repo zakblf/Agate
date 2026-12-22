@@ -24,6 +24,7 @@ struct AppCommands: Commands {
         }
         CommandGroup(replacing: .sidebar) {
             SidebarCommand()
+            ChatCommand()
         }
         CommandMenu("Go") {
             GoCommands()
@@ -48,6 +49,23 @@ private struct SidebarCommand: View {
         }
         .keyboardShortcut("s", modifiers: [.control, .command])
         .disabled(!model.isVaultOpen)
+    }
+}
+
+/// Shows or hides the chat of the window in front, in its column on the
+/// right. Not there while AI is off in Settings.
+private struct ChatCommand: View {
+    private var model: AppModel { Vaults.shared.front }
+
+    var body: some View {
+        if AISettings.shared.isOn {
+            let isVisible = model.activeWindow?.isChatVisible ?? false
+            Button(isVisible ? String(localized: "Hide Chat") : String(localized: "Show Chat")) {
+                model.activeWindow?.isChatVisible.toggle()
+            }
+            .keyboardShortcut("j")
+            .disabled(!model.isVaultOpen || model.activeWindow == nil)
+        }
     }
 }
 

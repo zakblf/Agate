@@ -36,7 +36,12 @@ struct RootView: View {
                             }
                         }
                         .animation(Theme.motion, value: model.toast)
+                    if window.isChatVisible && AISettings.shared.isOn {
+                        ChatColumn()
+                            .transition(.move(edge: .trailing))
+                    }
                 }
+                .animation(Theme.slide, value: window.isChatVisible && AISettings.shared.isOn)
                 .background(Theme.page.ignoresSafeArea())
                 // One blur under the toolbar, across the sidebar and the
                 // page alike, so the bar over each is the same bar.

@@ -131,6 +131,21 @@ final class WindowModel: Identifiable {
         set { UserDefaults.standard.set(Double(newValue.rounded()), forKey: "sidebarWidth") }
     }
     var isSearchPresented = false
+    /// Whether the chat shows, in its column on the right (⌘J).
+    var isChatVisible = false
+    /// The chat's width, dragged at its edge; a new window takes the one
+    /// set last.
+    var chatWidth = WindowModel.savedChatWidth
+    static let chatWidths: ClosedRange<CGFloat> = 300...560
+    static var savedChatWidth: CGFloat {
+        get {
+            let width = UserDefaults.standard.double(forKey: "chatWidth")
+            return width > 0 ? min(max(width, chatWidths.lowerBound), chatWidths.upperBound) : 380
+        }
+        set { UserDefaults.standard.set(Double(newValue.rounded()), forKey: "chatWidth") }
+    }
+    /// The conversation the chat shows.
+    let chat = ChatSession()
     /// The floating window over this window (`FloatingWindow`).
     var sheet: AppSheet? {
         didSet { window?.isUnderFloatingWindow = sheet != nil }
@@ -607,6 +622,8 @@ final class WindowModel: Identifiable {
         sheet = nil
         optionsPath = []
         isSearchPresented = false
+        // The vault's chats go with it.
+        chat.startNew()
         recordedPlace = .home
         let home = BrowserTab(place: .home, title: String(localized: "Home"))
         tabs = [home]

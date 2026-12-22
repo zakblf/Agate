@@ -31,6 +31,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     private static let options = NSToolbarItem.Identifier("Agate.options")
     private static let newNote = NSToolbarItem.Identifier("Agate.newNote")
     private static let search = NSToolbarItem.Identifier("Agate.search")
+    private static let chat = NSToolbarItem.Identifier("Agate.chat")
 
     let toolbar = NSToolbar(identifier: "Agate.main")
     private let windowModel: WindowModel
@@ -48,6 +49,8 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     private var vaultItem: NSToolbarItem?
     private var tabsItem: NSToolbarItem?
     private var searchItem: NSToolbarItem?
+    /// Shows the chat; not there while AI is off.
+    private var chatItem: NSToolbarItem?
     private var newNote: NSToolbarItem?
     private var options: NSToolbarItem?
     private weak var tabsView: TabsToolbarView?
@@ -106,6 +109,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         followViews()
         followRenaming()
         followWebImages()
+        followChat()
     }
 
     /// Takes the toolbar off its closing window, which would otherwise
@@ -142,7 +146,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         // them, so AppKit draws them in one bar; New Note in its own, the
         // main action; Search in its own, at the end.
         [Self.sidebar, Self.vault, Self.navigation, Self.tabs, .flexibleSpace, Self.webImages, .space, Self.saveSort, Self.views,
-         Self.options, .space, Self.newNote, .space, Self.search]
+         Self.options, .space, Self.newNote, .space, Self.search, Self.chat]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -288,6 +292,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             searchItem = item
             showVaultItems(model.isVaultOpen)
             return item
+        case Self.chat:
+            let item = button(identifier, symbol: "sparkles", label: String(localized: "Chat"), help: String(localized: "Show or hide the chat (⌘J)"), action: #selector(switchChat))
+            chatItem = item
+            followChat()
+            return item
         default:
             return nil
         }
@@ -313,6 +322,10 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     }
 
     // MARK: Actions
+
+    @objc private func switchChat() {
+        windowModel.isChatVisible.toggle()
+    }
 
     @objc private func switchSidebar() {
         withAnimation(Theme.motion) { windowModel.isSidebarVisible.toggle() }
@@ -556,6 +569,16 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         panel.didClose = { [weak self] in self?.viewsDidClose() }
         viewsPopover = panel
         panel.show(below: button)
+    }
+
+    /// The chat's button, with a vault open and AI on.
+    private func followChat() {
+        let isShown = withObservationTracking {
+            model.isVaultOpen && AISettings.shared.isOn
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.followChat() }
+        }
+        if let chatItem, chatItem.isHidden == isShown { chatItem.isHidden = !isShown }
     }
 
     private func followNewNote() {

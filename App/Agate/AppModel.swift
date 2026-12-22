@@ -34,6 +34,8 @@ final class AppModel {
     }
     /// Image values already resolved to a file or a link.
     @ObservationIgnored var imageURLs: [String: URL?] = [:]
+    /// The chats of the open vault, for the sidebar and the chat column.
+    private(set) var chats: ChatLibrary?
     private(set) var syncStatus = SyncStatus()
     /// The vaults the sidebar's vault button lists, in its order: the
     /// same for every vault open (`Vaults`).
@@ -305,6 +307,7 @@ final class AppModel {
         store = nil
         currentSpaceID = nil
         session = nil
+        chats = nil
         sidebar = []
         for window in windows { window.reset() }
         toast = nil
@@ -339,6 +342,8 @@ final class AppModel {
         let session = VaultSession(store: store, index: index)
         session.onEvent = { [weak self] event in self?.noteEvent(event) }
         self.session = session
+        // Kept by the vault's place, as its index is.
+        chats = ChatLibrary(spaceID: SearchIndex.defaultLocation(forVault: store.root).deletingPathExtension().lastPathComponent)
         reloadSidebar()
         Perf.mark("Open: sidebar read")
         restoreTabs()

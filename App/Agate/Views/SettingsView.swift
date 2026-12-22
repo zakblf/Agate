@@ -50,7 +50,21 @@ struct SettingsView: View {
         // The window is kept when closed, so its state too: back to
         // General each time it closes, to open on it again.
         .onDisappear { pane = .general }
+        .onChange(of: SettingsRoute.shared.pane, initial: true) { _, asked in
+            guard let asked else { return }
+            pane = asked
+            SettingsRoute.shared.pane = nil
+        }
     }
+}
+
+/// The pane Settings opens on when something else opens it, as the chat
+/// does on AI.
+@MainActor
+@Observable
+final class SettingsRoute {
+    static let shared = SettingsRoute()
+    var pane: SettingsPane?
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
@@ -776,10 +790,195 @@ private struct ImportPane: View {
 
 // MARK: AI
 
-/// How to let an AI work on the open vault with agate-mcp, Agate's own
-/// tools over MCP (docs/mcp.md): where to get it, and what to give each
-/// client to start it on this vault, to copy.
+/// AI in Agate: one switch for all of it, the providers the chat answers
+/// with, whether changes wait for the person, and agate-mcp for other apps
+/// (docs/mcp.md). Off, everything under the switch is dimmed.
 private struct AIPane: View {
+    @Environment(AppModel.self) private var model
+    @State private var isAdding = false
+
+    var body: some View {
+        @Bindable var settings = AISettings.shared
+        SettingsPage {
+            SettingsGroup {
+                HStack(spacing: 12) {
+                    SettingsSymbol(symbol: "sparkles")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Use AI")
+                            .font(Theme.bodySemibold)
+                        Text("A chat beside your notes (⌘J), with your own key or a model on this Mac, and Agate's tools for other apps. Off, nothing of AI shows and nothing is sent.")
+                            .font(Theme.small)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("Use AI", isOn: $settings.isOn)
+                        .toggleStyle(.switch)
+                        .switchTint()
+                        .labelsHidden()
+                }
+            }
+            Group {
+                SettingsGroup(title: String(localized: "Providers")) {
+                    ForEach(settings.providers) { provider in
+                        ProviderRow(provider: provider)
+                    }
+                    if isAdding {
+                        AddProviderForm { isAdding = false }
+                    } else {
+                        LabeledContent {
+                            Button("Add Provider…") { isAdding = true }
+                        } label: {
+                            Text(settings.providers.isEmpty ? String(localized: "No Provider Yet") : String(localized: "Another Provider"))
+                            Text("Anthropic, OpenAI, Google, Mistral, OpenRouter, or a server such as Ollama.")
+                        }
+                    }
+                }
+                SettingsGroup(title: String(localized: "Changes")) {
+                    LabeledContent {
+                        Toggle("Ask Before Changing Notes", isOn: $settings.asksBeforeChanging)
+                            .toggleStyle(.switch)
+                            .switchTint()
+                            .labelsHidden()
+                    } label: {
+                        Text("Ask Before Changing Notes")
+                        Text(settings.asksBeforeChanging
+                             ? "The chat shows each change, and writes it once you apply it."
+                             : "The chat writes changes at once. Moving a note to the Trash is still asked.")
+                    }
+                }
+                OtherAppsGroup()
+            }
+            .disabled(!settings.isOn)
+            .opacity(settings.isOn ? 1 : 0.35)
+        }
+        .animation(Theme.quick, value: settings.isOn)
+        .animation(Theme.quick, value: isAdding)
+    }
+}
+
+/// A provider added: its name, how it is reached, and Remove.
+private struct ProviderRow: View {
+    let provider: ChatProvider
+
+    var body: some View {
+        let settings = AISettings.shared
+        LabeledContent {
+            Button("Remove", role: .destructive) { settings.remove(provider) }
+        } label: {
+            Text(verbatim: provider.name)
+            if let error = settings.modelErrors[provider.id] {
+                Text(error)
+            } else if let models = settings.models[provider.id] {
+                Text(models.count == 1 ? String(localized: "1 model") : String(localized: "\(models.count) models"))
+            } else {
+                Text(verbatim: provider.baseURL.host() ?? provider.baseURL.absoluteString)
+            }
+        }
+    }
+}
+
+/// Adding a provider: which one, its key, or the address of a server of
+/// the person's. The key is tried before it is kept.
+private struct AddProviderForm: View {
+    let done: () -> Void
+    /// A preset's id, or `custom`.
+    @State private var choice = ChatProvider.presets[0].id
+    @State private var key = ""
+    @State private var name = "Ollama"
+    @State private var address = "http://localhost:11434/v1"
+    @State private var needsKey = false
+    @State private var isTrying = false
+    @State private var error: String?
+
+    private static let custom = "custom"
+
+    var body: some View {
+        let isCustom = choice == Self.custom
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Provider", selection: $choice) {
+                ForEach(ChatProvider.presets) { preset in
+                    Text(verbatim: preset.name).tag(preset.id)
+                }
+                Divider()
+                Text("Other Server (OpenAI API)").tag(Self.custom)
+            }
+            .fixedSize()
+            if isCustom {
+                TextField("Name", text: $name)
+                    .textFieldStyle(.gray)
+                TextField("Address", text: $address)
+                    .textFieldStyle(.gray)
+                Toggle("Needs a Key", isOn: $needsKey)
+                    .toggleStyle(.checkbox)
+            }
+            if !isCustom || needsKey {
+                SecureField("API Key", text: $key)
+                    .textFieldStyle(.gray)
+                if let page = Self.keyPages[choice] {
+                    Link("Get a key from \(ChatProvider.presets.first { $0.id == choice }?.name ?? "")", destination: page)
+                        .font(Theme.small)
+                }
+            }
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(Theme.small)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel", action: done)
+                    .keyboardShortcut(.cancelAction)
+                Button {
+                    add()
+                } label: {
+                    if isTrying { ProgressView().controlSize(.small) } else { Text("Add") }
+                }
+                .buttonStyle(.borderedProminent)
+                .accentTint()
+                .keyboardShortcut(.defaultAction)
+                .disabled(isTrying || provider == nil || ((!isCustom || needsKey) && key.trimmingCharacters(in: .whitespaces).isEmpty))
+            }
+            .buttonBorderShape(.capsule)
+        }
+        .onChange(of: choice) { error = nil }
+    }
+
+    /// The provider as set so far; nil while the address is not one.
+    private var provider: ChatProvider? {
+        guard choice == Self.custom else { return ChatProvider.presets.first { $0.id == choice } }
+        guard let url = URL(string: address.trimmingCharacters(in: .whitespaces)), url.scheme?.hasPrefix("http") == true, url.host() != nil
+        else { return nil }
+        let shown = name.trimmingCharacters(in: .whitespaces)
+        return ChatProvider.custom(name: shown.isEmpty ? (url.host() ?? "Server") : shown, baseURL: url, needsKey: needsKey)
+    }
+
+    private func add() {
+        guard let provider else { return }
+        isTrying = true
+        error = nil
+        Task {
+            do {
+                try await AISettings.shared.add(provider, key: key.trimmingCharacters(in: .whitespacesAndNewlines))
+                done()
+            } catch {
+                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+            isTrying = false
+        }
+    }
+
+    private static let keyPages: [String: URL] = [
+        "anthropic": URL(string: "https://console.anthropic.com/settings/keys")!,
+        "openai": URL(string: "https://platform.openai.com/api-keys")!,
+        "google": URL(string: "https://aistudio.google.com/apikey")!,
+        "mistral": URL(string: "https://console.mistral.ai/api-keys")!,
+        "openrouter": URL(string: "https://openrouter.ai/keys")!,
+    ]
+}
+
+/// agate-mcp, for an AI in another app (Claude, Codex) to work on the
+/// vault with Agate's tools.
+private struct OtherAppsGroup: View {
     @Environment(AppModel.self) private var model
     @State private var readOnly = false
     /// What was copied last, for its button to say so a moment.
@@ -790,55 +989,36 @@ private struct AIPane: View {
     static let install = "brew tap zakblf/agate https://github.com/zakblf/Agate\nbrew install --HEAD zakblf/agate/agate-mcp\n"
 
     var body: some View {
-        SettingsPage {
-            SettingsGroup {
-                HStack(spacing: 12) {
-                    SettingsSymbol(symbol: "sparkles")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Let an AI Work on Your Notes")
-                            .font(Theme.bodySemibold)
-                        Text("With agate-mcp, Claude, Codex or another AI reads and changes your vault through Agate's own tools. It sees your bases and views as Agate shows them, and never opens what is locked.")
-                            .font(Theme.small)
-                            .foregroundStyle(.secondary)
-                    }
+        SettingsGroup(title: String(localized: "Other Apps")) {
+            LabeledContent {
+                HStack(spacing: 8) {
+                    Button("Instructions") { NSWorkspace.shared.open(Self.instructions) }
+                    copyButton(Self.install, key: "install")
                 }
-                LabeledContent {
-                    HStack(spacing: 8) {
-                        Button("Instructions") { NSWorkspace.shared.open(Self.instructions) }
-                        copyButton(Self.install, key: "install")
-                    }
-                } label: {
-                    Text("Install agate-mcp")
-                    Text("A small command-line tool, built from Agate's code with Homebrew.")
-                }
+            } label: {
+                Text("Install agate-mcp")
+                Text("Lets Claude, Codex or another app work on your notes with Agate's tools. It never opens what is locked.")
             }
             if let root = model.store?.root {
-                SettingsGroup(title: String(localized: "Connect")) {
-                    LabeledContent {
-                        Toggle("Read Only", isOn: $readOnly)
-                            .toggleStyle(.switch)
-                            .switchTint()
-                            .labelsHidden()
-                    } label: {
-                        Text("Read Only")
-                        Text("The AI can read the vault, but not change it.")
-                    }
-                    ForEach(AIClient.allCases) { client in
-                        LabeledContent {
-                            copyButton(client.setup(vault: root.path, readOnly: readOnly), key: client.rawValue)
-                        } label: {
-                            Text(verbatim: client.name)
-                            Text(verbatim: client.preview(vault: root.path, readOnly: readOnly))
-                                .monospaced()
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                    }
+                LabeledContent {
+                    Toggle("Read Only", isOn: $readOnly)
+                        .toggleStyle(.switch)
+                        .switchTint()
+                        .labelsHidden()
+                } label: {
+                    Text("Read Only")
+                    Text("The other app can read the vault, but not change it.")
                 }
-            } else {
-                SettingsGroup {
-                    Text("Open a vault to connect an AI to it.")
-                        .foregroundStyle(.secondary)
+                ForEach(AIClient.allCases) { client in
+                    LabeledContent {
+                        copyButton(client.setup(vault: root.path, readOnly: readOnly), key: client.rawValue)
+                    } label: {
+                        Text(verbatim: client.name)
+                        Text(verbatim: client.preview(vault: root.path, readOnly: readOnly))
+                            .monospaced()
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
             }
         }
