@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The logo of an app or a provider the chat answers with, on its own
 /// tile; a plain server for one of the person's that has none. With its
-/// kind, a small tile in its corner says where the answers come from.
+/// kind, a small disc in its corner says where the answers come from.
 struct ModelLogo: View {
     let source: ModelSource
     var size: CGFloat = 26
@@ -15,14 +15,14 @@ struct ModelLogo: View {
             // Cut out of the logo, so the panel shows between the two.
             tile
                 .overlay(alignment: .bottomTrailing) {
-                    RoundedRectangle(cornerRadius: side * 0.31 + gap, style: .continuous)
+                    Circle()
                         .frame(width: side + gap * 2, height: side + gap * 2)
                         .offset(x: size * 0.13 + gap, y: size * 0.13 + gap)
                         .blendMode(.destinationOut)
                 }
                 .compositingGroup()
                 .overlay(alignment: .bottomTrailing) {
-                    KindTile(kind: source.kind, side: side)
+                    KindDisc(kind: source.kind, side: side)
                         .offset(x: size * 0.13, y: size * 0.13)
                 }
         } else {
@@ -59,29 +59,30 @@ struct ModelLogo: View {
 
 /// Where a model's answers come from: a prompt for an app of this Mac, a
 /// key for a service, a Mac for a server of the person's. The one place
-/// with several colors, as the logos it goes with: Agate's Mint and Honey,
-/// and a gray.
-private struct KindTile: View {
+/// with several colors, as the logos it goes with: the soft and the deep
+/// tones of Agate's Lilac, Honey and Ash.
+private struct KindDisc: View {
     let kind: ModelSource.Kind
     let side: CGFloat
 
     var body: some View {
-        RoundedRectangle(cornerRadius: side * 0.31, style: .continuous)
-            .fill(color)
+        Circle()
+            .fill(tones.soft)
             .overlay {
                 KindSymbol(kind: kind)
-                    .fill(.white)
+                    .fill(tones.deep)
                     .frame(width: side * 0.7, height: side * 0.7)
             }
             .frame(width: side, height: side)
     }
 
-    private var color: Color {
-        switch kind {
-        case .app: BaseColor.green.color
-        case .api: BaseColor.yellow.color
-        case .local: Color(.sRGB, red: 0x8E / 255, green: 0x8E / 255, blue: 0x93 / 255)
+    private var tones: (soft: Color, deep: Color) {
+        let color: AccentChoice = switch kind {
+        case .app: .lilac
+        case .api: .honey
+        case .local: .ash
         }
+        return (color.iconBand, color.iconCore)
     }
 }
 
