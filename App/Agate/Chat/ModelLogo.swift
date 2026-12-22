@@ -57,7 +57,7 @@ struct ModelLogo: View {
     }
 }
 
-/// Where a model's answers come from: a prompt for an app of this Mac, a
+/// Where a model's answers come from: a terminal for an app of this Mac, a
 /// key for a service, a chip for a server of the person's. The one place
 /// with several colors, as the logos it goes with: the soft and the deep
 /// tones of Agate's Lilac, Honey and Ash.
@@ -86,43 +86,29 @@ private struct KindDisc: View {
 }
 
 /// The symbol of where a model comes from, the same in the disc on a logo
-/// and in the list's filter, where `isLight` thins it beside the star. The
-/// key and the chip are the system's; it has no prompt without its window,
-/// too fine for the disc, so that one is drawn.
+/// and in the list's filter, where `isLight` thins it beside the star.
 struct KindSymbol: View {
     let kind: ModelSource.Kind
     let size: CGFloat
     var isLight = false
 
     var body: some View {
-        Group {
-            switch kind {
-            case .app: Prompt(lineWidth: isLight ? 1.6 : 2.7)
-            case .api: symbol("key")
-            case .local: symbol("cpu")
-            }
-        }
-        .frame(width: size, height: size)
-    }
-
-    private func symbol(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: size * (isLight ? 0.71 : 0.85), weight: isLight ? .regular : .bold))
+            .font(.system(size: size * scale, weight: isLight ? .regular : .bold))
+            .frame(width: size, height: size)
     }
-}
 
-/// `>_`, on a grid of twenty.
-private struct Prompt: Shape {
-    let lineWidth: CGFloat
+    private var name: String {
+        switch kind {
+        case .app: "apple.terminal"
+        case .api: "key"
+        case .local: "cpu"
+        }
+    }
 
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: 4.5, y: 5.5))
-        path.addLine(to: CGPoint(x: 9, y: 10))
-        path.addLine(to: CGPoint(x: 4.5, y: 14.5))
-        path.move(to: CGPoint(x: 10.5, y: 15))
-        path.addLine(to: CGPoint(x: 16, y: 15))
-        return path.strokedPath(StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
-            .applying(CGAffineTransform(scaleX: rect.width / 20, y: rect.height / 20).translatedBy(x: rect.minX, y: rect.minY))
+    /// The terminal, the widest, is a little smaller to stay in the disc.
+    private var scale: CGFloat {
+        if isLight { return 0.71 }
+        return kind == .app ? 0.8 : 0.85
     }
 }
