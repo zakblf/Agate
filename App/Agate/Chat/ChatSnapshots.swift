@@ -3,9 +3,9 @@ import SwiftUI
 import VaultKit
 
 #if DEBUG || SCRIPTED_RUNS
-/// The chat's screenshots (`AGATE_SNAPSHOT_CHAT`): the column empty, Settings
+/// The chat's screenshots (`AGATE_SNAPSHOT_CHAT`): the card empty, Settings
 /// › AI on and off, a conversation with changes to review, in light and
-/// dark, and the window with AI off. Nothing is asked of a model: the chat
+/// dark, as a page, and the window with AI off. Nothing is asked of a model: the chat
 /// is filled as it would be.
 extension SnapshotMode {
     static func captureChat(_ window: NSWindow, windowModel: WindowModel, model: AppModel, output: URL) async {
@@ -60,6 +60,10 @@ extension SnapshotMode {
         try? await Task.sleep(for: .seconds(2))
         capture(window, to: output.appendingPathComponent("chat-7-changes-dark.png"))
         NSApp.appearance = NSAppearance(named: .aqua)
+        windowModel.isChatWide = true
+        try? await Task.sleep(for: .seconds(2))
+        capture(window, to: output.appendingPathComponent("chat-10-page.png"))
+        windowModel.isChatWide = false
 
         var answered = conversation
         answered.messages.append(ChatMessage(role: .assistant, blocks: [.text(

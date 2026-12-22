@@ -28,7 +28,7 @@ extension FieldDefinition {
 
     /// The name of a field made from a property key: "due_date" gives
     /// "Due date".
-    static func name(forKey key: String) -> String {
+    public static func name(forKey key: String) -> String {
         let words = key.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ")
         return words.prefix(1).uppercased() + words.dropFirst()
     }

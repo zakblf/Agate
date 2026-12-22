@@ -131,8 +131,13 @@ final class WindowModel: Identifiable {
         set { UserDefaults.standard.set(Double(newValue.rounded()), forKey: "sidebarWidth") }
     }
     var isSearchPresented = false
-    /// Whether the chat shows, in its column on the right (⌘J).
-    var isChatVisible = false
+    /// Whether the chat shows, in its card on the right (⌘J).
+    var isChatVisible = false {
+        didSet { if !isChatVisible { isChatWide = false } }
+    }
+    /// Whether the chat shows in place of the page (Open as Page) rather
+    /// than in its card.
+    var isChatWide = false
     /// The chat's width, dragged at its edge; a new window takes the one
     /// set last.
     var chatWidth = WindowModel.savedChatWidth

@@ -13,6 +13,8 @@ struct RootView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.undoManager) private var undoManager
 
+    private var showsChat: Bool { window.isChatVisible && AISettings.shared.isOn }
+
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
         Group {
@@ -36,12 +38,21 @@ struct RootView: View {
                             }
                         }
                         .animation(Theme.motion, value: model.toast)
-                    if window.isChatVisible && AISettings.shared.isOn {
+                        // Open as Page: the chat over the page, which stays
+                        // where it is (its kept hosting views with it).
+                        .overlay {
+                            if showsChat && window.isChatWide {
+                                ChatPage()
+                                    .transition(.opacity)
+                            }
+                        }
+                    if showsChat && !window.isChatWide {
                         ChatColumn()
                             .transition(.move(edge: .trailing))
                     }
                 }
-                .animation(Theme.slide, value: window.isChatVisible && AISettings.shared.isOn)
+                .animation(Theme.slide, value: showsChat)
+                .animation(Theme.slide, value: window.isChatWide)
                 .background(Theme.page.ignoresSafeArea())
                 // One blur under the toolbar, across the sidebar and the
                 // page alike, so the bar over each is the same bar.
@@ -157,6 +168,8 @@ private struct SidebarColumn: View {
     @Environment(WindowModel.self) private var window
     @State private var dragStart: CGFloat?
 
+    private var showsChat: Bool { window.isChatVisible && AISettings.shared.isOn }
+
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
         SidebarView()
@@ -209,6 +222,8 @@ private struct PageView: View {
         guard window.isNoteExpanded, window.selectedBase?.isOpen == true, !model.isAppLocked else { return nil }
         return window.selectedItem
     }
+
+    private var showsChat: Bool { window.isChatVisible && AISettings.shared.isOn }
 
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
@@ -318,6 +333,8 @@ private struct BasePage: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
 
+    private var showsChat: Bool { window.isChatVisible && AISettings.shared.isOn }
+
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
         if let base = window.pageBase, !base.isOpen {
@@ -333,6 +350,8 @@ private struct BasePage: View {
 private struct WindowTitle: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
+
+    private var showsChat: Bool { window.isChatVisible && AISettings.shared.isOn }
 
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
