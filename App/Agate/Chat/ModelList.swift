@@ -386,7 +386,7 @@ private struct EffortPicker: View {
 }
 
 /// Segments in a row, all as wide while their names fit; else each as wide
-/// as its name, with an equal share of what is left. Codex has up to seven.
+/// as its name, with an equal share of what is left. Codex has up to six.
 private struct SegmentLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }

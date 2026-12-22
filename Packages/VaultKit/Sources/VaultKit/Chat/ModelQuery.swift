@@ -83,12 +83,15 @@ public struct ModelQuery: Sendable {
         return found
     }
 
+    /// `persistent` is listed as an effort, but it is Codex working on its
+    /// own for long, not how hard it thinks before it answers.
     static func codexModels(_ value: ToolValue?) -> [ChatModelInfo] {
         (value?["data"]?.array ?? []).compactMap { model in
             guard let id = model["model"]?.string ?? model["id"]?.string, model["hidden"]?.bool != true else { return nil }
             return ChatModelInfo(
                 id: id, name: model["displayName"]?.string,
-                efforts: (model["supportedReasoningEfforts"]?.array ?? []).compactMap { $0["reasoningEffort"]?.string },
+                efforts: (model["supportedReasoningEfforts"]?.array ?? []).compactMap { $0["reasoningEffort"]?.string }
+                    .filter { $0 != "persistent" },
                 defaultEffort: model["defaultReasoningEffort"]?.string, isDefault: model["isDefault"]?.bool == true)
         }
     }

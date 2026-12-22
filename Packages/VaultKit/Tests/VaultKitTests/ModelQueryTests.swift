@@ -22,7 +22,7 @@ struct ModelQueryTests {
         guard case .send(let lines)? = query.read(#"{"id":1,"result":{"userAgent":"codex"}}"#) else { Issue.record("Nothing to send"); return }
         #expect(try lines.map { try ToolValue.parse(Data($0.utf8))["method"]?.string } == ["initialized", "model/list"])
         #expect(query.read(#"{"method":"account/updated","params":{}}"#) == nil)
-        let answer = #"{"id":2,"result":{"data":[{"id":"a","model":"a","displayName":"Model A","hidden":false,"isDefault":true,"defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"low","description":""},{"reasoningEffort":"medium","description":""}]},{"id":"b","model":"b","displayName":"B","hidden":true}],"nextCursor":null}}"#
+        let answer = #"{"id":2,"result":{"data":[{"id":"a","model":"a","displayName":"Model A","hidden":false,"isDefault":true,"defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"low","description":""},{"reasoningEffort":"medium","description":""},{"reasoningEffort":"persistent","description":""}]},{"id":"b","model":"b","displayName":"B","hidden":true}],"nextCursor":null}}"#
         #expect(query.read(answer) == .models([
             ChatModelInfo(id: "a", name: "Model A", efforts: ["low", "medium"], defaultEffort: "medium", isDefault: true),
         ]))

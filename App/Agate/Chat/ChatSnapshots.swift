@@ -153,7 +153,7 @@ extension SnapshotMode {
             providers: [anthropic, ollama], apps: [.claudeCode, .codex],
             models: [CLITool.claudeCode.id: [model("opus", "Opus 5.6", isDefault: true), model("fable", "Fable 5.2"),
                                              model("sonnet", "Sonnet 5.6"), model("haiku", "Haiku 5.5")],
-                     CLITool.codex.id: [model("gpt-6.3-astra", "GPT-6.3-Astra", more: ["ultra", "persistent"], isDefault: true),
+                     CLITool.codex.id: [model("gpt-6.3-astra", "GPT-6.3-Astra", more: ["ultra"], isDefault: true),
                                         model("gpt-6.2-sol", "GPT-6.2-Sol", more: ["ultra"])],
                      anthropic.id: [model("claude-opus-5-6", "Claude Opus 5.6"), model("claude-haiku-5-5", "Claude Haiku 5.5")],
                      ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")]],
