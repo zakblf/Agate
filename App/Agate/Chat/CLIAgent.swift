@@ -179,6 +179,15 @@ struct CLIAgent: Sendable {
         change, and stop: the person can let you make the changes.
         """
 
+    /// Codex knows it may only read, so it never tries a change that would
+    /// be refused: it names the files instead, for Agate to ask the person.
+    private static let codexInstructions = """
+        When the folder is read-only and the person asks for a change, end your answer with one \
+        last line: “\(changesMark)” and the paths of the files you would change, from the folder \
+        you are in, separated by “ | ”. Agate hides that line and asks the person to allow them.
+        """
+    fileprivate static let changesMark = "Agate-Changes:"
+
     /// `opening` is the question for an agent that has not the
     /// conversation: with what was said before.
     func respond(
@@ -390,7 +399,7 @@ struct CLIAgent: Sendable {
             if let effort { arguments += ["-c", "model_reasoning_effort=\"\(effort)\""] }
             // Codex has no flag for instructions: they open the first
             // question.
-            let text = session == nil ? Self.instructions + "\n\n" + prompt : prompt
+            let text = session == nil ? Self.instructions + "\n" + Self.codexInstructions + "\n\n" + prompt : prompt
             if let session { arguments += ["resume", session] }
             return arguments + ["--", text]
         default:
@@ -495,7 +504,9 @@ struct CLIAgent: Sendable {
                 guard let item = event["item"] else { return [] }
                 switch item["type"]?.string {
                 case "agent_message":
-                    let text = (answer.text.isEmpty ? "" : "\n\n") + (item["text"]?.string ?? "")
+                    let said = withoutChanges(item["text"]?.string ?? "")
+                    guard !said.isEmpty else { return [] }
+                    let text = (answer.text.isEmpty ? "" : "\n\n") + said
                     answer.text += text
                     return [.text(text)]
                 case "command_execution":
@@ -528,6 +539,16 @@ struct CLIAgent: Sendable {
                 break
             }
             return []
+        }
+
+        /// What Codex said, without the files it would change, noted.
+        private mutating func withoutChanges(_ text: String) -> String {
+            guard let mark = text.range(of: CLIAgent.changesMark, options: .backwards) else { return text }
+            let line = text[mark.upperBound...].prefix { $0 != "\n" }
+            answer.deniedEdits += line.split(separator: "|")
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " `\"“”")) }
+                .filter { !$0.isEmpty }
+            return text[..<mark.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
         /// A line for a tool Claude Code called: what it did, and to what.

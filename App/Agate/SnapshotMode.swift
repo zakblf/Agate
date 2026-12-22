@@ -113,6 +113,12 @@ enum SnapshotMode {
             model.selectedItemID = item.id
         }
         try? await Task.sleep(for: .seconds(2))
+        // Real questions to the apps named, when asked.
+        if let apps = env["AGATE_TRY_CHAT"] {
+            await tryChat(apps.split(separator: ",").compactMap { CLITool(rawValue: String($0)) },
+                          window, windowModel: windowModel, model: model, output: output)
+            exit(0)
+        }
         // The chat's set alone, when asked.
         if env["AGATE_SNAPSHOT_CHAT"] != nil {
             await captureChat(window, windowModel: windowModel, model: model, output: output)

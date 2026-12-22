@@ -36,6 +36,9 @@ struct ChatMessages: View {
                     if let edits = chat.agentEdits {
                         AgentEditsCard(edits: edits, decide: chat.decide)
                     }
+                    if let changed = chat.changed, !chat.isRunning {
+                        ChangedLine(changed: changed, undo: chat.undoChanges)
+                    }
                     if let error = chat.error {
                         Text(error)
                             .font(.system(size: 12))
@@ -286,6 +289,26 @@ private struct ChangeCard: View {
             HairlineRows(items: ChangeLine.rows(of: changes)) { $0 }
             DecisionButtons(apply: String(localized: "Apply"), decide: decide)
         }
+    }
+}
+
+/// What the answer changed in the vault, and Undo, until the next question.
+private struct ChangedLine: View {
+    let changed: ChangedNotes
+    let undo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(changed.line)
+                .foregroundStyle(Theme.tertiaryText)
+            if !changed.isUndone {
+                Button(String(localized: "Undo"), action: undo)
+                    .buttonStyle(.plain)
+                    .fontWeight(.medium)
+                    .foregroundStyle(Theme.accent)
+            }
+        }
+        .font(.system(size: 12))
     }
 }
 

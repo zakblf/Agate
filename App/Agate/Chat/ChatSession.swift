@@ -65,6 +65,8 @@ final class ChatSession {
     /// The files a command-line agent asked to change, not being allowed
     /// to: the person lets it, or not.
     private(set) var agentEdits: AgentEdits?
+    /// What the last answer changed in the vault, until the next question.
+    private(set) var changed: ChangedNotes?
     /// What the person is writing, with the bases and notes it names.
     var draft = ChatDraft()
     /// What “@” proposes in it.
@@ -84,6 +86,8 @@ final class ChatSession {
     /// Where the chat is kept as it changes: the open vault's chats.
     @ObservationIgnored private weak var library: ChatLibrary?
     @ObservationIgnored private var approval: CheckedContinuation<Bool, Never>?
+    /// The vault before the answer being written could change it.
+    @ObservationIgnored private var checkpoint: VaultCheckpoint?
     /// The message the pending changes were asked in.
     @ObservationIgnored private var pendingMessage: UUID?
 
@@ -122,6 +126,7 @@ final class ChatSession {
         draft = ChatDraft()
         error = nil
         agentEdits = nil
+        changed = nil
         conversation.model = ref
         conversation.messages.append(ChatMessage(
             role: .user, blocks: [.text(text)], context: Self.context(of: mentions, in: window),
@@ -130,7 +135,7 @@ final class ChatSession {
         library = model.chats
 
         if let tool = settings.agent(id: ref.provider) {
-            askAgent(tool, model: ref.model, effort: settings.effort(of: ref), vault: store.root, canEdit: !settings.asksBeforeChanging)
+            askAgent(tool, model: ref.model, effort: settings.effort(of: ref), store: store, canEdit: !settings.asksBeforeChanging)
             return
         }
         guard let provider = settings.provider(id: ref.provider) else { return }
@@ -139,20 +144,26 @@ final class ChatSession {
                               tools: tools, asksBeforeChanging: settings.asksBeforeChanging)
         let messages = conversation.messages
         let id = conversation.id
+        let asks = settings.asksBeforeChanging
         // Off the main thread: the tools read and write files.
-        run(Task.detached { [weak self] in
+        run(in: store, Task.detached { [weak self] in
+            if !asks { await self?.keepCheckpoint(VaultCheckpoint(of: store), in: id) }
             try await agent.respond(to: messages, update: { [weak self] update in
                 await self?.receive(update, in: id)
             }, approve: { [weak self] changes in
-                await self?.ask(changes) ?? false
+                guard await self?.ask(changes) == true else { return false }
+                if await self?.checkpoint == nil { await self?.keepCheckpoint(VaultCheckpoint(of: store), in: id) }
+                return true
             })
         })
     }
 
-    /// Waits on `work`, the answer to the chat shown, then keeps the chat.
-    private func run(_ work: Task<Void, any Error>) {
+    /// Waits on `work`, the answer to the chat shown, then keeps the chat,
+    /// and what it changed in the vault to undo it.
+    private func run(in store: VaultStore, _ work: Task<Void, any Error>) {
         let id = conversation.id
         isRunning = true
+        checkpoint = nil
         streaming = ""
         liveSteps = []
         waiting = nil
@@ -168,6 +179,13 @@ final class ChatSession {
                 self?.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
             guard let self, conversation.id == id else { return }
+            // Stopped or failed, it may have changed notes all the same.
+            if let checkpoint {
+                let changes = await Task.detached { checkpoint.changes() }.value
+                guard conversation.id == id else { return }
+                changed = changes.isEmpty ? nil : ChangedNotes(changes: changes, store: store)
+            }
+            checkpoint = nil
             isRunning = false
             streaming = ""
             liveSteps = []
@@ -206,6 +224,31 @@ final class ChatSession {
         approval = nil
     }
 
+    /// Takes back what the last answer changed in the vault.
+    func undoChanges() {
+        guard let changed, !changed.isUndone, !isRunning else { return }
+        self.changed?.isUndone = true
+        let id = conversation.id
+        Task { [weak self] in
+            do {
+                let left = try await Task.detached {
+                    try VaultCheckpoint.undo(changed.changes, in: changed.store, history: NoteHistory(store: changed.store))
+                }.value
+                guard let self, conversation.id == id, !left.isEmpty else { return }
+                let names = left.map { ChangedNotes.name(of: $0) }.formatted()
+                error = String(localized: "Changed again since, and left as is: \(names).")
+            } catch {
+                self?.changed?.isUndone = false
+                self?.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
+    }
+
+    private func keepCheckpoint(_ checkpoint: VaultCheckpoint, in id: UUID) {
+        guard conversation.id == id else { return }
+        self.checkpoint = checkpoint
+    }
+
     /// An empty chat, the one shown saved first.
     func startNew() {
         leave()
@@ -231,6 +274,7 @@ final class ChatSession {
         stop()
         isRunning = false
         streaming = ""
+        changed = nil
         library?.save(conversation)
     }
 
@@ -337,6 +381,30 @@ extension ChatSession {
     }
 }
 
+// MARK: What an answer changed
+
+/// The notes and bases an answer changed, and whether the person took the
+/// changes back.
+struct ChangedNotes: Sendable {
+    let changes: [VaultCheckpoint.Change]
+    let store: VaultStore
+    var isUndone = false
+
+    /// The note's title, or its base's name for the base's settings.
+    static func name(of change: VaultCheckpoint.Change) -> String {
+        let path = change.path as NSString
+        let isBase = path.lastPathComponent == VaultLayout.baseConfigFile
+        let name = isBase ? path.deletingLastPathComponent : path.deletingPathExtension
+        return "“\((name as NSString).lastPathComponent)”"
+    }
+
+    var line: String {
+        if isUndone { return String(localized: "Changes undone.") }
+        guard changes.count > 1 else { return String(localized: "Changed \(changes.first.map(Self.name) ?? "").") }
+        return String(localized: "Changed \(changes.count) notes.")
+    }
+}
+
 // MARK: Command-line agents
 
 /// The files a command-line agent wants to change, and with what it asked.
@@ -344,7 +412,7 @@ struct AgentEdits: Sendable {
     var tool: CLITool
     var model: String
     var effort: String?
-    var vault: URL
+    var store: VaultStore
     var files: [String]
     /// The message it asked in.
     var message: UUID
@@ -352,7 +420,7 @@ struct AgentEdits: Sendable {
 
 extension ChatSession {
     /// Asks a command-line agent the last question, in the vault's folder.
-    fileprivate func askAgent(_ tool: CLITool, model: String, effort: String?, vault: URL, canEdit: Bool, prompt: String? = nil) {
+    fileprivate func askAgent(_ tool: CLITool, model: String, effort: String?, store: VaultStore, canEdit: Bool, prompt: String? = nil) {
         let session = conversation.agentSession.flatMap { saved -> String? in
             saved.hasPrefix(tool.id + ":") ? String(saved.dropFirst(tool.id.count + 1)) : nil
         }
@@ -365,16 +433,17 @@ extension ChatSession {
             : "The conversation so far:\n\n" + Self.transcript(of: before) + "\n\n" + question
         let id = conversation.id
         let path = AISettings.shared.paths[tool.id]
-        run(Task.detached { [weak self] in
+        run(in: store, Task.detached { [weak self] in
             guard let executable = await tool.locate(at: path) else {
                 throw ChatError.service(status: 0, message: String(localized: "\(tool.name) isn't installed on this Mac, or isn't where Terminal finds it."))
             }
+            if canEdit { await self?.keepCheckpoint(VaultCheckpoint(of: store), in: id) }
             let agent = CLIAgent(tool: tool, executable: executable, environment: await CLITool.shellEnvironment(),
-                                 vault: vault, model: model, effort: effort, canEdit: canEdit)
+                                 vault: store.root, model: model, effort: effort, canEdit: canEdit)
             let answer = try await agent.respond(to: question, opening: opening, session: session) { [weak self] update in
                 await self?.receiveAgent(update, in: id)
             }
-            await self?.finishAgent(answer, tool: tool, model: model, effort: effort, vault: vault, canEdit: canEdit, in: id)
+            await self?.finishAgent(answer, tool: tool, model: model, effort: effort, store: store, canEdit: canEdit, in: id)
         })
     }
 
@@ -389,7 +458,7 @@ extension ChatSession {
     }
 
     private func finishAgent(
-        _ answer: CLIAgent.Answer, tool: CLITool, model: String, effort: String?, vault: URL, canEdit: Bool, in id: UUID
+        _ answer: CLIAgent.Answer, tool: CLITool, model: String, effort: String?, store: VaultStore, canEdit: Bool, in id: UUID
     ) {
         guard conversation.id == id else { return }
         let message = ChatMessage(role: .assistant, blocks: [.text(answer.text)], steps: answer.steps.isEmpty ? nil : answer.steps)
@@ -400,7 +469,7 @@ extension ChatSession {
         if !canEdit, !answer.deniedEdits.isEmpty {
             var seen = Set<String>()
             let files = answer.deniedEdits.filter { seen.insert($0).inserted }
-            agentEdits = AgentEdits(tool: tool, model: model, effort: effort, vault: vault, files: files, message: message.id)
+            agentEdits = AgentEdits(tool: tool, model: model, effort: effort, store: store, files: files, message: message.id)
         }
     }
 
@@ -409,7 +478,7 @@ extension ChatSession {
         agentEdits = nil
         decisions[edits.message] = apply
         guard apply else { return }
-        askAgent(edits.tool, model: edits.model, effort: edits.effort, vault: edits.vault, canEdit: true,
+        askAgent(edits.tool, model: edits.model, effort: edits.effort, store: edits.store, canEdit: true,
                  prompt: "The person allowed the changes. Make them now, as you said, then say briefly what you changed.")
     }
 }
