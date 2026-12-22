@@ -940,8 +940,7 @@ private struct AIPane: View {
                     let remove = GlassMenu.Item(String(localized: "Remove"), symbol: "trash") { settings.remove(app) }
                     // One Agate finds itself would come back.
                     let canRemove = settings.addedApps.contains(app) && !settings.foundApps.contains(app)
-                    let other = app == .claudeCode ? [otherClaude] : []
-                    row(ModelSource(id: app.id, name: app.name), actions: other + (canRemove ? [change, remove] : [change]))
+                    row(ModelSource(id: app.id, name: app.name), actions: canRemove ? [change, remove] : [change])
                 }
                 if isEntering { newRow(besides: settings.apps.map(\.id)) }
                 if !others.isEmpty {
@@ -956,7 +955,7 @@ private struct AIPane: View {
                 }
             }
             if isEntering, let entry {
-                SourceEntryNote(entry: entry, close: close)
+                SourceEntryNote(entry: entry)
             } else if let look = settings.lastLook {
                 HStack(spacing: 4) {
                     Text(Calendar.current.isDateInToday(look)
@@ -1030,19 +1029,6 @@ private struct AIPane: View {
     }
 
     // MARK: Rows
-
-    /// Claude Code is in Terminal, in the Claude app, or in both: the person
-    /// says which, tried as it is picked.
-    private var otherClaude: GlassMenu.Item {
-        let isInApp = AISettings.shared.paths[CLITool.claudeCode.id] == CLITool.claudeApp
-        let title = isInApp ? String(localized: "Use the One in Terminal") : String(localized: "Use the One in the Claude App")
-        return GlassMenu.Item(title, symbol: isInApp ? "apple.terminal" : "macwindow") {
-            let new = SourceEntry(.app(.claudeCode))
-            new.text = isInApp ? "" : CLITool.claudeApp
-            open(new)
-            new.save { close() }
-        }
-    }
 
     private func open(_ new: SourceEntry) {
         entry?.cancel()
@@ -1123,11 +1109,6 @@ private struct SourceRow: View {
         HStack(spacing: 10) {
             ModelLogo(source: source)
             Text(source.name)
-            if settings.paths[source.id] == CLITool.claudeApp {
-                Text("In the Claude app")
-                    .font(Theme.small)
-                    .foregroundStyle(Theme.secondaryText)
-            }
             if let error = settings.modelErrors[source.id], settings.isOn(source.id) {
                 Text(error)
                     .font(Theme.small)

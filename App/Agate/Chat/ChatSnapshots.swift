@@ -46,7 +46,7 @@ extension SnapshotMode {
             NSApp.appearance = NSAppearance(named: appearance)
             await settingsPage("settings-1-\(mode)")
             await settingsPage("settings-2-add-key-\(mode)", adding: SourceEntry(.key(ChatProvider.presets[1])))
-            for menu in ["app", "key", "server", "anthropic", "claude-code"] {
+            for menu in ["app", "key", "server", "anthropic"] {
                 await settingsPage("settings-8-menu-\(menu)-\(mode)", menu: menu)
             }
             await sheet("settings-3-find-\(mode)", FindAppsSheet())
