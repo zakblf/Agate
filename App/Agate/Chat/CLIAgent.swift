@@ -57,16 +57,18 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The models it is offered with: its own default, then the ones it
-    /// takes by name.
-    var models: [ChatModelInfo] {
-        switch self {
-        case .claudeCode:
-            [ChatModelInfo(id: "default", name: "Claude Code"), ChatModelInfo(id: "opus", name: "Claude Code · Opus"),
-             ChatModelInfo(id: "sonnet", name: "Claude Code · Sonnet"), ChatModelInfo(id: "haiku", name: "Claude Code · Haiku")]
-        default:
-            [ChatModelInfo(id: "default", name: name)]
-        }
+    /// The models it is offered with until it has said its own: the one it
+    /// is set to.
+    var models: [ChatModelInfo] { [ChatModelInfo(id: "default", name: name, isDefault: true)] }
+
+    /// The models it says it has, with the person's account.
+    func askModels(at place: String?) async throws -> [ChatModelInfo] {
+        guard let executable = await locate(at: place) else { return [] }
+        // Not in the person's folders: it only has to start.
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Agate Models")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try await CLIAgent(tool: self, executable: executable, environment: Self.shellEnvironment(),
+                                  vault: folder, model: "default", canEdit: false).models()
     }
 
     /// Where it is installed: at `place` when the person gave one, a path
@@ -148,6 +150,8 @@ struct CLIAgent: Sendable {
     let environment: [String: String]
     let vault: URL
     let model: String
+    /// How hard the model thinks; nil leaves it as the agent has it.
+    var effort: String?
     /// Whether it may write in the vault. Not, it reads only, and says what
     /// it would change.
     let canEdit: Bool
@@ -182,7 +186,7 @@ struct CLIAgent: Sendable {
     ) async throws -> Answer {
         if let start = tool.protocolArguments {
             let turn = ACPTurn(folder: vault, question: prompt, opening: Self.instructions + "\n\n" + opening,
-                               session: session, canEdit: canEdit)
+                               session: session, canEdit: canEdit, model: model == "default" ? nil : model, effort: effort)
             return try await respond(turn, start: start, update: update)
         }
         let prompt = session == nil ? opening : prompt
@@ -287,6 +291,58 @@ struct CLIAgent: Sendable {
         }
     }
 
+    /// The models the agent says it has: it is started, asked, and told to
+    /// go. No question is asked of a model.
+    func models() async throws -> [ChatModelInfo] {
+        let process = Process()
+        process.currentDirectoryURL = vault
+        process.environment = environment
+        let query: ModelQuery
+        if let start = tool.protocolArguments {
+            query = ModelQuery(.agent(folder: vault))
+            process.executableURL = URL(filePath: "/usr/bin/sandbox-exec")
+            process.arguments = ["-p", closedFolders(), executable.path] + start
+        } else {
+            query = ModelQuery(tool == .codex ? .codex : .claudeCode)
+            process.executableURL = executable
+            process.arguments = tool == .codex ? ["app-server"]
+                : ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+        }
+        let input = Pipe()
+        let output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let running = RunningProcess(process)
+        let writer = input.fileHandleForWriting
+        _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+        // One that never answers is not waited for.
+        let limit = Task.detached {
+            try await Task.sleep(for: .seconds(30))
+            running.terminate()
+        }
+        defer {
+            limit.cancel()
+            // Its input closed, it goes by itself; told to if it doesn't.
+            try? writer.close()
+            Task.detached {
+                try? await Task.sleep(for: .seconds(2))
+                running.terminate()
+            }
+        }
+        try writer.write(contentsOf: Data((query.start() + "\n").utf8))
+        for try await line in output.fileHandleForReading.bytes.lines {
+            switch query.read(line) {
+            case .send(let lines): try writer.write(contentsOf: Data((lines.joined(separator: "\n") + "\n").utf8))
+            case .models(let models): return models
+            case .failed(let why): throw ChatError.service(status: 0, message: why)
+            case nil: break
+            }
+        }
+        return []
+    }
+
     /// The folders the agent can't write in, held by the system whatever
     /// the agent does: these agents ask before they change a file, or not,
     /// as they are set. The person's own folders always, and the vault
@@ -324,12 +380,14 @@ struct CLIAgent: Sendable {
                              "--permission-mode", canEdit ? "acceptEdits" : "default",
                              "--allowedTools", "Read,Glob,Grep"]
             if model != "default" { arguments += ["--model", model] }
+            if let effort { arguments += ["--effort", effort] }
             if let session { arguments += ["--resume", session] }
             return arguments
         case .codex:
             var arguments = ["exec", "--json", "--skip-git-repo-check", "-C", vault.path,
                              "--sandbox", canEdit ? "workspace-write" : "read-only"]
             if model != "default" { arguments += ["-m", model] }
+            if let effort { arguments += ["-c", "model_reasoning_effort=\"\(effort)\""] }
             // Codex has no flag for instructions: they open the first
             // question.
             let text = session == nil ? Self.instructions + "\n\n" + prompt : prompt

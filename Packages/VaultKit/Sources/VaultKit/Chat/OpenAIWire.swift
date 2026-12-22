@@ -18,7 +18,16 @@ enum OpenAIWire {
             guard let id = model["id"]?.string?.replacingOccurrences(of: "models/", with: "") else { return nil }
             let lowercased = id.lowercased()
             guard !skipped.contains(where: { lowercased.contains($0) }) else { return nil }
-            return ChatModelInfo(id: id, name: model["name"]?.string ?? model["display_name"]?.string)
+            // Only OpenRouter says how hard each can think, the most first;
+            // null when it takes any.
+            let thinking = model["reasoning"]
+            let efforts: [String] = switch thinking?["supported_efforts"] {
+            case .array(let listed): listed.compactMap(\.string).reversed()
+            case .null: ["low", "medium", "high"]
+            default: []
+            }
+            return ChatModelInfo(id: id, name: model["name"]?.string ?? model["display_name"]?.string,
+                                 efforts: efforts, defaultEffort: thinking?["default_effort"]?.string)
         }
     }
 
@@ -46,6 +55,7 @@ enum OpenAIWire {
                 ]
             })
         }
+        if let effort = chat.effort { body["reasoning"] = ["effort": .string(effort)] }
         request.httpBody = Data(ToolValue.object(body).json().utf8)
         return request
     }

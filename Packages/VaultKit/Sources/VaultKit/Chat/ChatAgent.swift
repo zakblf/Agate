@@ -10,15 +10,17 @@ import Foundation
 public struct ChatAgent: Sendable {
     public var client: ChatClient
     public var model: String
+    public var effort: String?
     public var tools: AgateTools
     public var asksBeforeChanging: Bool
     /// The most requests one question makes, should a model go round and
     /// round.
     public var maxSteps = 40
 
-    public init(client: ChatClient, model: String, tools: AgateTools, asksBeforeChanging: Bool = true) {
+    public init(client: ChatClient, model: String, effort: String? = nil, tools: AgateTools, asksBeforeChanging: Bool = true) {
         self.client = client
         self.model = model
+        self.effort = effort
         self.tools = tools
         self.asksBeforeChanging = asksBeforeChanging
     }
@@ -57,7 +59,7 @@ public struct ChatAgent: Sendable {
         var messages = conversation
         for _ in 0..<maxSteps {
             try Task.checkCancellation()
-            let request = ChatRequest(model: model, system: Self.system, messages: messages, tools: AgateTools.definitions)
+            let request = ChatRequest(model: model, effort: effort, system: Self.system, messages: messages, tools: AgateTools.definitions)
             var answer: (message: ChatMessage, stop: ChatStop)?
             for try await event in client.stream(request) {
                 switch event {

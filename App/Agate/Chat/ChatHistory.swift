@@ -100,7 +100,6 @@ struct ChatHistoryView: View {
     @Environment(AppModel.self) private var model
     let chat: ChatSession
     var isMenu = false
-    @FocusState private var isSearching: Bool
 
     /// As a menu.
     private static let width: CGFloat = 320
@@ -126,7 +125,7 @@ struct ChatHistoryView: View {
                 .padding(8)
                 .frame(width: Self.width)
                 .background(OutsideEvents(close: history.close))
-                .glassEffect(.regular, in: .rect(cornerRadius: ChatComposer.height / 2 + 8, style: .continuous))
+                .glassEffect(.regular, in: .rect(cornerRadius: GlassSearch.height / 2 + 8, style: .continuous))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(String(localized: "All Chats"))
         } else {
@@ -192,28 +191,12 @@ struct ChatHistoryView: View {
 
     private func search(_ chats: [ChatConversation]) -> some View {
         @Bindable var history = chat.history
-        return HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.tertiaryText)
-            TextField(String(localized: "Search Chats"), text: $history.query)
-                .textFieldStyle(.plain)
-                .font(.system(size: ChatField.fontSize))
-                .focused($isSearching)
-                .onChange(of: history.query) { history.selection = nil }
-                .onKeyPress(.upArrow) { history.move(-1, in: chats); return .handled }
-                .onKeyPress(.downArrow) { history.move(1, in: chats); return .handled }
-                .onSubmit {
-                    if let picked = chats.first(where: { $0.id == history.selection }) ?? chats.first { open(picked) }
-                }
-                .onExitCommand { history.close() }
-        }
-        .padding(.horizontal, 13)
-        .frame(height: ChatComposer.height)
-        .glassEffect(.regular, in: .capsule)
-        .contentShape(.capsule)
-        .onTapGesture { isSearching = true }
-        .onAppear { isSearching = true }
+        return GlassSearch(
+            prompt: String(localized: "Search Chats"), text: $history.query,
+            move: { history.move($0, in: chats) },
+            pick: { if let picked = chats.first(where: { $0.id == history.selection }) ?? chats.first { open(picked) } },
+            close: history.close)
+            .onChange(of: history.query) { history.selection = nil }
     }
 
     private func open(_ conversation: ChatConversation) {

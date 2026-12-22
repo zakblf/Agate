@@ -64,7 +64,12 @@ extension SnapshotMode {
             await shoot("chat-12-arrange-\(mode)")
             windowModel.chat.shortcuts.isArranging = false
             windowModel.chat.models.toggle()
+            windowModel.chat.models.selection = ChatModelRef(provider: CLITool.claudeCode.id, model: "fable")
             await shoot("chat-15-models-\(mode)")
+            windowModel.chat.models.filter = .api
+            await shoot("chat-19-models-api-\(mode)")
+            windowModel.chat.models.query = "opus"
+            await shoot("chat-20-models-search-\(mode)")
             windowModel.chat.models.close()
             windowModel.chat.history.toggle()
             await shoot("chat-16-history-\(mode)")
@@ -131,14 +136,20 @@ extension SnapshotMode {
         let anthropic = ChatProvider.presets[0]
         let ollama = ChatProvider(id: "custom-preview", name: "Ollama", format: .openAI,
                                   baseURL: URL(string: "http://localhost:11434/v1")!, needsKey: false)
-        let opus = ChatModelInfo(id: "claude-opus-5-6", name: "Claude Opus 5.6")
-        let reference = ChatModelRef(provider: anthropic.id, model: opus.id)
+        let levels = ["low", "medium", "high", "xhigh", "max"]
+        func model(_ id: String, _ name: String, isDefault: Bool = false) -> ChatModelInfo {
+            ChatModelInfo(id: id, name: name, efforts: levels, isDefault: isDefault)
+        }
+        let reference = ChatModelRef(provider: CLITool.claudeCode.id, model: "opus")
         AISettings.shared.preview(
             providers: [anthropic, ollama], apps: [.claudeCode, .codex],
-            models: [anthropic.id: [opus, ChatModelInfo(id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6"),
-                                    ChatModelInfo(id: "claude-haiku-5-5", name: "Claude Haiku 5.5")],
+            models: [CLITool.claudeCode.id: [model("opus", "Opus 5.6", isDefault: true), model("fable", "Fable 5.2"),
+                                             model("sonnet", "Sonnet 5.6"), model("haiku", "Haiku 5.5")],
+                     anthropic.id: [model("claude-opus-5-6", "Claude Opus 5.6"), model("claude-haiku-5-5", "Claude Haiku 5.5")],
                      ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")]],
-            model: reference)
+            model: reference,
+            favorites: [reference, ChatModelRef(provider: ollama.id, model: "qwen3")],
+            efforts: [reference: "high"])
         return reference
     }
 

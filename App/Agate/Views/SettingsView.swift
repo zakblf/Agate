@@ -923,7 +923,7 @@ private struct AIPane: View {
     private var apps: some View {
         let settings = AISettings.shared
         let refresh = SettingsGroupAction(title: String(localized: "Refresh"), symbol: "arrow.clockwise", isRunning: settings.isLooking) {
-            Task { await settings.lookForApps() }
+            Task { await settings.refresh() }
         }
         let others = CLITool.allCases.filter { !settings.apps.contains($0) }
         var isEntering = false

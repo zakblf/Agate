@@ -60,7 +60,7 @@ struct ChatComposer: View {
                 .frame(height: 0)
                 .overlay(alignment: .bottomLeading) {
                     if models.isShown {
-                        ModelList(picker: models)
+                        ModelList(picker: models, width: min(ModelList.width, window.chatWidth - 24))
                             .fixedSize()
                             .padding(.bottom, 8)
                             .transition(.opacity)
@@ -213,9 +213,9 @@ private struct ModelButton: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .circle)
-        .help(settings.modelName.map { String(localized: "Model: \($0)") } ?? String(localized: "Model"))
+        .help(settings.modelTitle.map { String(localized: "Model: \($0)") } ?? String(localized: "Model"))
         .accessibilityLabel(String(localized: "Model"))
-        .accessibilityValue(settings.modelName ?? "")
+        .accessibilityValue(settings.modelTitle ?? "")
     }
 }
 

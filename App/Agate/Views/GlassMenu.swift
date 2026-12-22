@@ -13,10 +13,45 @@ extension View {
             .contentShape(.rect)
     }
 
-    func glassMenuPanel() -> some View {
+    func glassMenuPanel(width: CGFloat = GlassMenu.width, radius: CGFloat = 18) -> some View {
         padding(GlassMenu.padding)
-            .frame(width: GlassMenu.width)
-            .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+            .frame(width: width)
+            .glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// The search on top of a list, in a capsule of glass: it has the keys as
+/// soon as it shows, and leaves the arrows, Return and Escape to the list.
+struct GlassSearch: View {
+    let prompt: String
+    @Binding var text: String
+    let move: (Int) -> Void
+    let pick: () -> Void
+    let close: () -> Void
+    @FocusState private var isFocused: Bool
+
+    static let height: CGFloat = 36
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.tertiaryText)
+            TextField(prompt, text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13.5))
+                .focused($isFocused)
+                .onKeyPress(.upArrow) { move(-1); return .handled }
+                .onKeyPress(.downArrow) { move(1); return .handled }
+                .onSubmit(pick)
+                .onExitCommand(perform: close)
+        }
+        .padding(.horizontal, 13)
+        .frame(height: Self.height)
+        .glassEffect(.regular, in: .capsule)
+        .contentShape(.capsule)
+        .onTapGesture { isFocused = true }
+        .onAppear { isFocused = true }
     }
 }
 

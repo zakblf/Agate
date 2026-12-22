@@ -249,9 +249,9 @@ private struct GrowingPage: Shape {
 
 // MARK: Header
 
-/// Hide on the left, or back to the chat from the list of them all; New
-/// Chat, All Chats and Open as Page, or back to the card, in one capsule on
-/// the right. All of glass, over what scrolls.
+/// Hide on the left, in a circle of glass, or back to the chat from the
+/// list of them all; New Chat, All Chats and Open as Page, or back to the
+/// card, on the right, their symbols alone.
 private struct ChatHeader: View {
     @Environment(WindowModel.self) private var window
     let chat: ChatSession
@@ -294,8 +294,6 @@ private struct ChatHeader: View {
                     window.isChatWide.toggle()
                 }
             }
-            .padding(.horizontal, 3)
-            .glassEffect(.regular.interactive(), in: .capsule)
         }
         .padding(Self.inset)
     }

@@ -31,12 +31,20 @@ public struct ACPTurn: Sendable {
     /// said before.
     private let opening: String
     private let canEdit: Bool
+    /// The model and the effort to answer with; nil leaves the agent's.
+    private let model: String?
+    private let effort: String?
 
-    private enum Stage { case starting, opening, resuming, asking, done }
+    private enum Stage { case starting, opening, resuming, setting, asking, done }
     private var stage = Stage.starting
     /// The request waited for.
     private var request = 0
     private var message: String?
+    /// What to ask once the session is set: the opening, or the question.
+    private var asked = ""
+    /// The settings asked for, once each.
+    private var isModelAsked = false
+    private var isEffortAsked = false
     /// Whether it used a tool since it last wrote.
     private var hasWorked = false
     /// The tool calls told of, by id, with what is known of them.
@@ -49,23 +57,25 @@ public struct ACPTurn: Sendable {
         var isTold = false
     }
 
-    public init(folder: URL, question: String, opening: String, session: String?, canEdit: Bool) {
+    public init(folder: URL, question: String, opening: String, session: String?, canEdit: Bool, model: String? = nil, effort: String? = nil) {
         self.folder = folder
         self.question = question
         self.opening = opening
         self.session = session
         self.canEdit = canEdit
+        self.model = model
+        self.effort = effort
     }
 
     /// The first line to write.
-    public mutating func start() -> String {
-        ask("initialize", [
-            "protocolVersion": 1,
-            // It reads and writes the files itself.
-            "clientCapabilities": ["fs": ["readTextFile": false, "writeTextFile": false], "terminal": false],
-            "clientInfo": ["name": "agate", "title": "Agate", "version": "1"],
-        ])
-    }
+    public mutating func start() -> String { ask("initialize", Self.introduction) }
+
+    static let introduction: [String: ToolValue] = [
+        "protocolVersion": 1,
+        // It reads and writes the files itself.
+        "clientCapabilities": ["fs": ["readTextFile": false, "writeTextFile": false], "terminal": false],
+        "clientInfo": ["name": "agate", "title": "Agate", "version": "1"],
+    ]
 
     /// The line that asks it to stop.
     public var cancellation: String? {
@@ -109,9 +119,13 @@ public struct ACPTurn: Sendable {
                 return [.failed("The agent did not open a session.")]
             }
             session = id
-            return [prompt(opening)]
+            asked = opening
+            return [configure(ACPSettings(result))]
         case .resuming:
-            return [prompt(question)]
+            asked = question
+            return [configure(ACPSettings(result))]
+        case .setting:
+            return [configure(ACPSettings(result))]
         case .asking:
             stage = .done
             if text.isEmpty, result?["stopReason"]?.string == "refusal" { return [.failed("The agent refused to answer.")] }
@@ -119,6 +133,32 @@ public struct ACPTurn: Sendable {
         case .done:
             return []
         }
+    }
+
+    /// Asks for the model, then for the effort, each when the agent offers
+    /// it and has another; then the question. What an agent can't set, it
+    /// keeps as its own.
+    private mutating func configure(_ settings: ACPSettings) -> Event {
+        let session: ToolValue = .string(session ?? "")
+        if !isModelAsked {
+            isModelAsked = true
+            if let model, settings.model != model, settings.models.contains(where: { $0.id == model }) {
+                stage = .setting
+                guard let option = settings.modelOption else {
+                    isEffortAsked = true
+                    return .send(ask("session/set_model", ["sessionId": session, "modelId": .string(model)]))
+                }
+                return .send(ask("session/set_config_option", ["sessionId": session, "configId": .string(option), "value": .string(model)]))
+            }
+        }
+        if !isEffortAsked {
+            isEffortAsked = true
+            if let effort, let option = settings.effortOption, settings.effort != effort, settings.efforts.contains(effort) {
+                stage = .setting
+                return .send(ask("session/set_config_option", ["sessionId": session, "configId": .string(option), "value": .string(effort)]))
+            }
+        }
+        return prompt(asked)
     }
 
     private mutating func open() -> Event {

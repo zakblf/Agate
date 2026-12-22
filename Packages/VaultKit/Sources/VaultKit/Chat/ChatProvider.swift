@@ -48,14 +48,25 @@ public struct ChatProvider: Codable, Sendable, Identifiable, Hashable {
     }
 }
 
-/// A model a provider lists.
-public struct ChatModelInfo: Sendable, Hashable, Identifiable {
+/// A model an app or a provider lists.
+public struct ChatModelInfo: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var name: String
+    /// How hard it can be asked to think, from the least to the most, in
+    /// its own words: `low`, `medium`, `high`, `xhigh`… Empty when it has
+    /// no such setting, or doesn't say.
+    public var efforts: [String]
+    /// The effort it has when none is asked, if it says.
+    public var defaultEffort: String?
+    /// Whether it is the one its app uses when none is asked.
+    public var isDefault: Bool
 
-    public init(id: String, name: String? = nil) {
+    public init(id: String, name: String? = nil, efforts: [String] = [], defaultEffort: String? = nil, isDefault: Bool = false) {
         self.id = id
         self.name = name ?? id
+        self.efforts = efforts
+        self.defaultEffort = defaultEffort
+        self.isDefault = isDefault
     }
 }
 
@@ -63,12 +74,15 @@ public struct ChatModelInfo: Sendable, Hashable, Identifiable {
 /// is told of Agate, and the tools it may call.
 public struct ChatRequest: Sendable {
     public var model: String
+    /// How hard the model thinks; nil leaves it to the model.
+    public var effort: String?
     public var system: String
     public var messages: [ChatMessage]
     public var tools: [ToolDefinition]
 
-    public init(model: String, system: String, messages: [ChatMessage], tools: [ToolDefinition]) {
+    public init(model: String, effort: String? = nil, system: String, messages: [ChatMessage], tools: [ToolDefinition]) {
         self.model = model
+        self.effort = effort
         self.system = system
         self.messages = messages
         self.tools = tools
@@ -131,8 +145,29 @@ public struct ChatClient: Sendable {
         let (data, response) = try await session.data(for: request)
         try Self.check(response, body: data)
         let value = try ToolValue.parse(data)
-        let models = provider.format == .anthropic ? AnthropicWire.models(from: value) : OpenAIWire.models(from: value)
+        var models = provider.format == .anthropic ? AnthropicWire.models(from: value) : OpenAIWire.models(from: value)
+        if !provider.needsKey { models = await withOllamaEfforts(models) }
         return models.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// `models` with the efforts Ollama knows of each, which its list
+    /// leaves out. Another server has no such thing to say, and is asked
+    /// once.
+    private func withOllamaEfforts(_ models: [ChatModelInfo]) async -> [ChatModelInfo] {
+        guard provider.baseURL.lastPathComponent == "v1" else { return models }
+        let url = provider.baseURL.deletingLastPathComponent().appending(path: "api/show")
+        var models = models
+        for index in models.indices {
+            var request = URLRequest(url: url, timeoutInterval: 5)
+            request.httpMethod = "POST"
+            request.httpBody = Data(ToolValue.object(["model": .string(models[index].id)]).json().utf8)
+            guard let (data, response) = try? await session.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200, let value = try? ToolValue.parse(data) else { break }
+            // `true` and `false` where it only thinks or not.
+            models[index].efforts = (value["thinking"]?["values"]?.array ?? []).compactMap(\.string)
+            models[index].defaultEffort = value["thinking"]?["default"]?.string
+        }
+        return models
     }
 
     /// The model's answer to `request`, as it comes.

@@ -130,12 +130,13 @@ final class ChatSession {
         library = model.chats
 
         if let tool = settings.agent(id: ref.provider) {
-            askAgent(tool, model: ref.model, vault: store.root, canEdit: !settings.asksBeforeChanging)
+            askAgent(tool, model: ref.model, effort: settings.effort(of: ref), vault: store.root, canEdit: !settings.asksBeforeChanging)
             return
         }
         guard let provider = settings.provider(id: ref.provider) else { return }
         let tools = AgateTools(store: store, index: index, refreshesIndex: true, history: NoteHistory(store: store))
-        let agent = ChatAgent(client: settings.client(for: provider), model: ref.model, tools: tools, asksBeforeChanging: settings.asksBeforeChanging)
+        let agent = ChatAgent(client: settings.client(for: provider), model: ref.model, effort: settings.effort(of: ref),
+                              tools: tools, asksBeforeChanging: settings.asksBeforeChanging)
         let messages = conversation.messages
         let id = conversation.id
         // Off the main thread: the tools read and write files.
@@ -342,6 +343,7 @@ extension ChatSession {
 struct AgentEdits: Sendable {
     var tool: CLITool
     var model: String
+    var effort: String?
     var vault: URL
     var files: [String]
     /// The message it asked in.
@@ -350,7 +352,7 @@ struct AgentEdits: Sendable {
 
 extension ChatSession {
     /// Asks a command-line agent the last question, in the vault's folder.
-    fileprivate func askAgent(_ tool: CLITool, model: String, vault: URL, canEdit: Bool, prompt: String? = nil) {
+    fileprivate func askAgent(_ tool: CLITool, model: String, effort: String?, vault: URL, canEdit: Bool, prompt: String? = nil) {
         let session = conversation.agentSession.flatMap { saved -> String? in
             saved.hasPrefix(tool.id + ":") ? String(saved.dropFirst(tool.id.count + 1)) : nil
         }
@@ -368,11 +370,11 @@ extension ChatSession {
                 throw ChatError.service(status: 0, message: String(localized: "\(tool.name) isn't installed on this Mac, or isn't where Terminal finds it."))
             }
             let agent = CLIAgent(tool: tool, executable: executable, environment: await CLITool.shellEnvironment(),
-                                 vault: vault, model: model, canEdit: canEdit)
+                                 vault: vault, model: model, effort: effort, canEdit: canEdit)
             let answer = try await agent.respond(to: question, opening: opening, session: session) { [weak self] update in
                 await self?.receiveAgent(update, in: id)
             }
-            await self?.finishAgent(answer, tool: tool, model: model, vault: vault, canEdit: canEdit, in: id)
+            await self?.finishAgent(answer, tool: tool, model: model, effort: effort, vault: vault, canEdit: canEdit, in: id)
         })
     }
 
@@ -386,7 +388,9 @@ extension ChatSession {
         }
     }
 
-    private func finishAgent(_ answer: CLIAgent.Answer, tool: CLITool, model: String, vault: URL, canEdit: Bool, in id: UUID) {
+    private func finishAgent(
+        _ answer: CLIAgent.Answer, tool: CLITool, model: String, effort: String?, vault: URL, canEdit: Bool, in id: UUID
+    ) {
         guard conversation.id == id else { return }
         let message = ChatMessage(role: .assistant, blocks: [.text(answer.text)], steps: answer.steps.isEmpty ? nil : answer.steps)
         conversation.messages.append(message)
@@ -396,7 +400,7 @@ extension ChatSession {
         if !canEdit, !answer.deniedEdits.isEmpty {
             var seen = Set<String>()
             let files = answer.deniedEdits.filter { seen.insert($0).inserted }
-            agentEdits = AgentEdits(tool: tool, model: model, vault: vault, files: files, message: message.id)
+            agentEdits = AgentEdits(tool: tool, model: model, effort: effort, vault: vault, files: files, message: message.id)
         }
     }
 
@@ -405,7 +409,7 @@ extension ChatSession {
         agentEdits = nil
         decisions[edits.message] = apply
         guard apply else { return }
-        askAgent(edits.tool, model: edits.model, vault: edits.vault, canEdit: true,
+        askAgent(edits.tool, model: edits.model, effort: edits.effort, vault: edits.vault, canEdit: true,
                  prompt: "The person allowed the changes. Make them now, as you said, then say briefly what you changed.")
     }
 }

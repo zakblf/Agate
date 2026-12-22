@@ -116,4 +116,30 @@ struct ACPTurnTests {
         #expect(reply["error"]?["code"]?.number == -32601)
         #expect(other.read(#"{"jsonrpc":"2.0","id":3,"error":{"code":-32603,"message":"Out of credits"}}"#) == [.failed("Out of credits")])
     }
+
+    @Test func theModelThenTheEffortAreSetBeforeTheQuestion() throws {
+        func options(_ model: String, _ effort: String) -> String {
+            #""configOptions":[{"id":"m","category":"model","type":"select","currentValue":"\#(model)","options":[{"group":"g","name":"G","options":[{"value":"fast","name":"Fast"},{"value":"deep","name":"Deep"}]}]},{"id":"t","category":"thought_level","type":"select","currentValue":"\#(effort)","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]"#
+        }
+        var turn = ACPTurn(folder: vault, question: "Which?", opening: "Which?", session: nil, canEdit: false, model: "deep", effort: "high")
+        _ = turn.start()
+        _ = turn.read(#"{"jsonrpc":"2.0","id":1,"result":{}}"#)
+        let model = try sent(turn.read(#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1",\#(options("fast", "low"))}}"#))
+        #expect(model["method"]?.string == "session/set_config_option")
+        #expect(model["params"]?["configId"]?.string == "m")
+        #expect(model["params"]?["value"]?.string == "deep")
+        let effort = try sent(turn.read(#"{"jsonrpc":"2.0","id":3,"result":{\#(options("deep", "low"))}}"#))
+        #expect(effort["params"]?["configId"]?.string == "t")
+        #expect(effort["params"]?["value"]?.string == "high")
+        let prompt = try sent(turn.read(#"{"jsonrpc":"2.0","id":4,"result":{\#(options("deep", "high"))}}"#))
+        #expect(prompt["method"]?.string == "session/prompt")
+    }
+
+    @Test func aModelItNoLongerHasIsNotAsked() throws {
+        var turn = ACPTurn(folder: vault, question: "Which?", opening: "Which?", session: nil, canEdit: false, model: "gone", effort: "high")
+        _ = turn.start()
+        _ = turn.read(#"{"jsonrpc":"2.0","id":1,"result":{}}"#)
+        let prompt = try sent(turn.read(#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}"#))
+        #expect(prompt["method"]?.string == "session/prompt")
+    }
 }

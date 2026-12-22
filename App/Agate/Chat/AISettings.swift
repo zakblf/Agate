@@ -74,10 +74,25 @@ final class AISettings {
         didSet { save(model, as: "ai.model") }
     }
 
-    /// The models each provider offers, by provider id, once asked.
-    private(set) var models: [String: [ChatModelInfo]] = [:]
+    /// The models each app and provider offers, by its id: as it last said,
+    /// so the list is there at once.
+    private(set) var models: [String: [ChatModelInfo]] {
+        didSet { save(models, as: "ai.models") }
+    }
     /// What went wrong asking a provider for its models.
     private(set) var modelErrors: [String: String] = [:]
+    /// Those asked for their models since Agate opened.
+    @ObservationIgnored private var asked: Set<String> = []
+
+    /// The models the person starred, the last one last.
+    private(set) var favorites: [ChatModelRef] {
+        didSet { save(favorites, as: "ai.favorites") }
+    }
+
+    /// How hard each model was asked to think; the others think as they do.
+    private(set) var efforts: [ChatModelRef: String] {
+        didSet { save(efforts, as: "ai.efforts") }
+    }
 
     private init() {
         isOn = defaults.object(forKey: "ai.isOn") as? Bool ?? true
@@ -90,7 +105,10 @@ final class AISettings {
         paths = Self.load([String: String].self, "ai.paths") ?? [:]
         turnedOff = Self.load(Set<String>.self, "ai.turnedOff") ?? []
         model = Self.load(ChatModelRef.self, "ai.model")
-        for app in CLITool.allCases { models[app.id] = app.models }
+        favorites = Self.load([ChatModelRef].self, "ai.favorites") ?? []
+        efforts = Self.load([ChatModelRef: String].self, "ai.efforts") ?? [:]
+        let known = Self.load([String: [ChatModelInfo]].self, "ai.models") ?? [:]
+        models = known.merging(CLITool.allCases.map { ($0.id, $0.models) }) { known, _ in known }
     }
 
     func isOn(_ source: String) -> Bool { !turnedOff.contains(source) }
@@ -151,6 +169,13 @@ final class AISettings {
         pickModelIfNeeded()
     }
 
+    /// Looks for apps again, and asks each what models it has now.
+    func refresh() async {
+        asked = []
+        await lookForApps()
+        await loadModels()
+    }
+
     /// Stops looking, and forgets what was found. What the person added,
     /// the chats and the keys stay.
     func stopFindingApps() {
@@ -166,7 +191,8 @@ final class AISettings {
     private func pickModelIfNeeded() {
         guard !isReady else { return }
         if let app = agents.first {
-            model = ChatModelRef(provider: app.id, model: "default")
+            let list = models[app.id] ?? []
+            model = ChatModelRef(provider: app.id, model: (list.first(where: \.isDefault) ?? list.first)?.id ?? "default")
             return
         }
         model = nil
@@ -185,7 +211,8 @@ final class AISettings {
     /// For screenshots: providers and agents as if added, no key asked.
     @ObservationIgnored var isPreview = false
 
-    func preview(providers: [ChatProvider], apps: [CLITool], models: [String: [ChatModelInfo]], model: ChatModelRef?) {
+    func preview(providers: [ChatProvider], apps: [CLITool], models: [String: [ChatModelInfo]], model: ChatModelRef?,
+                 favorites: [ChatModelRef] = [], efforts: [ChatModelRef: String] = [:]) {
         isPreview = true
         self.providers = providers
         findsApps = !apps.isEmpty
@@ -193,9 +220,10 @@ final class AISettings {
         addedApps = []
         turnedOff = []
         lastLook = apps.isEmpty ? nil : Date()
-        self.models = models
-        for app in CLITool.allCases { self.models[app.id] = app.models }
+        self.models = models.merging(CLITool.allCases.map { ($0.id, $0.models) }) { given, _ in given }
         self.model = model
+        self.favorites = favorites
+        self.efforts = efforts
     }
     #endif
 
@@ -238,17 +266,41 @@ final class AISettings {
         pickModelIfNeeded()
     }
 
-    /// Asks each provider for its models, once, for the model picker.
+    /// Asks each app and provider for its models, all at once, once since
+    /// Agate opened: what they offer changes, and by account.
     func loadModels() async {
-        for provider in providers where isOn(provider.id) && models[provider.id] == nil {
-            do {
-                models[provider.id] = try await client(for: provider).models()
-                modelErrors[provider.id] = nil
-            } catch {
-                modelErrors[provider.id] = error.localizedDescription
-            }
+        #if DEBUG || SCRIPTED_RUNS
+        if isPreview { return }
+        #endif
+        let apps = agents.filter { !asked.contains($0.id) }
+        let services = providers.filter { isOn($0.id) && !asked.contains($0.id) }
+        asked.formUnion(apps.map(\.id) + services.map(\.id))
+        await withTaskGroup(of: Void.self) { group in
+            for app in apps { group.addTask { await self.askModels(of: app) } }
+            for provider in services { group.addTask { await self.askModels(of: provider) } }
         }
         pickModelIfNeeded()
+    }
+
+    private func askModels(of provider: ChatProvider) async {
+        do {
+            models[provider.id] = try await client(for: provider).models()
+            modelErrors[provider.id] = nil
+        } catch {
+            modelErrors[provider.id] = error.localizedDescription
+            asked.remove(provider.id)
+        }
+    }
+
+    /// An app that can't say keeps the names it is known to take.
+    private func askModels(of app: CLITool) async {
+        guard let list = try? await app.askModels(at: paths[app.id]), !list.isEmpty else { return }
+        models[app.id] = list
+        // The app's own choice is now known by its name.
+        if model?.provider == app.id, let id = model?.model, !list.contains(where: { $0.id == id }),
+           let standard = list.first(where: \.isDefault) ?? list.first {
+            model = ChatModelRef(provider: app.id, model: standard.id)
+        }
     }
 
     func client(for provider: ChatProvider) -> ChatClient {
@@ -261,12 +313,32 @@ final class AISettings {
             + providers.filter { isOn($0.id) }.map { ModelSource(id: $0.id, name: $0.name) }
     }
 
-    /// The name of the model in use, as the picker shows it.
-    var modelName: String? { model.map(name(of:)) }
+    func info(of model: ChatModelRef) -> ChatModelInfo? {
+        models[model.provider]?.first { $0.id == model.model }
+    }
+
+    /// The effort picked for `model`, while it still has it.
+    func effort(of model: ChatModelRef) -> String? {
+        efforts[model].flatMap { info(of: model)?.efforts.contains($0) == true ? $0 : nil }
+    }
+
+    /// Nil leaves the model to its own.
+    func setEffort(_ effort: String?, of model: ChatModelRef) { efforts[model] = effort }
+
+    func toggleFavorite(_ model: ChatModelRef) {
+        if let index = favorites.firstIndex(of: model) { favorites.remove(at: index) } else { favorites.append(model) }
+    }
+
+    /// The model in use and how hard it thinks, when that was picked.
+    var modelTitle: String? {
+        model.map { model in
+            [name(of: model), effort(of: model).map(ModelList.title(ofEffort:))].compactMap(\.self).joined(separator: " · ")
+        }
+    }
 
     /// A model's name, as its provider lists it.
     func name(of model: ChatModelRef) -> String {
-        models[model.provider]?.first { $0.id == model.model }?.name ?? model.model
+        info(of: model)?.name ?? model.model
     }
 
     /// The model a provider is first used with: its best known one, else
@@ -298,6 +370,15 @@ final class AISettings {
 
 /// What the chat can answer with: an app of this Mac or a provider.
 struct ModelSource: Identifiable, Hashable {
+    /// Where its answers come from: an app of this Mac with the person's
+    /// account, a service with their key, or a server of theirs.
+    enum Kind { case app, api, local }
+
     let id: String
     let name: String
+
+    var kind: Kind {
+        if CLITool(rawValue: id) != nil { return .app }
+        return ChatProvider.presets.contains { $0.id == id } ? .api : .local
+    }
 }

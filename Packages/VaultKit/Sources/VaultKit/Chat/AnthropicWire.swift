@@ -21,7 +21,10 @@ enum AnthropicWire {
 
     static func models(from value: ToolValue) -> [ChatModelInfo] {
         (value["data"]?.array ?? []).compactMap { model in
-            model["id"]?.string.map { ChatModelInfo(id: $0, name: model["display_name"]?.string) }
+            guard let id = model["id"]?.string else { return nil }
+            let effort = model["capabilities"]?["effort"]
+            let efforts = ["low", "medium", "high", "xhigh", "max"].filter { effort?[$0]?["supported"]?.bool == true }
+            return ChatModelInfo(id: id, name: model["display_name"]?.string, efforts: efforts)
         }
     }
 
@@ -52,6 +55,7 @@ enum AnthropicWire {
                 ]
             })
         }
+        if let effort = chat.effort { body["output_config"] = ["effort": .string(effort)] }
         if fallbackModels.contains(chat.model) {
             body["fallbacks"] = "default"
             request.setValue(fallbackBeta, forHTTPHeaderField: "anthropic-beta")
