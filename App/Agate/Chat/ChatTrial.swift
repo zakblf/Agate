@@ -3,12 +3,13 @@ import VaultKit
 
 #if DEBUG || SCRIPTED_RUNS
 /// Real questions to the command-line agents of this Mac, with the
-/// person's own accounts (`AGATE_TRY_CHAT`, the agents' ids between
-/// commas), about the demo vault: one to answer, then a change to propose,
-/// allow and undo. What comes back is printed, and shown in screenshots.
-/// It uses the accounts' quota, so it is only run by hand, on a copy.
+/// person's own accounts (`AGATE_TRY_CHAT`, the agents' ids between commas,
+/// each with `=` and its path when it isn't the one Terminal finds), about
+/// the demo vault: one to answer, then a change to propose, allow and undo.
+/// What comes back is printed, and shown in screenshots. It uses the
+/// accounts' quota, so it is only run by hand, on a copy.
 extension SnapshotMode {
-    static func tryChat(_ apps: [CLITool], _ window: NSWindow, windowModel: WindowModel, model: AppModel, output: URL) async {
+    static func tryChat(_ list: String, _ window: NSWindow, windowModel: WindowModel, model: AppModel, output: URL) async {
         guard let store = model.store else { return print("trial: no vault") }
         let picked: [CLITool: ChatModelInfo] = [
             .claudeCode: ChatModelInfo(id: "sonnet", name: "Sonnet", efforts: ["low", "medium", "high"]),
@@ -20,12 +21,18 @@ extension SnapshotMode {
         let chat = windowModel.chat
         let reads = ChatMention(id: "Reads", name: "Reads", isBase: true)
 
-        for app in apps {
+        for entry in list.split(separator: ",") {
+            let parts = entry.split(separator: "=", maxSplits: 1).map(String.init)
+            guard let app = parts.first.flatMap(CLITool.init(rawValue:)) else {
+                print("trial: no app is named \(entry)")
+                continue
+            }
             let info = picked[app] ?? app.models[0]
             let ref = ChatModelRef(provider: app.id, model: info.id)
             AISettings.shared.isOn = true
             AISettings.shared.preview(providers: [], apps: [app], models: [app.id: [info]], model: ref,
                                       efforts: info.efforts.isEmpty ? [:] : [ref: "low"])
+            if parts.count > 1 { AISettings.shared.add(app, at: parts[1]) }
             chat.startNew()
             let start = VaultCheckpoint(of: store)
 
