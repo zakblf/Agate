@@ -833,6 +833,11 @@ private struct AIPane: View {
                         }
                     }
                 }
+                SettingsGroup(title: String(localized: "Agents on This Mac")) {
+                    ForEach(CLITool.allCases) { agent in
+                        AgentRow(agent: agent)
+                    }
+                }
                 SettingsGroup(title: String(localized: "Changes")) {
                     LabeledContent {
                         Toggle("Ask Before Changing Notes", isOn: $settings.asksBeforeChanging)
@@ -872,6 +877,45 @@ private struct ProviderRow: View {
                 Text(models.count == 1 ? String(localized: "1 model") : String(localized: "\(models.count) models"))
             } else {
                 Text(verbatim: provider.baseURL.host() ?? provider.baseURL.absoluteString)
+            }
+        }
+    }
+}
+
+/// Claude Code or Codex, answering in the chat with the person's own
+/// account, in the vault's folder: turned on once found on this Mac.
+private struct AgentRow: View {
+    let agent: CLITool
+    @State private var isLooking = false
+    @State private var error: String?
+
+    var body: some View {
+        let settings = AISettings.shared
+        let isOn = settings.agents.contains(agent)
+        LabeledContent {
+            if isOn {
+                Button("Remove", role: .destructive) { settings.remove(agent) }
+            } else {
+                Button {
+                    isLooking = true
+                    error = nil
+                    Task {
+                        do { try await settings.add(agent) } catch { self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+                        isLooking = false
+                    }
+                } label: {
+                    if isLooking { ProgressView().controlSize(.small) } else { Text("Turn On") }
+                }
+                .disabled(isLooking)
+            }
+        } label: {
+            Text(verbatim: agent.name)
+            if let error {
+                Text(error)
+            } else {
+                Text(agent == .claudeCode
+                     ? "With your Claude account. It works on the vault's files in its own way."
+                     : "With your ChatGPT account. It works on the vault's files in its own way.")
             }
         }
     }

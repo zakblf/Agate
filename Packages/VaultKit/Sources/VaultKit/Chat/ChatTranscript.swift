@@ -14,6 +14,9 @@ public struct ChatConversation: Codable, Sendable, Identifiable, Hashable {
     /// conversation is opened.
     public var model: ChatModelRef?
     public var messages: [ChatMessage]
+    /// When a command-line agent answers (Claude Code, Codex), which keeps
+    /// the conversation itself: the agent, a colon, then its session's id.
+    public var agentSession: String?
 
     public init(id: UUID = UUID(), title: String = "", created: Date = Date(), model: ChatModelRef? = nil, messages: [ChatMessage] = []) {
         self.id = id
@@ -61,13 +64,17 @@ public struct ChatMessage: Codable, Sendable, Identifiable, Hashable {
     /// before the question and not shown in the chat: "the base Reads, in
     /// its Table view".
     public var context: String?
+    /// What a command-line agent did on the way to the answer, one line
+    /// each: shown, never sent back, as the agent keeps it itself.
+    public var steps: [String]?
 
-    public init(id: UUID = UUID(), role: Role, blocks: [ChatBlock], native: ToolValue? = nil, context: String? = nil) {
+    public init(id: UUID = UUID(), role: Role, blocks: [ChatBlock], native: ToolValue? = nil, context: String? = nil, steps: [String]? = nil) {
         self.id = id
         self.role = role
         self.blocks = blocks
         self.native = native
         self.context = context
+        self.steps = steps
     }
 
     /// Its text, the tools aside.

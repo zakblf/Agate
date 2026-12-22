@@ -1,0 +1,301 @@
+import Foundation
+import VaultKit
+
+/// A command-line agent the chat can start on this Mac, signed in with the
+/// person's own account: Claude Code or Codex. It works on the vault's
+/// files itself, in the vault's folder, and keeps the conversation in its
+/// own session.
+enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
+    case claudeCode = "claude-code"
+    case codex
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .claudeCode: "Claude Code"
+        case .codex: "Codex"
+        }
+    }
+
+    var command: String {
+        switch self {
+        case .claudeCode: "claude"
+        case .codex: "codex"
+        }
+    }
+
+    /// The models it is offered with: its own default, then the ones it
+    /// takes by name.
+    var models: [ChatModelInfo] {
+        switch self {
+        case .claudeCode:
+            [ChatModelInfo(id: "default", name: "Claude Code"), ChatModelInfo(id: "opus", name: "Claude Code · Opus"),
+             ChatModelInfo(id: "sonnet", name: "Claude Code · Sonnet"), ChatModelInfo(id: "haiku", name: "Claude Code · Haiku")]
+        case .codex:
+            [ChatModelInfo(id: "default", name: "Codex")]
+        }
+    }
+
+    /// Where it is installed, looked up as a Terminal would.
+    func locate() async -> URL? {
+        let environment = await Self.shellEnvironment()
+        let paths = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let more = ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin", "\(home)/.bun/bin"]
+        for folder in paths + more {
+            let url = URL(filePath: folder).appending(path: command)
+            if FileManager.default.isExecutableFile(atPath: url.path) { return url }
+        }
+        return nil
+    }
+
+    /// The environment of the person's login shell: an app opened from the
+    /// Finder gets a short PATH, without Homebrew's or npm's folders.
+    static func shellEnvironment() async -> [String: String] {
+        if let cached = await EnvironmentCache.shared.value { return cached }
+        let found = await Task.detached { () -> [String: String] in
+            var environment = ProcessInfo.processInfo.environment
+            let shell = environment["SHELL"] ?? "/bin/zsh"
+            let process = Process()
+            process.executableURL = URL(filePath: shell)
+            process.arguments = ["-l", "-c", "printf %s \"$PATH\""]
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            process.standardInput = FileHandle.nullDevice
+            do {
+                try process.run()
+                let data = output.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                let path = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                if process.terminationStatus == 0, !path.isEmpty { environment["PATH"] = path }
+            } catch {}
+            return environment
+        }.value
+        await EnvironmentCache.shared.set(found)
+        return found
+    }
+}
+
+private actor EnvironmentCache {
+    static let shared = EnvironmentCache()
+    private(set) var value: [String: String]?
+    func set(_ value: [String: String]) { self.value = value }
+}
+
+/// The agent's process, for the cancel handler to stop it from any thread.
+private final class RunningProcess: @unchecked Sendable {
+    private let process: Process
+    init(_ process: Process) { self.process = process }
+    func interrupt() { if process.isRunning { process.interrupt() } }
+}
+
+/// One answer of a command-line agent: started with the question, read as
+/// it streams its events, ended when it exits.
+struct CLIAgent: Sendable {
+    let tool: CLITool
+    let executable: URL
+    let environment: [String: String]
+    let vault: URL
+    let model: String
+    /// Whether it may write in the vault. Not, it reads only, and says what
+    /// it would change.
+    let canEdit: Bool
+
+    enum Update: Sendable {
+        case text(String)
+        case step(String)
+    }
+
+    struct Answer: Sendable {
+        var session: String?
+        var text = ""
+        var steps: [String] = []
+        /// The files it wanted to change but could not, not being allowed.
+        var deniedEdits: [String] = []
+    }
+
+    static let instructions = """
+        You are working in Agate, a notes app for the Mac, inside the person's vault: the folder \
+        you are in. \(MCPServer.instructions) Answer in the person's language, briefly. When you \
+        name a note, write it as [[its title]] so the person can open it. Never touch .agate or \
+        anything that is encrypted. When you may not change files, say exactly what you would \
+        change, and stop: the person can let you make the changes.
+        """
+
+    func respond(to prompt: String, session: String?, update: @escaping @Sendable (Update) async -> Void) async throws -> Answer {
+        let process = Process()
+        process.executableURL = executable
+        process.currentDirectoryURL = vault
+        process.environment = environment
+        process.arguments = arguments(session: session, prompt: prompt)
+        let input = Pipe()
+        let output = Pipe()
+        let errors = Pipe()
+        // Codex would read what comes on its input as more of the question.
+        process.standardInput = tool == .claudeCode ? input : FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        if tool == .claudeCode {
+            input.fileHandleForWriting.write(Data(prompt.utf8))
+        }
+        try? input.fileHandleForWriting.close()
+        // Read as it comes, so a full pipe never holds the agent up.
+        let errorHandle = errors.fileHandleForReading
+        let errorText = Task.detached { errorHandle.readDataToEndOfFile() }
+        let running = RunningProcess(process)
+
+        return try await withTaskCancellationHandler {
+            var reader = Reader(tool: tool)
+            for try await line in output.fileHandleForReading.bytes.lines {
+                for event in reader.read(line) { await update(event) }
+            }
+            process.waitUntilExit()
+            let said = String(decoding: await errorText.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let failure = reader.failure { throw ChatError.service(status: Int(process.terminationStatus), message: failure) }
+            guard process.terminationStatus == 0 else {
+                throw ChatError.service(status: Int(process.terminationStatus),
+                                        message: said.isEmpty ? "\(tool.name) stopped (\(process.terminationStatus))." : String(said.suffix(400)))
+            }
+            return reader.answer
+        } onCancel: {
+            // As a press of Control-C: the agent ends its turn.
+            running.interrupt()
+        }
+    }
+
+    private func arguments(session: String?, prompt: String) -> [String] {
+        switch tool {
+        case .claudeCode:
+            // The question comes on standard input.
+            var arguments = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                             "--append-system-prompt", Self.instructions,
+                             "--permission-mode", canEdit ? "acceptEdits" : "default",
+                             "--allowedTools", "Read,Glob,Grep"]
+            if model != "default" { arguments += ["--model", model] }
+            if let session { arguments += ["--resume", session] }
+            return arguments
+        case .codex:
+            var arguments = ["exec", "--json", "--skip-git-repo-check", "-C", vault.path,
+                             "--sandbox", canEdit ? "workspace-write" : "read-only"]
+            if model != "default" { arguments += ["-m", model] }
+            // Codex has no flag for instructions: they open the first
+            // question.
+            let text = session == nil ? Self.instructions + "\n\n" + prompt : prompt
+            if let session { arguments += ["resume", session] }
+            return arguments + ["--", text]
+        }
+    }
+
+    /// Reads the agent's events, one JSON object a line.
+    struct Reader {
+        let tool: CLITool
+        var answer = Answer()
+        var failure: String?
+        /// Claude Code's text of the message being written, to tell a new
+        /// message's text from more of the last one's.
+        private var streamed = ""
+
+        init(tool: CLITool) {
+            self.tool = tool
+        }
+
+        mutating func read(_ line: String) -> [Update] {
+            guard let event = try? ToolValue.parse(Data(line.utf8)) else { return [] }
+            return tool == .claudeCode ? readClaude(event) : readCodex(event)
+        }
+
+        private mutating func readClaude(_ event: ToolValue) -> [Update] {
+            switch event["type"]?.string {
+            case "system":
+                if let id = event["session_id"]?.string { answer.session = id }
+            case "stream_event":
+                let inner = event["event"]
+                if inner?["type"]?.string == "message_start", !answer.text.isEmpty {
+                    answer.text += "\n\n"
+                    return [.text("\n\n")]
+                }
+                if inner?["delta"]?["type"]?.string == "text_delta", let text = inner?["delta"]?["text"]?.string {
+                    answer.text += text
+                    return [.text(text)]
+                }
+            case "assistant":
+                var updates: [Update] = []
+                for block in event["message"]?["content"]?.array ?? [] where block["type"]?.string == "tool_use" {
+                    let step = Self.claudeStep(block["name"]?.string ?? "", block["input"])
+                    answer.steps.append(step)
+                    updates.append(.step(step))
+                }
+                return updates
+            case "result":
+                if let id = event["session_id"]?.string { answer.session = id }
+                if event["is_error"]?.bool == true { failure = event["result"]?.string ?? "Claude Code could not answer." }
+                if answer.text.isEmpty, let text = event["result"]?.string { answer.text = text }
+                for denial in event["permission_denials"]?.array ?? [] {
+                    let input = denial["tool_input"]
+                    if let path = input?["file_path"]?.string ?? input?["notebook_path"]?.string { answer.deniedEdits.append(path) }
+                }
+            default:
+                break
+            }
+            return []
+        }
+
+        private mutating func readCodex(_ event: ToolValue) -> [Update] {
+            switch event["type"]?.string {
+            case "thread.started", "thread.resumed":
+                if let id = event["thread_id"]?.string { answer.session = id }
+            case "item.completed":
+                guard let item = event["item"] else { return [] }
+                switch item["type"]?.string {
+                case "agent_message":
+                    let text = (answer.text.isEmpty ? "" : "\n\n") + (item["text"]?.string ?? "")
+                    answer.text += text
+                    return [.text(text)]
+                case "command_execution":
+                    let step = "Ran " + (item["command"]?.string ?? "a command")
+                    answer.steps.append(step)
+                    return [.step(step)]
+                case "file_change":
+                    let paths = (item["changes"]?.array ?? []).compactMap { $0["path"]?.string }
+                    if item["status"]?.string == "failed" {
+                        answer.deniedEdits += paths
+                        return []
+                    }
+                    let step = "Changed " + paths.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+                    answer.steps.append(step)
+                    return [.step(step)]
+                case "mcp_tool_call":
+                    let step = "Used " + (item["tool"]?.string ?? "a tool")
+                    answer.steps.append(step)
+                    return [.step(step)]
+                case "error":
+                    failure = item["message"]?.string
+                default:
+                    break
+                }
+            case "turn.failed":
+                failure = event["error"]?["message"]?.string ?? "Codex could not answer."
+            case "error":
+                failure = event["message"]?.string ?? "Codex could not answer."
+            default:
+                break
+            }
+            return []
+        }
+
+        /// A line for a tool Claude Code called: what it did, and to what.
+        static func claudeStep(_ name: String, _ input: ToolValue?) -> String {
+            let file = (input?["file_path"]?.string).map { ($0 as NSString).lastPathComponent }
+            switch name {
+            case "Read": return "Read " + (file ?? "a file")
+            case "Edit", "MultiEdit", "Write": return "Changed " + (file ?? "a file")
+            case "Glob", "Grep": return "Searched " + (input?["pattern"]?.string ?? "the vault")
+            case "Bash": return "Ran " + (input?["command"]?.string ?? "a command")
+            default: return name
+            }
+        }
+    }
+}

@@ -56,6 +56,11 @@ final class ChatSession {
     /// What happened to the last changes asked for, said under them.
     private(set) var decisions: [UUID: Bool] = [:]
     var error: String?
+    /// What a command-line agent does as it answers, one line each.
+    private(set) var liveSteps: [String] = []
+    /// The files a command-line agent asked to change, not being allowed
+    /// to: the person lets it, or not.
+    private(set) var agentEdits: AgentEdits?
     /// What the person is writing.
     var draft = ""
     /// Whether what the window shows goes with the question.
@@ -75,38 +80,49 @@ final class ChatSession {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let settings = AISettings.shared
         guard !text.isEmpty, !isRunning, settings.isOn else { return }
-        guard let ref = settings.model, let provider = settings.provider(id: ref.provider) else {
+        guard let ref = settings.model, settings.provider(id: ref.provider) != nil || settings.agent(id: ref.provider) != nil else {
             error = String(localized: "Pick a model first: add a provider in Settings › AI.")
             return
         }
         guard let store = model.store, let index = model.index else { return }
-        let tools = AgateTools(store: store, index: index, refreshesIndex: true, history: NoteHistory(store: store))
-        let agent = ChatAgent(client: settings.client(for: provider), model: ref.model, tools: tools, asksBeforeChanging: settings.asksBeforeChanging)
-
         draft = ""
         error = nil
+        agentEdits = nil
         conversation.model = ref
         conversation.messages.append(ChatMessage(
             role: .user, blocks: [.text(text)], context: attachesContext ? Self.context(of: window) : nil))
         conversation.updated = Date()
-        isRunning = true
-        streaming = ""
-        let messages = conversation.messages
-        let id = conversation.id
         library = model.chats
 
+        if let tool = settings.agent(id: ref.provider) {
+            askAgent(tool, model: ref.model, vault: store.root, canEdit: !settings.asksBeforeChanging)
+            return
+        }
+        guard let provider = settings.provider(id: ref.provider) else { return }
+        let tools = AgateTools(store: store, index: index, refreshesIndex: true, history: NoteHistory(store: store))
+        let agent = ChatAgent(client: settings.client(for: provider), model: ref.model, tools: tools, asksBeforeChanging: settings.asksBeforeChanging)
+        let messages = conversation.messages
+        let id = conversation.id
         // Off the main thread: the tools read and write files.
-        let work = Task.detached {
+        run(Task.detached {
             try await agent.respond(to: messages, update: { [weak self] update in
                 await self?.receive(update, in: id)
             }, approve: { [weak self] changes in
                 await self?.ask(changes) ?? false
             })
-        }
+        })
+    }
+
+    /// Waits on `work`, the answer to the chat shown, then keeps the chat.
+    private func run(_ work: Task<Void, any Error>) {
+        let id = conversation.id
+        isRunning = true
+        streaming = ""
+        liveSteps = []
         task = Task { [weak self] in
             do {
                 try await withTaskCancellationHandler {
-                    _ = try await work.value
+                    try await work.value
                 } onCancel: {
                     work.cancel()
                 }
@@ -117,12 +133,14 @@ final class ChatSession {
             guard let self, conversation.id == id else { return }
             isRunning = false
             streaming = ""
+            liveSteps = []
             library?.save(conversation)
         }
     }
 
     /// Stops the answer being written. What came already stays.
     func stop() {
+        agentEdits = nil
         approval?.resume(returning: false)
         approval = nil
         pending = []
@@ -131,6 +149,10 @@ final class ChatSession {
 
     /// Applies or discards the changes waiting.
     func decide(_ apply: Bool) {
+        if let edits = agentEdits {
+            decideAgent(edits, apply: apply)
+            return
+        }
         if let pendingMessage { decisions[pendingMessage] = apply }
         pending = []
         approval?.resume(returning: apply)
@@ -258,5 +280,78 @@ extension ChatSession {
             return message.role == .user ? "> " + text.replacingOccurrences(of: "\n", with: "\n> ") : text
         }
         .joined(separator: "\n\n")
+    }
+}
+
+// MARK: Command-line agents
+
+/// The files a command-line agent wants to change, and with what it asked.
+struct AgentEdits: Sendable {
+    var tool: CLITool
+    var model: String
+    var vault: URL
+    var files: [String]
+    /// The message it asked in.
+    var message: UUID
+}
+
+extension ChatSession {
+    /// Asks Claude Code or Codex the last question, in the vault's folder.
+    fileprivate func askAgent(_ tool: CLITool, model: String, vault: URL, canEdit: Bool, prompt: String? = nil) {
+        let session = conversation.agentSession.flatMap { saved -> String? in
+            saved.hasPrefix(tool.id + ":") ? String(saved.dropFirst(tool.id.count + 1)) : nil
+        }
+        var question = prompt ?? ""
+        if prompt == nil, let last = conversation.messages.last {
+            question = (last.context.map { "<context>\($0)</context>\n\n" } ?? "") + last.text
+            // Begun with another model: the agent reads what came before.
+            if session == nil, conversation.messages.count > 1 {
+                let before = ChatConversation(messages: Array(conversation.messages.dropLast()))
+                question = "The conversation so far:\n\n" + Self.transcript(of: before) + "\n\n" + question
+            }
+        }
+        let id = conversation.id
+        run(Task.detached { [weak self] in
+            guard let executable = await tool.locate() else {
+                throw ChatError.service(status: 0, message: String(localized: "\(tool.name) isn't installed on this Mac, or isn't where Terminal finds it."))
+            }
+            let agent = CLIAgent(tool: tool, executable: executable, environment: await CLITool.shellEnvironment(),
+                                 vault: vault, model: model, canEdit: canEdit)
+            let answer = try await agent.respond(to: question, session: session) { [weak self] update in
+                await self?.receiveAgent(update, in: id)
+            }
+            await self?.finishAgent(answer, tool: tool, model: model, vault: vault, canEdit: canEdit, in: id)
+        })
+    }
+
+    private func receiveAgent(_ update: CLIAgent.Update, in id: UUID) {
+        guard conversation.id == id else { return }
+        switch update {
+        case .text(let text): streaming += text
+        case .step(let step): liveSteps.append(step)
+        }
+    }
+
+    private func finishAgent(_ answer: CLIAgent.Answer, tool: CLITool, model: String, vault: URL, canEdit: Bool, in id: UUID) {
+        guard conversation.id == id else { return }
+        let message = ChatMessage(role: .assistant, blocks: [.text(answer.text)], steps: answer.steps.isEmpty ? nil : answer.steps)
+        conversation.messages.append(message)
+        if let session = answer.session { conversation.agentSession = tool.id + ":" + session }
+        conversation.updated = Date()
+        streaming = ""
+        if !canEdit, !answer.deniedEdits.isEmpty {
+            var seen = Set<String>()
+            let files = answer.deniedEdits.filter { seen.insert($0).inserted }
+            agentEdits = AgentEdits(tool: tool, model: model, vault: vault, files: files, message: message.id)
+        }
+    }
+
+    /// Lets the agent make the changes it asked to, this once, or not.
+    fileprivate func decideAgent(_ edits: AgentEdits, apply: Bool) {
+        agentEdits = nil
+        decisions[edits.message] = apply
+        guard apply else { return }
+        askAgent(edits.tool, model: edits.model, vault: edits.vault, canEdit: true,
+                 prompt: "The person allowed the changes. Make them now, as you said, then say briefly what you changed.")
     }
 }

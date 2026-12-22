@@ -29,6 +29,12 @@ final class AISettings {
         didSet { save(providers, as: "ai.providers") }
     }
 
+    /// The command-line agents turned on, which answer with the person's
+    /// own Claude or ChatGPT account.
+    private(set) var agents: [CLITool] {
+        didSet { save(agents, as: "ai.agents") }
+    }
+
     /// The model the chat uses: the last one picked.
     var model: ChatModelRef? {
         didSet { save(model, as: "ai.model") }
@@ -43,7 +49,29 @@ final class AISettings {
         isOn = defaults.object(forKey: "ai.isOn") as? Bool ?? true
         asksBeforeChanging = defaults.object(forKey: "ai.asksBeforeChanging") as? Bool ?? true
         providers = Self.load([ChatProvider].self, "ai.providers") ?? []
+        agents = Self.load([CLITool].self, "ai.agents") ?? []
         model = Self.load(ChatModelRef.self, "ai.model")
+        for agent in agents { models[agent.id] = agent.models }
+    }
+
+    func agent(id: String) -> CLITool? {
+        agents.first { $0.id == id }
+    }
+
+    /// Turns on `agent`, once it is found on this Mac.
+    func add(_ agent: CLITool) async throws {
+        guard await agent.locate() != nil else {
+            throw ChatError.service(status: 0, message: String(localized: "\(agent.name) isn't installed on this Mac, or isn't where Terminal finds it."))
+        }
+        if !agents.contains(agent) { agents.append(agent) }
+        models[agent.id] = agent.models
+        if !isReady { model = ChatModelRef(provider: agent.id, model: "default") }
+    }
+
+    func remove(_ agent: CLITool) {
+        agents.removeAll { $0 == agent }
+        models[agent.id] = nil
+        if model?.provider == agent.id { model = nil }
     }
 
     func provider(id: String) -> ChatProvider? {
@@ -52,7 +80,9 @@ final class AISettings {
 
     /// Whether the chat has a model to answer with.
     var isReady: Bool {
-        guard let model, let provider = provider(id: model.provider) else { return false }
+        guard let model else { return false }
+        if agent(id: model.provider) != nil { return true }
+        guard let provider = provider(id: model.provider) else { return false }
         return !provider.needsKey || ChatKeychain.hasKey(for: provider.id)
     }
 

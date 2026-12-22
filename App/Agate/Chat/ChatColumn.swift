@@ -180,7 +180,7 @@ private struct ChatEmptyState: View {
             } else {
                 Text("Add a Provider to Start")
                     .font(Theme.title)
-                Text("Paste a key from Anthropic, OpenAI, Google, Mistral or OpenRouter, or connect Ollama on this Mac.")
+                Text("Turn on Claude Code or Codex, paste a key from Anthropic, OpenAI, Google, Mistral or OpenRouter, or connect Ollama on this Mac.")
                     .font(Theme.small)
                     .foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)
@@ -232,14 +232,19 @@ private struct ChatMessages: View {
                         MessageView(message: message, decision: chat.decisions[message.id])
                     }
                     if chat.isRunning {
-                        if chat.streaming.isEmpty {
-                            if chat.pending.isEmpty { Thinking() }
-                        } else {
+                        if !chat.streaming.isEmpty {
                             ChatText(text: chat.streaming)
                         }
+                        if !chat.liveSteps.isEmpty {
+                            StepsLine(lines: chat.liveSteps)
+                        }
+                        if chat.streaming.isEmpty && chat.pending.isEmpty { Thinking() }
                     }
                     if !chat.pending.isEmpty {
                         ChangeCard(changes: chat.pending, decide: chat.decide)
+                    }
+                    if let edits = chat.agentEdits {
+                        AgentEditsCard(edits: edits, decide: chat.decide)
                     }
                     if let error = chat.error {
                         Label(error, systemImage: "exclamationmark.triangle")
@@ -284,8 +289,9 @@ private struct MessageView: View {
                 if !message.text.isEmpty {
                     ChatText(text: message.text)
                 }
-                if !message.toolCalls.isEmpty {
-                    StepsLine(calls: message.toolCalls)
+                let steps = message.steps ?? message.toolCalls.map(StepsLine.line(for:))
+                if !steps.isEmpty {
+                    StepsLine(lines: steps)
                 }
                 if let decision {
                     Label(decision ? String(localized: "Changes applied") : String(localized: "Changes discarded"),
@@ -342,7 +348,7 @@ private struct ChatText: View {
 
 /// What the AI did to answer, in one line, unfolded by a click.
 private struct StepsLine: View {
-    let calls: [ChatToolCall]
+    let lines: [String]
     @State private var isOpen = false
 
     var body: some View {
@@ -363,8 +369,8 @@ private struct StepsLine: View {
             }
             .buttonStyle(.plain)
             if isOpen {
-                ForEach(calls, id: \.id) { call in
-                    Text(Self.line(for: call))
+                ForEach(lines.indices, id: \.self) { index in
+                    Text(lines[index])
                         .font(Theme.small)
                         .foregroundStyle(Theme.tertiaryText)
                         .lineLimit(1)
@@ -375,7 +381,7 @@ private struct StepsLine: View {
     }
 
     private var summary: String {
-        calls.count == 1 ? Self.line(for: calls[0]) : String(localized: "\(calls.count) steps")
+        lines.count == 1 ? lines[0] : String(localized: "\(lines.count) steps")
     }
 
     static func line(for call: ChatToolCall) -> String {
@@ -421,6 +427,38 @@ private struct ChangeCard: View {
                 Button(String(localized: "Discard")) { decide(false) }
                     .buttonStyle(.bordered)
                 Button(changes.count == 1 ? String(localized: "Apply") : String(localized: "Apply \(changes.count) Changes")) { decide(true) }
+                    .buttonStyle(.borderedProminent)
+                    .accentTint()
+            }
+            .buttonBorderShape(.capsule)
+        }
+        .padding(14)
+        .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
+    }
+}
+
+/// The files Claude Code or Codex wants to change, which it may not
+/// without the person: Allow runs it again, able to write.
+private struct AgentEditsCard: View {
+    let edits: AgentEdits
+    let decide: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(String(localized: "\(edits.tool.name) Wants to Change"))
+                .font(Theme.sectionTitle)
+                .foregroundStyle(Theme.secondaryText)
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(edits.files, id: \.self) { file in
+                    Label(((file as NSString).lastPathComponent as NSString).deletingPathExtension, systemImage: "pencil")
+                        .lineLimit(1)
+                }
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button(String(localized: "Discard")) { decide(false) }
+                    .buttonStyle(.bordered)
+                Button(String(localized: "Allow Changes")) { decide(true) }
                     .buttonStyle(.borderedProminent)
                     .accentTint()
             }
@@ -548,6 +586,16 @@ private struct ModelPicker: View {
     var body: some View {
         let settings = AISettings.shared
         Menu {
+            ForEach(settings.agents) { agent in
+                Section(agent.name) {
+                    ForEach(agent.models, id: \.id) { info in
+                        let ref = ChatModelRef(provider: agent.id, model: info.id)
+                        Toggle(info.name, isOn: Binding(
+                            get: { settings.model == ref },
+                            set: { if $0 { settings.model = ref } }))
+                    }
+                }
+            }
             ForEach(settings.providers) { provider in
                 Section(provider.name) {
                     if let error = settings.modelErrors[provider.id] {
@@ -576,7 +624,7 @@ private struct ModelPicker: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .disabled(settings.providers.isEmpty)
+        .disabled(settings.providers.isEmpty && settings.agents.isEmpty)
     }
 }
 

@@ -7,6 +7,8 @@ struct AgateApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        // Before anything reads a setting.
+        SandboxMove.bringOverIfNeeded()
         // Agate draws its tabs in the toolbar: no system tab bar, and no
         // Show Tab Bar or Merge All Windows in the menus.
         NSWindow.allowsAutomaticWindowTabbing = false
