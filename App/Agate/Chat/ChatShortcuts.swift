@@ -91,7 +91,7 @@ final class ShortcutPicker {
     /// What is typed after “/”; nil when there is none.
     private(set) var query: String?
     /// Whether the pills are being put in order, edited and deleted where
-    /// they are, as the icons of an iPhone.
+    /// they are.
     var isArranging = false
     /// The row the arrows are on.
     var selection = 0

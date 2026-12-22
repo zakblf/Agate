@@ -2,8 +2,8 @@ import SwiftUI
 import VaultKit
 
 /// Before the first question, the first shortcuts that can be asked here,
-/// each on a small pill of glass, then a button to make one. Arranged, all
-/// of them, each with its minus: a click opens one, a drag moves it.
+/// each on a small pill of glass. Arranged, all of them, each with its
+/// minus: a click opens one, a drag moves it; then New and Done.
 struct ShortcutPills: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -18,19 +18,14 @@ struct ShortcutPills: View {
         let isArranging = chat.shortcuts.isArranging
         let proposed = ChatShortcuts.shared.proposed(about: window.chatMention)
         let shown = isArranging ? proposed : Array(proposed.prefix(Self.limit))
-        // The last shares its line with the buttons, over the field.
-        let hasLast = !isRow && !isArranging
         let layout = isRow ? AnyLayout(FlowLayout(spacing: 8, lineSpacing: 10))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: isArranging ? 12 : 8))
         layout {
-            ForEach(hasLast ? shown.dropLast() : shown[...]) { pill($0) }
-            HStack(spacing: 8) {
-                if hasLast, let last = shown.last { pill(last) }
-                if isArranging {
+            ForEach(shown) { pill($0) }
+            if isArranging {
+                HStack(spacing: 8) {
                     PillButton(title: String(localized: "New"), symbol: "plus") { chat.newShortcut(in: window) }
                     PillButton(title: String(localized: "Done"), isProminent: true) { chat.shortcuts.isArranging = false }
-                } else {
-                    add
                 }
             }
         }
@@ -51,7 +46,11 @@ struct ShortcutPills: View {
     @ViewBuilder
     private func pill(_ shortcut: ChatShortcut) -> some View {
         if chat.shortcuts.isArranging {
-            face(shortcut) { chat.edit(shortcut) }
+            // Not a button, which would keep the drag for itself.
+            face(shortcut)
+                .glassEffect(.regular, in: .capsule)
+                .onTapGesture { chat.edit(shortcut) }
+                .accessibilityAddTraits(.isButton)
                 .overlay(alignment: .topLeading) {
                     Button { ChatShortcuts.shared.delete(shortcut, in: model) } label: {
                         Image(systemName: "minus")
@@ -66,7 +65,6 @@ struct ShortcutPills: View {
                     .help(String(localized: "Delete"))
                     .accessibilityLabel(String(localized: "Delete \(shortcut.title)"))
                 }
-                .modifier(Jiggle())
                 .draggable(shortcut.id) { DragPreview(title: shortcut.title) }
                 .dropDestination(for: String.self) { ids, _ in
                     guard let id = ids.first else { return false }
@@ -77,7 +75,9 @@ struct ShortcutPills: View {
                     return ChatShortcuts.shared.move(id, to: shortcut.id, after: from < to)
                 }
         } else {
-            face(shortcut) { chat.use(shortcut, about: window.chatMention, in: model, window: window) }
+            Button { chat.use(shortcut, about: window.chatMention, in: model, window: window) } label: { face(shortcut) }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule)
                 .contextMenu {
                     Button(String(localized: "Edit…"), systemImage: "pencil") { chat.edit(shortcut) }
                     Button(String(localized: "Delete"), systemImage: "trash", role: .destructive) {
@@ -91,34 +91,17 @@ struct ShortcutPills: View {
         }
     }
 
-    private func face(_ shortcut: ChatShortcut, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                ShortcutIcon(icon: shortcut.icon, size: 16)
-                Text(shortcut.title)
-                    .font(.system(size: 13))
-                    .lineLimit(1)
-            }
-            .padding(.leading, 11)
-            .padding(.trailing, 14)
-            .frame(height: 34)
-            .contentShape(.capsule)
+    private func face(_ shortcut: ChatShortcut) -> some View {
+        HStack(spacing: 8) {
+            ShortcutIcon(icon: shortcut.icon, size: 16)
+            Text(shortcut.title)
+                .font(.system(size: 13))
+                .lineLimit(1)
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
-    }
-
-    private var add: some View {
-        Button { chat.newShortcut(in: window) } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: 34, height: 34)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .help(String(localized: "New Shortcut"))
-        .accessibilityLabel(String(localized: "New Shortcut"))
+        .padding(.leading, 11)
+        .padding(.trailing, 14)
+        .frame(height: 34)
+        .contentShape(.capsule)
     }
 }
 
@@ -135,6 +118,8 @@ private struct PillButton: View {
                 if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .medium)) }
                 Text(title).font(.system(size: 13, weight: isProminent ? .semibold : .regular))
             }
+            // As wide as its word, even while the pills move.
+            .fixedSize()
             .foregroundStyle(isProminent ? Theme.onAccent : .primary)
             .padding(.horizontal, 14)
             .frame(height: 34)
@@ -142,21 +127,6 @@ private struct PillButton: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// Tilts one way and the other while the pills are arranged, each from
-/// its own side.
-private struct Jiggle: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isTilted = false
-    @State private var side: Double = Bool.random() ? 1 : -1
-
-    func body(content: Content) -> some View {
-        content
-            .rotationEffect(.degrees(reduceMotion ? 0 : (isTilted ? 0.7 : -0.7) * side))
-            .animation(.easeInOut(duration: 0.15).repeatForever(autoreverses: true), value: isTilted)
-            .onAppear { isTilted = true }
     }
 }
 
