@@ -24,8 +24,8 @@ extension SnapshotMode {
         func sheet(_ name: String, _ view: some View) async {
             await captureView(name, view, size: NSSize(width: 420, height: 340), model: model, output: output)
         }
-        func settingsPage(_ name: String, page: AIPage? = nil) async {
-            await captureView(name, SettingsView(pane: .ai, aiPage: page), size: NSSize(width: 700, height: 560), model: model, output: output)
+        func settingsPage(_ name: String, adding entry: SourceEntry? = nil) async {
+            await captureView(name, SettingsView(pane: .ai, aiEntry: entry), size: NSSize(width: 700, height: 560), model: model, output: output)
         }
         await shoot("chat-00-no-model")
         await settingsPage("settings-0-nothing")
@@ -36,10 +36,11 @@ extension SnapshotMode {
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             await settingsPage("settings-1-\(mode)")
-            await settingsPage("settings-2-add-key-\(mode)", page: .addKey)
+            await settingsPage("settings-2-add-key-\(mode)", adding: SourceEntry(.key(ChatProvider.presets[1])))
             await sheet("settings-3-find-\(mode)", FindAppsSheet())
             await sheet("settings-4-stop-\(mode)", StopFindingSheet())
-            await sheet("settings-5-add-app-\(mode)", AddAppSheet(app: .codex))
+            await settingsPage("settings-5-change-app-\(mode)", adding: SourceEntry(.app(.codex), isChanging: true))
+            await settingsPage("settings-7-add-server-\(mode)", adding: .server(name: "LM Studio", address: URL(string: "http://localhost:1234/v1")!))
 
             windowModel.chat.startNew()
             await shoot("chat-1-empty-\(mode)")

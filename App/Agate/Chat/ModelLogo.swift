@@ -25,7 +25,10 @@ struct ModelLogo: View {
     private static func asset(of source: ModelSource) -> String? {
         switch source.id {
         case "claude-code", "codex", "anthropic", "openai", "google", "mistral", "openrouter": "model-" + source.id
-        default: source.name.localizedCaseInsensitiveContains("ollama") ? "model-ollama" : nil
+        default:
+            // A server is named by the person, or after what it runs.
+            ["ollama", "lm studio"].first { source.name.localizedCaseInsensitiveContains($0) }
+                .map { "model-" + $0.replacingOccurrences(of: " ", with: "-") }
         }
     }
 
