@@ -86,9 +86,9 @@ private struct KindDisc: View {
 }
 
 /// The symbol of where a model comes from, the same in the disc on a logo
-/// and in the list's filter: `isLight` thins it there, beside the system's
-/// star. The key is the system's; the prompt and the chip are drawn, as the
-/// system's have lines too fine for the disc's eight points.
+/// and in the list's filter, where `isLight` thins it beside the star. The
+/// key and the chip are the system's; it has no prompt without its window,
+/// too fine for the disc, so that one is drawn.
 struct KindSymbol: View {
     let kind: ModelSource.Kind
     let size: CGFloat
@@ -96,48 +96,33 @@ struct KindSymbol: View {
 
     var body: some View {
         Group {
-            if kind == .api {
-                Image(systemName: isLight ? "key" : "key.fill")
-                    .font(.system(size: size * (isLight ? 0.71 : 0.85), weight: isLight ? .regular : .semibold))
-            } else {
-                KindDrawing(kind: kind, isLight: isLight)
+            switch kind {
+            case .app: Prompt(lineWidth: isLight ? 1.6 : 2.7)
+            case .api: symbol("key")
+            case .local: symbol("cpu")
             }
         }
         .frame(width: size, height: size)
     }
+
+    private func symbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: size * (isLight ? 0.71 : 0.85), weight: isLight ? .regular : .bold))
+    }
 }
 
-private struct KindDrawing: Shape {
-    let kind: ModelSource.Kind
-    let isLight: Bool
+/// `>_`, on a grid of twenty.
+private struct Prompt: Shape {
+    let lineWidth: CGFloat
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        // On a grid of twenty.
-        let line = StrokeStyle(lineWidth: isLight ? 1.6 : 2.7, lineCap: .round, lineJoin: .round)
-        switch kind {
-        case .app:
-            path.move(to: CGPoint(x: 4.5, y: 5.5))
-            path.addLine(to: CGPoint(x: 9, y: 10))
-            path.addLine(to: CGPoint(x: 4.5, y: 14.5))
-            path.move(to: CGPoint(x: 10.5, y: 15))
-            path.addLine(to: CGPoint(x: 16, y: 15))
-            path = path.strokedPath(line)
-        case .api:
-            break
-        case .local:
-            for pin in [7.6, 12.4] {
-                path.move(to: CGPoint(x: pin, y: 2.6))
-                path.addLine(to: CGPoint(x: pin, y: 17.4))
-                path.move(to: CGPoint(x: 2.6, y: pin))
-                path.addLine(to: CGPoint(x: 17.4, y: pin))
-            }
-            let body = Path(roundedRect: CGRect(x: 4.6, y: 4.6, width: 10.8, height: 10.8), cornerRadius: 2.5)
-            let core = isLight
-                ? Path(roundedRect: CGRect(x: 6.2, y: 6.2, width: 7.6, height: 7.6), cornerRadius: 1.3)
-                : Path(roundedRect: CGRect(x: 7.9, y: 7.9, width: 4.2, height: 4.2), cornerRadius: 1.1)
-            path = path.strokedPath(StrokeStyle(lineWidth: isLight ? 1.5 : 1.9, lineCap: .round)).union(body).subtracting(core)
-        }
-        return path.applying(CGAffineTransform(scaleX: rect.width / 20, y: rect.height / 20).translatedBy(x: rect.minX, y: rect.minY))
+        path.move(to: CGPoint(x: 4.5, y: 5.5))
+        path.addLine(to: CGPoint(x: 9, y: 10))
+        path.addLine(to: CGPoint(x: 4.5, y: 14.5))
+        path.move(to: CGPoint(x: 10.5, y: 15))
+        path.addLine(to: CGPoint(x: 16, y: 15))
+        return path.strokedPath(StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+            .applying(CGAffineTransform(scaleX: rect.width / 20, y: rect.height / 20).translatedBy(x: rect.minX, y: rect.minY))
     }
 }
