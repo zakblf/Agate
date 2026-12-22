@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 
 /// The logo of an app or a provider the chat answers with, on its own
@@ -30,14 +29,5 @@ struct ModelLogo: View {
             ["ollama", "lm studio"].first { source.name.localizedCaseInsensitiveContains($0) }
                 .map { "model-" + $0.replacingOccurrences(of: " ", with: "-") }
         }
-    }
-
-    /// The logo as a menu shows it, which draws an image at its own size.
-    static func menuImage(of source: ModelSource) -> Image {
-        guard let name = asset(of: source), let image = NSImage(named: name)?.copy() as? NSImage else {
-            return Image(systemName: "server.rack")
-        }
-        image.size = NSSize(width: 16, height: 16)
-        return Image(nsImage: image)
     }
 }

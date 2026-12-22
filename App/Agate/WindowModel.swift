@@ -137,7 +137,10 @@ final class WindowModel: Identifiable {
     }
     /// Whether the chat shows in place of the page (Open as Page) rather
     /// than in its card.
-    var isChatWide = false
+    var isChatWide = false {
+        // Its list of chats is not the same in both.
+        didSet { if isChatWide != oldValue { chat.history.close() } }
+    }
     /// The chat's width, dragged at its edge; a new window takes the one
     /// set last.
     var chatWidth = WindowModel.savedChatWidth

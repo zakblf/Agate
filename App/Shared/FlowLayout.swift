@@ -6,9 +6,11 @@ import SwiftUI
 struct FlowLayout: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
+    /// Of a line, whatever the room; by default, all of the room.
+    var width: CGFloat?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let lines = lines(for: proposal.width ?? .infinity, subviews: subviews)
+        let lines = lines(for: width ?? proposal.width ?? .infinity, subviews: subviews)
         let width = lines.map(\.width).max() ?? 0
         let height = lines.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(lines.count - 1, 0))
         return CGSize(width: width, height: height)
@@ -16,10 +18,10 @@ struct FlowLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
-        for line in lines(for: bounds.width, subviews: subviews) {
+        for line in lines(for: width ?? bounds.width, subviews: subviews) {
             var x = bounds.minX
             for index in line.indices {
-                let size = fitted(subviews[index], in: bounds.width)
+                let size = fitted(subviews[index], in: width ?? bounds.width)
                 subviews[index].place(
                     at: CGPoint(x: x, y: y + (line.height - size.height) / 2),
                     proposal: ProposedViewSize(size))

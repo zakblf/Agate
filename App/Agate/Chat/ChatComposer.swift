@@ -85,8 +85,9 @@ struct ChatComposer: View {
         .animation(Theme.quick, value: chat.shortcuts.isShown)
         .onChange(of: window.chatMention, initial: true) { _, mention in chat.follow(mention) }
         .onChange(of: chat.conversation.id) { field.focus() }
-        // Its search had the keys.
+        // Their search had the keys.
         .onChange(of: models.isShown) { if !models.isShown { field.focus() } }
+        .onChange(of: chat.history.isShown) { if !chat.history.isShown { field.focus() } }
     }
 
     static let spacing: CGFloat = 8

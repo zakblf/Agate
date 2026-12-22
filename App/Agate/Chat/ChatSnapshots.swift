@@ -24,8 +24,8 @@ extension SnapshotMode {
         func sheet(_ name: String, _ view: some View) async {
             await captureView(name, view, size: NSSize(width: 420, height: 340), model: model, output: output)
         }
-        func settingsPage(_ name: String, adding entry: SourceEntry? = nil) async {
-            await captureView(name, SettingsView(pane: .ai, aiEntry: entry), size: NSSize(width: 700, height: 560), model: model, output: output)
+        func settingsPage(_ name: String, adding entry: SourceEntry? = nil, menu: String? = nil) async {
+            await captureView(name, SettingsView(pane: .ai, aiEntry: entry, aiMenu: menu), size: NSSize(width: 700, height: 560), model: model, output: output)
         }
         await shoot("chat-00-no-model")
         await settingsPage("settings-0-nothing")
@@ -39,6 +39,9 @@ extension SnapshotMode {
             NSApp.appearance = NSAppearance(named: appearance)
             await settingsPage("settings-1-\(mode)")
             await settingsPage("settings-2-add-key-\(mode)", adding: SourceEntry(.key(ChatProvider.presets[1])))
+            for menu in ["app", "key", "server", "anthropic"] {
+                await settingsPage("settings-8-menu-\(menu)-\(mode)", menu: menu)
+            }
             await sheet("settings-3-find-\(mode)", FindAppsSheet())
             await sheet("settings-4-stop-\(mode)", StopFindingSheet())
             await settingsPage("settings-5-change-app-\(mode)", adding: SourceEntry(.app(.codex), isChanging: true))
@@ -67,11 +70,13 @@ extension SnapshotMode {
             await shoot("chat-16-history-\(mode)")
             windowModel.chat.history.query = "cover"
             await shoot("chat-17-history-search-\(mode)")
-            windowModel.chat.history.query = ""
             windowModel.isChatWide = true
+            windowModel.chat.preview(conversation)
+            windowModel.chat.history.toggle()
+            windowModel.chat.history.selection = others[1].id
             await shoot("chat-18-history-page-\(mode)")
             windowModel.isChatWide = false
-            windowModel.chat.history.close()
+            windowModel.chat.startNew()
             let fiveStars = ChatShortcut(
                 title: "Five Stars", question: "Which books of @This did I rate five stars, and why did I like them?")
             windowModel.chat.edit(fiveStars)

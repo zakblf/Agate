@@ -36,9 +36,9 @@ struct ChatBeside: ViewModifier {
 /// The chat, in its card or over the whole page. Going from one to the
 /// other is one move: a sheet of the page's color grows out of the card to
 /// the window's edges, and the conversation and the field slide with it to
-/// the middle. Nothing is laid out again on the way but the field, whose
-/// width follows; the conversation as the page shows it takes the place of
-/// the card's as they slide together.
+/// the middle, their width following. What shows in both is the same view
+/// all the way: the conversation wraps its lines as it widens, each
+/// shortcut goes from the pile to the row; nothing fades out to come back.
 struct ChatPanel: View {
     @Environment(WindowModel.self) private var window
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,8 +55,6 @@ struct ChatPanel: View {
     nonisolated static let radius: CGFloat = 24
     /// The conversation's column, as a page.
     static let pageWidth: CGFloat = 640
-    /// The list of every chat, on the left of the page.
-    static let listWidth: CGFloat = 280
 
     var body: some View {
         let chat = window.chat
@@ -82,17 +80,19 @@ struct ChatPanel: View {
                 .allowsHitTesting(isWide)
                 .ignoresSafeArea()
             VStack(spacing: 0) {
-                ChatHeader(chat: chat, leading: isWide ? room - card - (isListing ? Self.listWidth : 0) : 0)
+                ChatHeader(chat: chat, leading: isWide ? room - card : 0)
                     .frame(width: card)
                     .zIndex(1)
                 ChatContent(chat: chat, isWide: isWide, isEmpty: isEmpty, card: card, room: room)
             }
             .frame(width: room, alignment: .trailing)
-            .overlay(alignment: .leading) {
+            .overlay(alignment: .topTrailing) {
                 if isWide && isListing {
-                    ChatHistoryView(chat: chat, closesOnOpen: false)
-                        .frame(width: Self.listWidth)
-                        .transition(.offset(x: -Self.listWidth / 4).combined(with: .opacity))
+                    // Under the header's capsule, which has its button.
+                    ChatHistoryView(chat: chat, isMenu: true)
+                        .padding(.top, ChatHeader.height)
+                        .padding(.trailing, ChatHeader.inset)
+                        .transition(.opacity.animation(Theme.quick))
                 }
             }
             .padding(.top, Self.top)
@@ -132,7 +132,8 @@ struct ChatPanel: View {
 
 /// The conversation, and where to write. Before the first question, the
 /// shortcuts over the field, and as a page Agate's stone in the middle. In
-/// the card, the list of every chat takes the place of it all.
+/// the card, the list of every chat takes the place of it all; as a page,
+/// it is a menu over it.
 private struct ChatContent: View {
     let chat: ChatSession
     let isWide: Bool
@@ -143,54 +144,40 @@ private struct ChatContent: View {
     var body: some View {
         let isReady = AISettings.shared.isReady
         let isListing = chat.history.isShown
-        // As a page, the list has a column of its own on the left.
-        let page = isListing ? max(room - ChatPanel.listWidth, card) : room
-        let column = min(page, ChatPanel.pageWidth)
+        let column = min(room, ChatPanel.pageWidth)
         // The conversation steps back while a shortcut is written.
         let isEditing = chat.editing != nil
         // All of it is centered on the card, past its sides as a page, and
         // slides at once to the page's middle.
         ZStack {
             if isListing && !isWide {
-                ChatHistoryView(chat: chat, closesOnOpen: true)
+                ChatHistoryView(chat: chat)
                     .transition(Self.relay)
             } else {
                 VStack(spacing: 0) {
                     ZStack(alignment: .bottom) {
                         Color.clear
                         if !isEmpty {
-                            // One fades out as the other fades in, over it.
-                            Group {
-                                if isWide {
-                                    ChatMessages(chat: chat)
-                                        .frame(width: column)
-                                        .transition(Self.relay)
-                                } else {
-                                    ChatMessages(chat: chat)
-                                        .frame(width: card)
-                                        .transition(Self.relay)
-                                }
-                            }
-                            .opacity(isEditing ? 0.3 : 1)
-                            .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
+                            ChatMessages(chat: chat)
+                                .frame(width: isWide ? column : card)
+                                .opacity(isEditing ? 0.3 : 1)
+                                .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
+                                .transition(Self.relay)
                         } else if !isReady {
                             ConnectModel()
                                 .frame(width: card)
                                 .frame(maxHeight: .infinity)
                                 .transition(Self.relay)
-                        } else if isWide {
-                            Stone(size: 88)
-                                .opacity(isEditing ? 0.3 : 1)
-                                .frame(maxHeight: .infinity)
-                                .transition(Self.relay)
-                            ShortcutPills(chat: chat, isRow: true)
-                                .frame(width: column)
-                                .padding(.bottom, 12)
-                                .transition(Self.relay)
                         } else {
-                            ShortcutPills(chat: chat, isRow: false)
-                                .frame(width: card - 24, alignment: .leading)
-                                .padding(.bottom, 10)
+                            if isWide {
+                                Stone(size: 88)
+                                    .opacity(isEditing ? 0.3 : 1)
+                                    .frame(maxHeight: .infinity)
+                                    .transition(.scale(scale: 0.5).combined(with: .opacity))
+                            }
+                            ShortcutPills(chat: chat, rowWidth: isWide ? column - 24 : nil)
+                                .frame(width: card - 24, alignment: isWide ? .center : .leading)
+                                .padding(.bottom, isWide ? 12 : 10)
                                 .transition(Self.relay)
                         }
                     }
@@ -218,7 +205,7 @@ private struct ChatContent: View {
         .frame(width: card)
         // As one: what shows on the way slides too, not only what stays.
         .geometryGroup()
-        .offset(x: isWide ? (card - page) / 2 : 0)
+        .offset(x: isWide ? (card - room) / 2 : 0)
         .animation(Theme.quick, value: chat.editing?.id)
     }
 
@@ -262,8 +249,12 @@ private struct ChatHeader: View {
     /// How far left of the card Hide goes, as a page.
     let leading: CGFloat
 
+    /// Around its buttons.
+    static let inset: CGFloat = 12
+    static let height: CGFloat = 34 + inset * 2
+
     var body: some View {
-        // As a page, the list is beside the chat, not in its place.
+        // As a page, the list is a menu over the chat, not in its place.
         let isBack = chat.history.isShown && !window.isChatWide
         HStack(spacing: 0) {
             ChatIconButton(
@@ -279,7 +270,7 @@ private struct ChatHeader: View {
             HStack(spacing: 0) {
                 ChatIconButton(symbol: "square.and.pencil", help: String(localized: "New Chat")) {
                     chat.startNew()
-                    if !window.isChatWide { chat.history.close() }
+                    chat.history.close()
                 }
                 .disabled(chat.isEmpty && !isBack)
                 ChatIconButton(symbol: "clock", help: String(localized: "All Chats"), isOn: chat.history.isShown) {
@@ -297,8 +288,7 @@ private struct ChatHeader: View {
             .padding(.horizontal, 3)
             .glassEffect(.regular.interactive(), in: .capsule)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
+        .padding(Self.inset)
     }
 }
 

@@ -8,8 +8,10 @@ import VaultKit
 final class ChatHistory {
     private(set) var isShown = false
     var query = ""
-    /// The row the arrows are on.
+    /// The row lit: under the pointer, or where the arrows are.
     var selection: UUID?
+    /// The row the arrows went to last, for the list to scroll to it.
+    private(set) var reached: UUID?
 
     func toggle() {
         isShown.toggle()
@@ -33,11 +35,12 @@ final class ChatHistory {
 
     func move(_ step: Int, in chats: [ChatConversation]) {
         guard !chats.isEmpty else { return }
-        guard let index = chats.firstIndex(where: { $0.id == selection }) else {
+        if let index = chats.firstIndex(where: { $0.id == selection }) {
+            selection = chats[(index + step + chats.count) % chats.count].id
+        } else {
             selection = step > 0 ? chats.first?.id : chats.last?.id
-            return
         }
-        selection = chats[(index + step + chats.count) % chats.count].id
+        reached = selection
     }
 
     /// The chats of one stretch of time, under its name.
@@ -90,60 +93,103 @@ final class ChatHistory {
     }
 }
 
-/// Every chat, newest first, under the day they were had, over a search
-/// where the question is otherwise written. In the card, in the
-/// conversation's place; as a page, a column on its left.
+/// Every chat, newest first, under the day they were had. In the card, in
+/// the conversation's place, over a search where the question is otherwise
+/// written; as a page, a menu of glass under its button, its search on top.
 struct ChatHistoryView: View {
     @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
     let chat: ChatSession
-    /// Whether opening a chat shows it in this list's place.
-    let closesOnOpen: Bool
+    var isMenu = false
     @FocusState private var isSearching: Bool
+
+    /// As a menu.
+    private static let width: CGFloat = 320
+    private static let mostHeight: CGFloat = 400
+    private static let rowHeight: CGFloat = 35
+    private static let titleHeight: CGFloat = 34
 
     var body: some View {
         let history = chat.history
         let all = model.chats?.conversations ?? []
         let chats = history.matches(in: all)
-        VStack(spacing: 10) {
-            if chats.isEmpty {
-                Text(all.isEmpty ? String(localized: "No Chats Yet") : String(localized: "No Results"))
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(Theme.tertiaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(ChatHistory.sections(of: chats)) { section in
-                                Text(section.title)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(Theme.tertiaryText)
-                                    .padding(.horizontal, 10)
-                                    .padding(.top, 14)
-                                    .padding(.bottom, 5)
-                                ForEach(section.chats) { row($0) }
-                            }
+        let sections = ChatHistory.sections(of: chats)
+        if isMenu {
+            let height = CGFloat(chats.count) * Self.rowHeight + CGFloat(sections.count) * Self.titleHeight
+            VStack(spacing: 0) {
+                search(chats)
+                    .padding(.horizontal, 10)
+                    .frame(height: Self.rowHeight)
+                list(sections, isEmpty: all.isEmpty)
+                    .frame(height: chats.isEmpty ? 80 : min(height, Self.mostHeight))
+            }
+            .padding(6)
+            .frame(width: Self.width)
+            .background(OutsideEvents(close: history.close))
+            .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(String(localized: "All Chats"))
+        } else {
+            VStack(spacing: 10) {
+                list(sections, isEmpty: all.isEmpty)
+                search(chats)
+                    .padding(.horizontal, 13)
+                    .frame(height: ChatComposer.height)
+                    .glassEffect(.regular, in: .capsule)
+            }
+            .padding([.horizontal, .bottom], 12)
+        }
+    }
+
+    @ViewBuilder
+    private func list(_ sections: [ChatHistory.Section], isEmpty: Bool) -> some View {
+        let history = chat.history
+        if sections.isEmpty {
+            Text(isEmpty ? String(localized: "No Chats Yet") : String(localized: "No Results"))
+                .font(.system(size: 13.5))
+                .foregroundStyle(Theme.tertiaryText)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(sections) { section in
+                            Text(section.title)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Theme.tertiaryText)
+                                .padding(.horizontal, 10)
+                                .padding(.bottom, 5)
+                                .frame(height: Self.titleHeight, alignment: .bottomLeading)
+                            ForEach(section.chats) { row($0) }
                         }
                     }
-                    .scrollIndicators(.never)
-                    .onChange(of: history.selection) {
-                        if let selection = history.selection { proxy.scrollTo(selection) }
-                    }
+                }
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: history.reached) {
+                    if let reached = history.reached { proxy.scrollTo(reached) }
                 }
             }
-            search(chats)
         }
-        .padding([.horizontal, .bottom], 12)
     }
 
     private func row(_ conversation: ChatConversation) -> some View {
-        ChatHistoryRow(
+        let history = chat.history
+        return ChatHistoryRow(
             conversation: conversation,
+            height: Self.rowHeight,
             isOpen: chat.conversation.id == conversation.id,
-            isSelected: chat.history.selection == conversation.id,
+            isLit: history.selection == conversation.id,
+            // One row lit at a time: the chat shown, until another is.
+            isFilled: (history.selection ?? chat.conversation.id) == conversation.id,
             open: { open(conversation) },
             delete: { delete(conversation) })
+            .onHover { inside in
+                if inside {
+                    history.selection = conversation.id
+                } else if history.selection == conversation.id {
+                    history.selection = nil
+                }
+            }
             .contextMenu {
                 Button(String(localized: "Save as Note")) { chat.saveAsNote(conversation, in: model) }
                 Button(String(localized: "Delete Chat"), role: .destructive) { delete(conversation) }
@@ -169,17 +215,14 @@ struct ChatHistoryView: View {
                 }
                 .onExitCommand { history.close() }
         }
-        .padding(.horizontal, 13)
-        .frame(height: ChatComposer.height)
-        .glassEffect(.regular, in: .capsule)
-        .contentShape(.capsule)
+        .contentShape(.rect)
         .onTapGesture { isSearching = true }
         .onAppear { isSearching = true }
     }
 
     private func open(_ conversation: ChatConversation) {
         chat.open(conversation)
-        if closesOnOpen { chat.history.close() }
+        chat.history.close()
     }
 
     /// Deleted at once, and put back by Undo.
@@ -190,12 +233,14 @@ struct ChatHistoryView: View {
 
 private struct ChatHistoryRow: View {
     let conversation: ChatConversation
+    let height: CGFloat
     /// The chat shown.
     let isOpen: Bool
-    let isSelected: Bool
+    /// Under the pointer, or where the arrows are.
+    let isLit: Bool
+    let isFilled: Bool
     let open: () -> Void
     let delete: () -> Void
-    @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -203,7 +248,7 @@ private struct ChatHistoryRow: View {
                 .font(.system(size: 13.5))
                 .lineLimit(1)
             Spacer(minLength: 0)
-            if isHovered {
+            if isLit {
                 Button(action: delete) {
                     Image(systemName: "trash")
                         .font(.system(size: 12.5))
@@ -222,11 +267,10 @@ private struct ChatHistoryRow: View {
             }
         }
         .padding(.leading, 10)
-        .padding(.trailing, isHovered ? 4 : 10)
-        .frame(height: 35)
-        .background(isOpen || isSelected || isHovered ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+        .padding(.trailing, isLit ? 4 : 10)
+        .frame(height: height)
+        .background(isFilled ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
         .contentShape(.rect)
-        .onHover { isHovered = $0 }
         .onTapGesture(perform: open)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)

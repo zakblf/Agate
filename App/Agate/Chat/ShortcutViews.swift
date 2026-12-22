@@ -8,8 +8,8 @@ struct ShortcutPills: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     let chat: ChatSession
-    /// Side by side rather than one over the other.
-    let isRow: Bool
+    /// Side by side in this width, rather than one over the other.
+    let rowWidth: CGFloat?
 
     /// The others are in the list “/” opens.
     private static let limit = 4
@@ -18,8 +18,9 @@ struct ShortcutPills: View {
         let isArranging = chat.shortcuts.isArranging
         let proposed = ChatShortcuts.shared.proposed(about: window.chatMention)
         let shown = isArranging ? proposed : Array(proposed.prefix(Self.limit))
-        let layout = isRow ? AnyLayout(FlowLayout(spacing: 8, lineSpacing: 10))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: isArranging ? 12 : 8))
+        // The same pills in both, which glide from one to the other.
+        let layout = rowWidth.map { AnyLayout(FlowLayout(spacing: 8, lineSpacing: 10, width: $0)) }
+            ?? AnyLayout(VStackLayout(alignment: .leading, spacing: isArranging ? 12 : 8))
         layout {
             ForEach(shown) { pill($0) }
             if isArranging {
@@ -29,7 +30,6 @@ struct ShortcutPills: View {
                 }
             }
         }
-        .frame(maxWidth: isRow ? ChatPanel.pageWidth - 24 : nil)
         // Out of the way of a question or a shortcut being written.
         .opacity(isAside ? 0 : 1)
         .allowsHitTesting(!isAside)

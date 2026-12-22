@@ -15,10 +15,13 @@ struct SettingsView: View {
     @State private var pane: SettingsPane?
     /// What the AI pane is adding when it opens, for screenshots.
     private let aiEntry: SourceEntry?
+    /// The menu open in it, for screenshots too.
+    private let aiMenu: String?
 
-    init(pane: SettingsPane = .general, aiEntry: SourceEntry? = nil) {
+    init(pane: SettingsPane = .general, aiEntry: SourceEntry? = nil, aiMenu: String? = nil) {
         _pane = State(initialValue: pane)
         self.aiEntry = aiEntry
+        self.aiMenu = aiMenu
     }
 
     var body: some View {
@@ -40,7 +43,7 @@ struct SettingsView: View {
                 case .appearance: AppearancePane()
                 case .security: SecurityPane()
                 case .importing: ImportPane()
-                case .ai: AIPane(entry: aiEntry)
+                case .ai: AIPane(entry: aiEntry, shownMenu: aiMenu)
                 case .shortcuts: ShortcutsPane()
                 case .webExtension: WebExtensionPane()
                 }
@@ -839,8 +842,13 @@ private struct AIPane: View {
         var id: Self { self }
     }
 
-    init(entry: SourceEntry? = nil) {
+    /// What Add… and “…” offer.
+    @State private var menu = GlassMenu()
+    private let shownMenu: String?
+
+    init(entry: SourceEntry? = nil, shownMenu: String? = nil) {
         _entry = State(initialValue: entry)
+        self.shownMenu = shownMenu
     }
 
     var body: some View {
@@ -885,6 +893,7 @@ private struct AIPane: View {
         .animation(Theme.quick, value: settings.apps)
         .animation(Theme.quick, value: settings.providers)
         .animation(Theme.quick, value: entry?.source.id)
+        .glassMenu(menu)
         .task { await settings.lookForApps() }
         // Again when one is turned on: its models were not asked while off.
         .task(id: settings.sources) { await settings.loadModels() }
@@ -921,26 +930,24 @@ private struct AIPane: View {
                     FindAppsRow(apps: others) { asking = .find }
                 }
                 ForEach(settings.apps) { app in
-                    row(ModelSource(id: app.id, name: app.name)) {
-                        Button("Change Location…", systemImage: "folder") { open(SourceEntry(.app(app), isChanging: true)) }
-                        // One Agate finds itself would come back.
-                        if settings.addedApps.contains(app), !settings.foundApps.contains(app) {
-                            Button("Remove", systemImage: "trash", role: .destructive) { settings.remove(app) }
-                        }
+                    let change = GlassMenu.Item(String(localized: "Change Location…"), symbol: "folder") {
+                        open(SourceEntry(.app(app), isChanging: true))
                     }
+                    let remove = GlassMenu.Item(String(localized: "Remove"), symbol: "trash") { settings.remove(app) }
+                    // One Agate finds itself would come back.
+                    let canRemove = settings.addedApps.contains(app) && !settings.foundApps.contains(app)
+                    row(ModelSource(id: app.id, name: app.name), actions: canRemove ? [change, remove] : [change])
                 }
                 if isEntering { newRow(besides: settings.apps.map(\.id)) }
                 if !others.isEmpty {
-                    addRow(String(localized: "Add App…")) {
-                        ForEach(others) { app in
-                            choice(ModelSource(id: app.id, name: app.name)) {
-                                let new = SourceEntry(.app(app))
-                                open(new)
-                                // Often where Terminal finds it: nothing to type then.
-                                new.save { close() }
-                            }
+                    addRow(String(localized: "Add App…"), opens: "app", others.map { app in
+                        GlassMenu.Item(ModelSource(id: app.id, name: app.name)) {
+                            let new = SourceEntry(.app(app))
+                            open(new)
+                            // Often where Terminal finds it: nothing to type then.
+                            new.save { close() }
                         }
-                    }
+                    })
                 }
             }
             if isEntering, let entry {
@@ -974,18 +981,16 @@ private struct AIPane: View {
         return VStack(alignment: .leading, spacing: 6) {
             SettingsGroup(title: String(localized: "API Keys")) {
                 ForEach(added) { provider in
-                    row(ModelSource(id: provider.id, name: provider.name)) {
-                        Button("Change Key…", systemImage: "key") { open(SourceEntry(.key(provider))) }
-                        Button("Remove…", systemImage: "trash", role: .destructive) { removing = provider }
-                    }
+                    row(ModelSource(id: provider.id, name: provider.name), actions: [
+                        GlassMenu.Item(String(localized: "Change Key…"), symbol: "key") { open(SourceEntry(.key(provider))) },
+                        GlassMenu.Item(String(localized: "Remove…"), symbol: "trash") { removing = provider },
+                    ])
                 }
                 if isEntering { newRow(besides: added.map(\.id)) }
                 if !others.isEmpty {
-                    addRow(String(localized: "Add Key…")) {
-                        ForEach(others) { provider in
-                            choice(ModelSource(id: provider.id, name: provider.name)) { open(SourceEntry(.key(provider))) }
-                        }
-                    }
+                    addRow(String(localized: "Add Key…"), opens: "key", others.map { provider in
+                        GlassMenu.Item(ModelSource(id: provider.id, name: provider.name)) { open(SourceEntry(.key(provider))) }
+                    })
                 }
             }
             if isEntering, let entry { SourceEntryNote(entry: entry) }
@@ -1001,25 +1006,19 @@ private struct AIPane: View {
         return VStack(alignment: .leading, spacing: 6) {
             SettingsGroup(title: String(localized: "Local Models")) {
                 ForEach(added) { provider in
-                    row(ModelSource(id: provider.id, name: provider.name)) {
-                        Button("Change Address…", systemImage: "network") { open(SourceEntry(.server(provider))) }
-                        if provider.needsKey {
-                            Button("Remove…", systemImage: "trash", role: .destructive) { removing = provider }
-                        } else {
-                            Button("Remove", systemImage: "trash", role: .destructive) { settings.remove(provider) }
-                        }
-                    }
+                    row(ModelSource(id: provider.id, name: provider.name), actions: [
+                        GlassMenu.Item(String(localized: "Change Address…"), symbol: "network") { open(SourceEntry(.server(provider))) },
+                        provider.needsKey
+                            ? GlassMenu.Item(String(localized: "Remove…"), symbol: "trash") { removing = provider }
+                            : GlassMenu.Item(String(localized: "Remove"), symbol: "trash") { settings.remove(provider) },
+                    ])
                 }
                 if isEntering { newRow(besides: added.map(\.id)) }
-                addRow(String(localized: "Add Server…")) {
-                    ForEach(SourceEntry.servers, id: \.name) { server in
-                        choice(ModelSource(id: server.name, name: server.name)) {
-                            open(.server(name: server.name, address: server.address))
-                        }
+                addRow(String(localized: "Add Server…"), opens: "server", SourceEntry.servers.map { server in
+                    GlassMenu.Item(ModelSource(id: server.name, name: server.name)) {
+                        open(.server(name: server.name, address: server.address))
                     }
-                    Divider()
-                    Button("Other…") { open(.server()) }
-                }
+                } + [GlassMenu.Item(ModelSource(id: "other", name: String(localized: "Other…"))) { open(.server()) }])
             }
             if isEntering, let entry { SourceEntryNote(entry: entry) }
         }
@@ -1039,11 +1038,12 @@ private struct AIPane: View {
 
     /// One listed, or what is typed for it while it is changed.
     @ViewBuilder
-    private func row(_ source: ModelSource, @ViewBuilder actions: () -> some View) -> some View {
+    private func row(_ source: ModelSource, actions: [GlassMenu.Item]) -> some View {
         if let entry, entry.source.id == source.id {
             SourceEntryRow(entry: entry, close: close).id(ObjectIdentifier(entry))
         } else {
-            SourceRow(source: source, actions: actions())
+            SourceRow(source: source, actions: actions, menu: menu)
+                .onAppear { if shownMenu == source.id { menu.open(actions, from: source.id) } }
         }
     }
 
@@ -1067,8 +1067,8 @@ private struct AIPane: View {
     }
 
     /// The last row of a group: a menu of what can be added to it.
-    private func addRow(_ title: String, @ViewBuilder choices: () -> some View) -> some View {
-        Menu(content: choices) {
+    private func addRow(_ title: String, opens owner: String, _ choices: [GlassMenu.Item]) -> some View {
+        Button { menu.open(choices, from: owner) } label: {
             HStack(spacing: 10) {
                 Image(systemName: "plus")
                     .font(.system(size: 12, weight: .medium))
@@ -1080,23 +1080,18 @@ private struct AIPane: View {
             }
             .contentShape(.rect)
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-    }
-
-    private func choice(_ source: ModelSource, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label { Text(source.name) } icon: { ModelLogo.menuImage(of: source) }
-        }
+        .glassMenuOwner(owner, of: menu)
+        .onAppear { if shownMenu == owner { menu.open(choices, from: owner) } }
     }
 }
 
 /// An app or a provider: its logo, its name, what can be done with it, and
 /// whether the chat uses it.
-private struct SourceRow<Actions: View>: View {
+private struct SourceRow: View {
     let source: ModelSource
-    let actions: Actions
+    let actions: [GlassMenu.Item]
+    let menu: GlassMenu
 
     var body: some View {
         let settings = AISettings.shared
@@ -1111,16 +1106,14 @@ private struct SourceRow<Actions: View>: View {
                     .help(error)
             }
             Spacer(minLength: 8)
-            Menu { actions } label: {
+            Button { menu.open(actions, from: source.id) } label: {
                 Image(systemName: "ellipsis")
                     .foregroundStyle(Theme.secondaryText)
                     .frame(width: 26, height: 26)
                     .contentShape(.rect)
             }
-            .menuStyle(.button)
             .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            .glassMenuOwner(source.id, of: menu)
             .accessibilityLabel(String(localized: "Options for \(source.name)"))
             Toggle(source.name, isOn: Binding(
                 get: { settings.isOn(source.id) }, set: { settings.setOn($0, source.id) }))
@@ -1129,7 +1122,9 @@ private struct SourceRow<Actions: View>: View {
                 .labelsHidden()
         }
         .contentShape(.rect)
-        .contextMenu { actions }
+        .contextMenu {
+            ForEach(actions) { Button($0.title, action: $0.action) }
+        }
     }
 }
 
