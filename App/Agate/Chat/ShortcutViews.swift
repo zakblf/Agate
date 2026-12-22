@@ -278,7 +278,6 @@ private struct NewShortcutRow: View {
                     .font(.system(size: 13.5))
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(Theme.accent)
             .padding(.horizontal, 10)
             .frame(height: height)
             .background(isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: 12, style: .continuous))

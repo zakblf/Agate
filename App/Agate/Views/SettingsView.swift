@@ -143,7 +143,7 @@ private struct SettingsGroup<Content: View>: View {
                         Button(action: action.run) {
                             Label(action.title, systemImage: action.symbol)
                                 .font(Theme.small)
-                                .foregroundStyle(Theme.accent)
+                                .foregroundStyle(Theme.secondaryText)
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
@@ -980,11 +980,11 @@ private struct AIPane: View {
             HStack(spacing: 10) {
                 Image(systemName: "plus")
                     .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.secondaryText)
                     .frame(width: 26, height: 26)
                     .background(Theme.fill, in: .rect(cornerRadius: 7, style: .continuous))
                 Text(title)
             }
-            .foregroundStyle(Theme.accent)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
         }
