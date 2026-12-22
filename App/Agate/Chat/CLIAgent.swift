@@ -2,12 +2,16 @@ import Foundation
 import VaultKit
 
 /// A command-line agent the chat can start on this Mac, signed in with the
-/// person's own account: Claude Code or Codex. It works on the vault's
-/// files itself, in the vault's folder, and keeps the conversation in its
-/// own session.
+/// person's own account. It works on the vault's files itself, in the
+/// vault's folder, and keeps the conversation in its own session. Claude
+/// Code and Codex are spoken to each in its way, the others with the Agent
+/// Client Protocol (`ACPTurn`).
 enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
     case claudeCode = "claude-code"
     case codex
+    case gemini = "gemini-cli"
+    case copilot
+    case openCode = "opencode"
 
     var id: String { rawValue }
 
@@ -15,6 +19,9 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
+        case .gemini: "Gemini CLI"
+        case .copilot: "GitHub Copilot"
+        case .openCode: "OpenCode"
         }
     }
 
@@ -22,6 +29,31 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .claudeCode: "claude"
         case .codex: "codex"
+        case .gemini: "gemini"
+        case .copilot: "copilot"
+        case .openCode: "opencode"
+        }
+    }
+
+    /// What starts it speaking the Agent Client Protocol; nil for those
+    /// with a way of their own.
+    var protocolArguments: [String]? {
+        switch self {
+        case .claudeCode, .codex: nil
+        case .gemini: ["--acp"]
+        case .copilot: ["--acp", "--stdio"]
+        case .openCode: ["acp"]
+        }
+    }
+
+    /// The command that signs in to it, in Terminal.
+    var signIn: String {
+        switch self {
+        case .claudeCode: "claude"
+        case .codex: "codex login"
+        case .gemini: "gemini"
+        case .copilot: "copilot login"
+        case .openCode: "opencode auth login"
         }
     }
 
@@ -32,8 +64,8 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         case .claudeCode:
             [ChatModelInfo(id: "default", name: "Claude Code"), ChatModelInfo(id: "opus", name: "Claude Code · Opus"),
              ChatModelInfo(id: "sonnet", name: "Claude Code · Sonnet"), ChatModelInfo(id: "haiku", name: "Claude Code · Haiku")]
-        case .codex:
-            [ChatModelInfo(id: "default", name: "Codex")]
+        default:
+            [ChatModelInfo(id: "default", name: name)]
         }
     }
 
@@ -105,6 +137,7 @@ private final class RunningProcess: @unchecked Sendable {
     private let process: Process
     init(_ process: Process) { self.process = process }
     func interrupt() { if process.isRunning { process.interrupt() } }
+    func terminate() { if process.isRunning { process.terminate() } }
 }
 
 /// One answer of a command-line agent: started with the question, read as
@@ -142,7 +175,17 @@ struct CLIAgent: Sendable {
         change, and stop: the person can let you make the changes.
         """
 
-    func respond(to prompt: String, session: String?, update: @escaping @Sendable (Update) async -> Void) async throws -> Answer {
+    /// `opening` is the question for an agent that has not the
+    /// conversation: with what was said before.
+    func respond(
+        to prompt: String, opening: String, session: String?, update: @escaping @Sendable (Update) async -> Void
+    ) async throws -> Answer {
+        if let start = tool.protocolArguments {
+            let turn = ACPTurn(folder: vault, question: prompt, opening: Self.instructions + "\n\n" + opening,
+                               session: session, canEdit: canEdit)
+            return try await respond(turn, start: start, update: update)
+        }
+        let prompt = session == nil ? opening : prompt
         let process = Process()
         process.executableURL = executable
         process.currentDirectoryURL = vault
@@ -188,6 +231,90 @@ struct CLIAgent: Sendable {
         }
     }
 
+    /// The same with the Agent Client Protocol: the process is asked, and
+    /// told to go once it has answered.
+    private func respond(
+        _ start: ACPTurn, start arguments: [String], update: @escaping @Sendable (Update) async -> Void
+    ) async throws -> Answer {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/sandbox-exec")
+        process.arguments = ["-p", closedFolders(), executable.path] + arguments
+        process.currentDirectoryURL = vault
+        process.environment = environment
+        let input = Pipe()
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        let errorHandle = errors.fileHandleForReading
+        let errorText = Task.detached { errorHandle.readDataToEndOfFile() }
+        let running = RunningProcess(process)
+        let writer = input.fileHandleForWriting
+        // Written to once it has gone, the pipe would end Agate too.
+        _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+
+        return try await withTaskCancellationHandler {
+            defer {
+                try? writer.close()
+                running.terminate()
+            }
+            var turn = start
+            try writer.write(contentsOf: Data((turn.start() + "\n").utf8))
+            for try await line in output.fileHandleForReading.bytes.lines {
+                for event in turn.read(line) {
+                    switch event {
+                    case .send(let line): try writer.write(contentsOf: Data((line + "\n").utf8))
+                    case .text(let text): await update(.text(text))
+                    case .step(let step): await update(.step(step))
+                    case .finished:
+                        return Answer(session: turn.session, text: turn.text, steps: turn.steps, deniedEdits: turn.deniedEdits)
+                    case .failed(let why):
+                        throw ChatError.service(status: 0, message: why == ACPTurn.signIn
+                            ? String(localized: "Sign in to \(tool.name) first: run `\(tool.signIn)` in Terminal.") : why)
+                    }
+                }
+            }
+            // Gone before it had answered.
+            try Task.checkCancellation()
+            process.waitUntilExit()
+            let said = String(decoding: await errorText.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw ChatError.service(status: Int(process.terminationStatus),
+                                    message: said.isEmpty ? "\(tool.name) stopped (\(process.terminationStatus))." : String(said.suffix(400)))
+        } onCancel: {
+            running.terminate()
+        }
+    }
+
+    /// The folders the agent can't write in, held by the system whatever
+    /// the agent does: these agents ask before they change a file, or not,
+    /// as they are set. The person's own folders always, and the vault
+    /// until they let it change notes.
+    private func closedFolders() -> String {
+        let home = Self.realPath(FileManager.default.homeDirectoryForCurrentUser)
+        let folders = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Library/Mobile Documents"]
+            .map { "(subpath \(Self.quoted(home + "/" + $0)))" }
+        let place = "(subpath \(Self.quoted(Self.realPath(vault))))"
+        return """
+            (version 1)
+            (allow default)
+            (deny file-write* \(folders.joined(separator: " ")))
+            (\(canEdit ? "allow" : "deny") file-write* \(place))
+            """
+    }
+
+    /// As the system names it, `/private` included.
+    private static func realPath(_ url: URL) -> String {
+        guard let path = realpath(url.path, nil) else { return url.path }
+        defer { free(path) }
+        return String(cString: path)
+    }
+
+    private static func quoted(_ path: String) -> String {
+        "\"" + path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
     private func arguments(session: String?, prompt: String) -> [String] {
         switch tool {
         case .claudeCode:
@@ -208,6 +335,9 @@ struct CLIAgent: Sendable {
             let text = session == nil ? Self.instructions + "\n\n" + prompt : prompt
             if let session { arguments += ["resume", session] }
             return arguments + ["--", text]
+        default:
+            // Theirs are in `protocolArguments`.
+            return []
         }
     }
 

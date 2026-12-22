@@ -289,7 +289,7 @@ private struct ChangeCard: View {
     }
 }
 
-/// The files Claude Code or Codex wants to change, which it may not
+/// The files a command-line agent wants to change, which it may not
 /// without the person: Allow runs it again, able to write.
 private struct AgentEditsCard: View {
     let edits: AgentEdits

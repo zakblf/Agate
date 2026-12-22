@@ -349,20 +349,18 @@ struct AgentEdits: Sendable {
 }
 
 extension ChatSession {
-    /// Asks Claude Code or Codex the last question, in the vault's folder.
+    /// Asks a command-line agent the last question, in the vault's folder.
     fileprivate func askAgent(_ tool: CLITool, model: String, vault: URL, canEdit: Bool, prompt: String? = nil) {
         let session = conversation.agentSession.flatMap { saved -> String? in
             saved.hasPrefix(tool.id + ":") ? String(saved.dropFirst(tool.id.count + 1)) : nil
         }
-        var question = prompt ?? ""
-        if prompt == nil, let last = conversation.messages.last {
-            question = (last.context.map { "<context>\($0)</context>\n\n" } ?? "") + last.text
-            // Begun with another model: the agent reads what came before.
-            if session == nil, conversation.messages.count > 1 {
-                let before = ChatConversation(messages: Array(conversation.messages.dropLast()))
-                question = "The conversation so far:\n\n" + Self.transcript(of: before) + "\n\n" + question
-            }
-        }
+        let last = prompt == nil ? conversation.messages.last : nil
+        let question = prompt ?? last.map { ($0.context.map { "<context>\($0)</context>\n\n" } ?? "") + $0.text } ?? ""
+        // Begun with another model, or in a session the agent lost: it
+        // reads what came before.
+        let before = ChatConversation(messages: last == nil ? conversation.messages : Array(conversation.messages.dropLast()))
+        let opening = before.messages.isEmpty ? question
+            : "The conversation so far:\n\n" + Self.transcript(of: before) + "\n\n" + question
         let id = conversation.id
         let path = AISettings.shared.paths[tool.id]
         run(Task.detached { [weak self] in
@@ -371,7 +369,7 @@ extension ChatSession {
             }
             let agent = CLIAgent(tool: tool, executable: executable, environment: await CLITool.shellEnvironment(),
                                  vault: vault, model: model, canEdit: canEdit)
-            let answer = try await agent.respond(to: question, session: session) { [weak self] update in
+            let answer = try await agent.respond(to: question, opening: opening, session: session) { [weak self] update in
                 await self?.receiveAgent(update, in: id)
             }
             await self?.finishAgent(answer, tool: tool, model: model, vault: vault, canEdit: canEdit, in: id)

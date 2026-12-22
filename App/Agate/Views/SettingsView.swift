@@ -1202,9 +1202,8 @@ private struct FindAppsRow: View {
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                // The app is in English, wherever the Mac is.
-                Text(apps.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en"))))
-                Text(apps.count > 1 ? "Agate can look for them on this Mac." : "Agate can look for it on this Mac.")
+                Text("AI Apps on This Mac")
+                Text("Agate can look for the ones you have.")
                     .font(Theme.small)
                     .foregroundStyle(Theme.secondaryText)
             }
@@ -1220,7 +1219,7 @@ struct FindAppsSheet: View {
         AskSheet(
             apps: CLITool.allCases,
             title: String(localized: "Let Agate find AI apps?"),
-            message: String(localized: "It looks for Claude Code and Codex. It only checks if they are there, and sends nothing."),
+            message: String(localized: "It only checks which of these are on this Mac, and sends nothing."),
             cancel: String(localized: "Not Now"), confirm: String(localized: "Allow")
         ) {
             Task { await AISettings.shared.startFindingApps() }
