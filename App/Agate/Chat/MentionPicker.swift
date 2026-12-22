@@ -14,6 +14,8 @@ final class MentionPicker {
 
         let mention: ChatMention
         let icon: Icon
+        /// What the name stands for, when it doesn't say.
+        var detail: String?
         var id: String { mention.id }
     }
 
@@ -31,6 +33,13 @@ final class MentionPicker {
 
     static let limit = 5
 
+    /// In a shortcut, This is proposed first: what is open when it is asked.
+    private let offersThis: Bool
+
+    init(offersThis: Bool = false) { self.offersThis = offersThis }
+
+    private static let this = Option(mention: .this, icon: .symbol("viewfinder"), detail: String(localized: "What Is Open"))
+
     /// Follows the text and its caret; nil when text is selected.
     func update(_ draft: ChatDraft, caret: Int?, model: AppModel, window: WindowModel) {
         search?.cancel()
@@ -43,7 +52,7 @@ final class MentionPicker {
         range = query.range
         let named = Set(draft.mentions.map(\.id))
         let text = query.text.trimmingCharacters(in: .whitespaces)
-        let known = Self.open(in: window, model: model) + Self.bases(of: model)
+        let known = (offersThis ? [Self.this] : []) + Self.open(in: window, model: model) + Self.bases(of: model)
         let matching = Self.unique(known.filter { text.isEmpty || $0.mention.name.localizedStandardContains(text) }, without: named)
         guard !text.isEmpty else {
             show(matching)
@@ -138,6 +147,11 @@ struct MentionList: View {
                         .font(.system(size: 13.5))
                         .lineLimit(1)
                     Spacer(minLength: 0)
+                    if let detail = option.detail {
+                        Text(detail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.tertiaryText)
+                    }
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 34)

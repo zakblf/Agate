@@ -67,6 +67,10 @@ final class ChatSession {
     var draft = ChatDraft()
     /// What “@” proposes in it.
     let picker = MentionPicker()
+    /// The shortcuts “/” proposes in it, or all of them, to manage.
+    let shortcuts = ShortcutPicker()
+    /// The shortcut being made or changed, over the field.
+    var editing: ShortcutEdit?
     /// What the window shows, which a new question begins with.
     private(set) var shown: ChatMention?
 
@@ -90,6 +94,11 @@ final class ChatSession {
     /// The field as a new question finds it.
     private func begin() {
         draft = shown.map(ChatDraft.init(mention:)) ?? ChatDraft()
+    }
+
+    /// The field with nothing asked in it.
+    func resetDraft() {
+        if isEmpty { begin() } else { draft = ChatDraft() }
     }
 
     /// Asks the question being written, about what it names.
@@ -193,6 +202,7 @@ final class ChatSession {
     /// An empty chat, the one shown saved first.
     func startNew() {
         leave()
+        editing = nil
         conversation = ChatConversation()
         decisions = [:]
         error = nil
@@ -202,6 +212,7 @@ final class ChatSession {
     func open(_ conversation: ChatConversation) {
         guard conversation.id != self.conversation.id else { return }
         leave()
+        editing = nil
         self.conversation = conversation
         decisions = [:]
         error = nil

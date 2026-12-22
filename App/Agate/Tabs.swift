@@ -227,6 +227,7 @@ extension AppModel {
             return path
         }
         for window in windows { window.remapPaths(mapPath) }
+        ChatShortcuts.shared.remapPaths(mapPath)
         unsavedSorts = Dictionary(
             unsavedSorts.map { (UnsavedSortKey(baseID: mapPath($0.key.baseID), viewID: $0.key.viewID), $0.value) },
             uniquingKeysWith: { first, _ in first })

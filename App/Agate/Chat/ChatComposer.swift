@@ -4,7 +4,8 @@ import VaultKit
 
 /// Where the question is written: the model's button, then the field in a
 /// capsule of glass, with Send once there is something to ask and Stop
-/// while the answer comes. What “@” proposes shows over the field.
+/// while the answer comes. What “@” and “/” propose shows over the field,
+/// and a shortcut being made or changed.
 struct ChatComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -23,7 +24,10 @@ struct ChatComposer: View {
             HStack(alignment: .bottom, spacing: 4) {
                 ChatField(
                     draft: $chat.draft, inset: (height - ChatField.lineHeight) / 2, handle: field,
-                    moved: { caret in picker.update(chat.draft, caret: caret, model: model, window: window) },
+                    moved: { caret in
+                        picker.update(chat.draft, caret: caret, model: model, window: window)
+                        chat.shortcuts.update(chat.draft, caret: caret, window: window)
+                    },
                     pressed: press)
                     .overlay(alignment: .topLeading) {
                         if chat.draft.isEmpty {
@@ -61,10 +65,26 @@ struct ChatComposer: View {
                             .padding(.leading, height + Self.spacing)
                             .padding(.bottom, 8)
                             .transition(.opacity)
+                    } else if let edit = chat.editing {
+                        ShortcutEditor(edit: edit) { chat.editing = nil }
+                            .id(edit.id)
+                            // As wide as the composer, as tall as it is.
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 10)
+                            .transition(.opacity)
+                    } else if chat.shortcuts.isShown(in: window) {
+                        ShortcutList(chat: chat) { use($0) }
+                            .fixedSize()
+                            .padding(.leading, height + Self.spacing)
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
                     }
                 }
         }
         .animation(Theme.quick, value: picker.isShown)
+        .animation(Theme.quick, value: chat.shortcuts.isShown(in: window))
+        .animation(Theme.quick, value: chat.editing?.id)
+        .onChange(of: chat.editing == nil) { _, isDone in if isDone { field.focus() } }
         .onChange(of: window.chatMention, initial: true) { _, mention in chat.follow(mention) }
         .onChange(of: chat.conversation.id) { field.focus() }
     }
@@ -73,7 +93,12 @@ struct ChatComposer: View {
 
     private func send() {
         picker.clear()
+        chat.shortcuts.clear()
         chat.send(in: model, window: window)
+    }
+
+    private func use(_ shortcut: ChatShortcut) {
+        chat.use(shortcut, about: chat.shortcuts.about, in: model, window: window)
     }
 
     /// Puts the name picked in place of what was typed after “@”.
@@ -83,20 +108,51 @@ struct ChatComposer: View {
         field.insert(option.mention, at: range, in: $chat.draft)
     }
 
+    /// Asks the shortcut, or opens it in the list to manage them.
+    private func choose(_ shortcut: ChatShortcut) {
+        if chat.shortcuts.isManaging { chat.edit(shortcut) } else { use(shortcut) }
+    }
+
     /// A key the field leaves to the chat; false when it is the field's.
     private func press(_ key: ChatField.Key) -> Bool {
+        let shortcuts = chat.shortcuts
         switch key {
         case .up, .down:
-            guard picker.isShown else { return false }
-            picker.move(key == .up ? -1 : 1)
+            if picker.isShown {
+                picker.move(key == .up ? -1 : 1)
+            } else if shortcuts.isShown(in: window) {
+                shortcuts.move(key == .up ? -1 : 1, in: window)
+            } else {
+                return false
+            }
         case .tab:
-            guard let option = picker.selected else { return false }
-            pick(option)
+            if let option = picker.selected {
+                pick(option)
+            } else if let shortcut = shortcuts.selected(in: window) {
+                choose(shortcut)
+            } else {
+                return false
+            }
         case .escape:
-            guard picker.isShown else { return false }
-            picker.dismiss()
+            if picker.isShown {
+                picker.dismiss()
+            } else if chat.editing != nil {
+                chat.editing = nil
+            } else if shortcuts.isShown(in: window) {
+                shortcuts.dismiss()
+            } else if shortcuts.isArranging {
+                shortcuts.isArranging = false
+            } else {
+                return false
+            }
         case .enter:
-            if let option = picker.selected { pick(option) } else { send() }
+            if let option = picker.selected {
+                pick(option)
+            } else if let shortcut = shortcuts.selected(in: window) {
+                choose(shortcut)
+            } else if !shortcuts.isShown(in: window) {
+                send()
+            }
         }
         return true
     }
@@ -205,6 +261,8 @@ struct ChatField: NSViewRepresentable {
     let moved: (Int?) -> Void
     /// A key the chat may take; true when it did.
     let pressed: (Key) -> Bool
+    /// As soon as it shows.
+    var takesFocus = true
 
     static let fontSize: CGFloat = 13.5
     static let font = NSFont.systemFont(ofSize: fontSize)
@@ -217,6 +275,7 @@ struct ChatField: NSViewRepresentable {
         // TextKit 1, for its temporary attributes: the names are colored
         // without touching the text, nor what Undo keeps.
         let textView = FieldTextView(usingTextLayoutManager: false)
+        textView.takesFocus = takesFocus
         textView.delegate = context.coordinator
         textView.isRichText = false
         textView.importsGraphics = false
@@ -307,11 +366,13 @@ struct ChatField: NSViewRepresentable {
         }
     }
 
-    /// Takes the keys as soon as it is in the window.
     private final class FieldTextView: NSTextView {
+        /// Takes the keys as soon as it is in the window.
+        var takesFocus = true
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            window?.makeFirstResponder(self)
+            if takesFocus { window?.makeFirstResponder(self) }
         }
     }
 

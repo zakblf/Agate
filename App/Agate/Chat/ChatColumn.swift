@@ -38,7 +38,7 @@ struct ChatBeside: ViewModifier {
 /// as the card's glass fades out, the conversation as the page shows it
 /// takes the place of the card's, and only the buttons and the field
 /// travel.
-private struct ChatPanel: View {
+struct ChatPanel: View {
     @Environment(WindowModel.self) private var window
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Of the page, the card's margin included.
@@ -147,11 +147,19 @@ private struct ChatContent: View {
                         .frame(width: isWide ? room : card)
                         .transition(Self.relay)
                 } else if !isWide {
-                    Suggestions(chat: chat, isRow: false)
+                    ShortcutPills(chat: chat, isRow: false)
                         .frame(width: card - 24, alignment: .leading)
                         .padding(.horizontal, 12)
                         .padding(.bottom, 10)
                         .transition(Self.relay)
+                }
+            }
+            .overlay {
+                // A click outside the shortcuts closes them.
+                if chat.shortcuts.isManaging {
+                    Color.clear
+                        .contentShape(.rect)
+                        .onTapGesture { chat.shortcuts.dismiss() }
                 }
             }
             ChatComposer(chat: chat, isLarge: isCentered)
@@ -161,7 +169,7 @@ private struct ChatContent: View {
             if isCentered {
                 ZStack(alignment: .top) {
                     Color.clear
-                    Suggestions(chat: chat, isRow: true)
+                    ShortcutPills(chat: chat, isRow: true)
                 }
                 .frame(width: room)
                 // The field a little above the middle.
@@ -282,93 +290,6 @@ private struct ChatIcon: View {
 }
 
 // MARK: Empty
-
-/// A question ready to ask: what its pill says, and what is asked.
-struct ChatSuggestion: Identifiable {
-    let title: String
-    let symbol: String
-    /// The question, `@` where the base or note shown is named.
-    let question: String
-    var id: String { title }
-
-    @MainActor
-    static func all(in window: WindowModel) -> [ChatSuggestion] {
-        if let shown = window.chatMention, !shown.isBase {
-            return [
-                ChatSuggestion(title: String(localized: "Summarize"), symbol: "text.alignleft",
-                               question: String(localized: "Summarize @")),
-                ChatSuggestion(title: String(localized: "Improve Writing"), symbol: "pencil.line",
-                               question: String(localized: "Improve the writing of @, without changing what it says")),
-                ChatSuggestion(title: String(localized: "Fill In Fields"), symbol: "tag",
-                               question: String(localized: "Fill in the empty fields of @ from what it says")),
-            ]
-        }
-        if window.chatMention != nil {
-            return [
-                ChatSuggestion(title: String(localized: "Summarize"), symbol: "text.alignleft",
-                               question: String(localized: "Summarize @")),
-                ChatSuggestion(title: String(localized: "Find Missing Values"), symbol: "magnifyingglass",
-                               question: String(localized: "Which notes of @ are missing a value?")),
-                ChatSuggestion(title: String(localized: "Add a Field"), symbol: "tag",
-                               question: String(localized: "Suggest a field that would help to sort @")),
-            ]
-        }
-        return [
-            ChatSuggestion(title: String(localized: "This Week"), symbol: "calendar",
-                           question: String(localized: "What did I write about this week?")),
-            ChatSuggestion(title: String(localized: "Forgotten Notes"), symbol: "clock",
-                           question: String(localized: "Find notes I haven't touched in a month")),
-        ]
-    }
-
-    /// The question about `shown`.
-    func draft(about shown: ChatMention?) -> ChatDraft {
-        guard let shown else { return ChatDraft(text: question) }
-        return ChatDraft(text: question.replacingOccurrences(of: "@", with: "@" + shown.name), mentions: [shown])
-    }
-}
-
-/// A few questions to start from, each on a small pill of glass.
-private struct Suggestions: View {
-    @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
-    let chat: ChatSession
-    /// Side by side rather than one over the other.
-    let isRow: Bool
-
-    var body: some View {
-        let layout = isRow ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-        layout {
-            ForEach(ChatSuggestion.all(in: window)) { suggestion in
-                Button {
-                    chat.draft = suggestion.draft(about: window.chatMention)
-                    chat.send(in: model, window: window)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: suggestion.symbol)
-                            .font(.system(size: 12, weight: .medium))
-                            .frame(width: 16)
-                        Text(suggestion.title)
-                            .font(.system(size: 13))
-                    }
-                    .padding(.leading, 11)
-                    .padding(.trailing, 14)
-                    .frame(height: 34)
-                    .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
-            }
-        }
-        // Out of the way of a question being written.
-        .opacity(isAside ? 0 : 1)
-        .allowsHitTesting(!isAside)
-        .accessibilityHidden(isAside)
-        .animation(Theme.quick, value: isAside)
-    }
-
-    private var isAside: Bool { chat.draft.hasQuestion || chat.picker.isShown }
-}
 
 /// With no model set, the way to Settings › AI.
 private struct ConnectModel: View {

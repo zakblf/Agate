@@ -90,6 +90,7 @@ private struct MessageView: View {
     let message: ChatMessage
     let steps: [String]
     let decision: Bool?
+    @Environment(WindowModel.self) private var window
 
     var body: some View {
         switch message.role {
@@ -98,10 +99,20 @@ private struct MessageView: View {
                 Text(question)
                     .font(.system(size: 13.5))
                     .lineSpacing(1)
-                    .textSelection(.enabled)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 8)
                     .background(Theme.fill, in: BubbleShape())
+                    .contentShape(BubbleShape())
+                    // Not selectable: the text's own menu would show.
+                    .contextMenu {
+                        Button(String(localized: "Keep as Shortcut…"), systemImage: "bookmark") {
+                            window.chat.keep(message, in: window)
+                        }
+                        Button(String(localized: "Copy"), systemImage: "doc.on.doc") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(message.text, forType: .string)
+                        }
+                    }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 40)
                     .padding(.trailing, BubbleShape.tail)

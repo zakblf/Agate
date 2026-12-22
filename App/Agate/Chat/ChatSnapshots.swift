@@ -4,7 +4,7 @@ import VaultKit
 
 #if DEBUG || SCRIPTED_RUNS
 /// The chat's screenshots (`AGATE_SNAPSHOT_CHAT`): the card empty, a name
-/// being typed after “@”, a conversation with changes to review, each in
+/// being typed after “@”, the shortcuts and one being changed, a conversation with changes to review, each in
 /// light and dark and as a page, the AI pane of Settings and what it asks,
 /// and the window with AI off. Nothing is asked of a model: the chat is
 /// filled as it would be.
@@ -51,7 +51,21 @@ extension SnapshotMode {
             await shoot("chat-3-mention-\(mode)")
             typeText("Compare @du", in: window)
             await shoot("chat-4-mention-typed-\(mode)")
+            typeText("/", in: window)
+            await shoot("chat-9-shortcuts-\(mode)")
             typeText("", in: window)
+            windowModel.chat.shortcuts.manage()
+            windowModel.chat.shortcuts.selection = 3
+            await shoot("chat-10-manage-\(mode)")
+            windowModel.chat.shortcuts.clear()
+            windowModel.chat.shortcuts.isArranging = true
+            await shoot("chat-12-arrange-\(mode)")
+            windowModel.chat.shortcuts.isArranging = false
+            windowModel.chat.edit(ChatShortcut(
+                title: "Five Stars", question: "Which books of @This did I rate five stars, and why did I like them?",
+                place: .base(id: "Reads", name: "Reads")))
+            await shoot("chat-11-edit-\(mode)")
+            windowModel.chat.editing = nil
 
             windowModel.chat.preview(conversation, pending: changes)
             await shoot("chat-5-changes-\(mode)")
