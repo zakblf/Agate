@@ -58,28 +58,29 @@ struct ModelLogo: View {
 }
 
 /// Where a model's answers come from: a prompt for an app of this Mac, a
-/// cloud for a service, a Mac for a server of the person's. The one place
-/// with colors of its own, as the logos it goes with.
+/// key for a service, a Mac for a server of the person's. The one place
+/// with several colors, as the logos it goes with: Agate's Mint and Honey,
+/// and a gray.
 private struct KindTile: View {
     let kind: ModelSource.Kind
     let side: CGFloat
 
     var body: some View {
         RoundedRectangle(cornerRadius: side * 0.31, style: .continuous)
-            .fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+            .fill(color)
             .overlay {
                 KindSymbol(kind: kind)
                     .fill(.white)
-                    .frame(width: side * 0.68, height: side * 0.68)
+                    .frame(width: side * 0.7, height: side * 0.7)
             }
             .frame(width: side, height: side)
     }
 
-    private var colors: [Color] {
+    private var color: Color {
         switch kind {
-        case .app: [Color(red: 0.56, green: 0.55, blue: 1), Color(red: 0.35, green: 0.34, blue: 0.84)]
-        case .api: [Color(red: 0.35, green: 0.78, blue: 0.98), Color(red: 0.04, green: 0.48, blue: 1)]
-        case .local: [Color(red: 0.42, green: 0.89, blue: 0.54), Color(red: 0.16, green: 0.65, blue: 0.27)]
+        case .app: BaseColor.green.color
+        case .api: BaseColor.yellow.color
+        case .local: Color(.sRGB, red: 0x8E / 255, green: 0x8E / 255, blue: 0x93 / 255)
         }
     }
 }
@@ -100,10 +101,12 @@ private struct KindSymbol: Shape {
             path.addLine(to: CGPoint(x: 16, y: 15))
             path = path.strokedPath(StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
         case .api:
-            path.addEllipse(in: CGRect(x: 1.3, y: 7.4, width: 8.8, height: 8.8))
-            path.addEllipse(in: CGRect(x: 4.8, y: 3.7, width: 11, height: 11))
-            path.addEllipse(in: CGRect(x: 11.1, y: 8.4, width: 7.8, height: 7.8))
-            path.addRect(CGRect(x: 5.7, y: 10, width: 9.3, height: 6.2))
+            path.addEllipse(in: CGRect(x: 3.2, y: 9.4, width: 7.4, height: 7.4))
+            path.move(to: CGPoint(x: 9.6, y: 10.4))
+            path.addLine(to: CGPoint(x: 16, y: 4))
+            path.move(to: CGPoint(x: 13, y: 7))
+            path.addLine(to: CGPoint(x: 15.9, y: 9.9))
+            path = path.strokedPath(StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
         case .local:
             path.addRoundedRect(in: CGRect(x: 4, y: 4, width: 12, height: 8.8), cornerSize: CGSize(width: 1.9, height: 1.9))
             path.addRoundedRect(in: CGRect(x: 1.5, y: 14.6, width: 17, height: 2.1), cornerSize: CGSize(width: 1.05, height: 1.05))

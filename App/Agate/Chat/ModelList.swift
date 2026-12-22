@@ -324,7 +324,7 @@ private struct FilterButton: View {
         case .all: nil
         case .favorites: "star"
         case .app: "apple.terminal"
-        case .api: "cloud"
+        case .api: "key"
         case .local: "laptopcomputer"
         }
     }
