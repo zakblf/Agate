@@ -16,7 +16,7 @@ struct ShortcutPills: View {
 
     var body: some View {
         let isArranging = chat.shortcuts.isArranging
-        let proposed = ChatShortcuts.shared.proposed(about: window.chatMention, in: window)
+        let proposed = ChatShortcuts.shared.proposed(about: window.chatMention)
         let shown = isArranging ? proposed : Array(proposed.prefix(Self.limit))
         // The last shares its line with the buttons, over the field.
         let hasLast = !isRow && !isArranging
@@ -45,7 +45,7 @@ struct ShortcutPills: View {
     }
 
     private var isAside: Bool {
-        chat.draft.hasQuestion || chat.picker.isShown || chat.shortcuts.isShown(in: window) || chat.editing != nil
+        chat.draft.hasQuestion || chat.picker.isShown || chat.shortcuts.isShown || chat.editing != nil
     }
 
     @ViewBuilder
@@ -172,9 +172,9 @@ private struct ShortcutIcon: View {
 
 // MARK: List
 
-/// The shortcuts on one panel of glass over the field: a click asks one,
-/// or, once all are shown, opens it. Under the pointer, each can be
-/// changed or deleted; dragged, it takes another place.
+/// The shortcuts on one panel of glass over the field: a click asks one.
+/// Under the pointer, each can be changed or deleted; dragged, it takes
+/// another place.
 struct ShortcutList: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -186,7 +186,7 @@ struct ShortcutList: View {
 
     var body: some View {
         let picker = chat.shortcuts
-        let options = picker.options(in: window)
+        let options = picker.options
         VStack(spacing: 0) {
             if !options.isEmpty {
                 ScrollViewReader { proxy in
@@ -210,12 +210,7 @@ struct ShortcutList: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
             }
-            ActionRow(title: String(localized: "New Shortcut…"), symbol: "plus", height: Self.rowHeight) {
-                chat.newShortcut(in: window)
-            }
-            if !picker.isManaging, options.count < ChatShortcuts.shared.all.count {
-                ActionRow(title: String(localized: "Show All"), symbol: "list.bullet", height: Self.rowHeight) { picker.manage() }
-            }
+            NewShortcutRow(height: Self.rowHeight) { chat.newShortcut(in: window) }
         }
         .padding(6)
         .frame(width: 270)
@@ -236,11 +231,6 @@ struct ShortcutList: View {
                     button("pencil", String(localized: "Edit")) { chat.edit(shortcut) }
                     button("trash", String(localized: "Delete")) { ChatShortcuts.shared.delete(shortcut, in: model) }
                 }
-            } else if picker.isManaging {
-                Text(shortcut.place.title)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.tertiaryText)
-                    .lineLimit(1)
             }
         }
         .padding(.leading, 10)
@@ -249,7 +239,7 @@ struct ShortcutList: View {
         .background(isSelected ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
         .contentShape(.rect)
         .onHover { if $0 { picker.selection = index } }
-        .onTapGesture { if picker.isManaging { chat.edit(shortcut) } else { use(shortcut) } }
+        .onTapGesture { use(shortcut) }
         .draggable(shortcut.id) { DragPreview(title: shortcut.title) }
         .dropDestination(for: String.self) { ids, location in
             guard let id = ids.first else { return false }
@@ -273,10 +263,7 @@ struct ShortcutList: View {
     }
 }
 
-/// What the list ends with.
-private struct ActionRow: View {
-    let title: String
-    let symbol: String
+private struct NewShortcutRow: View {
     let height: CGFloat
     let action: () -> Void
     @State private var isHovered = false
@@ -284,10 +271,10 @@ private struct ActionRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: symbol)
+                Image(systemName: "plus")
                     .font(.system(size: 13, weight: .medium))
                     .frame(width: 18)
-                Text(title)
+                Text("New Shortcut…")
                     .font(.system(size: 13.5))
                 Spacer(minLength: 0)
             }
@@ -304,13 +291,15 @@ private struct ActionRow: View {
 
 // MARK: Editor
 
-/// A shortcut made or changed as a note is written: its icon and name, the
-/// question, then where it is proposed, on a card of glass over the field. In the question, “@” names what is open as
-/// This, or any base or note.
+/// A shortcut made or changed where it will be: its pill over the field,
+/// its icon and name written in it, and its question in the field, with
+/// Cancel in the model's place and Save in Send's. In the question, “@”
+/// names what is open as This, or any base or note.
 struct ShortcutEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
-    let edit: ShortcutEdit
+    /// As tall as the field it takes the place of.
+    let isLarge: Bool
     let close: () -> Void
 
     @State private var shortcut: ChatShortcut
@@ -320,125 +309,112 @@ struct ShortcutEditor: View {
     @State private var isPickingIcon = false
     @FocusState private var isNaming: Bool
 
-    init(edit: ShortcutEdit, close: @escaping () -> Void) {
-        self.edit = edit
+    init(shortcut: ChatShortcut, isLarge: Bool, close: @escaping () -> Void) {
+        self.isLarge = isLarge
         self.close = close
-        _shortcut = State(initialValue: edit.shortcut)
-        _question = State(initialValue: edit.shortcut.draft)
+        _shortcut = State(initialValue: shortcut)
+        _question = State(initialValue: shortcut.draft)
     }
 
-    private static let nameSize: CGFloat = 15
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Button { isPickingIcon = true } label: {
-                    ShortcutIcon(icon: shortcut.icon, size: 20)
-                        .frame(width: 26, height: 26)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .help(String(localized: "Icon"))
-                .accessibilityLabel(String(localized: "Icon"))
-                .popover(isPresented: $isPickingIcon, arrowEdge: .leading) {
-                    IconPicker(current: shortcut.icon, choose: { icon in
-                        shortcut.icon = icon
-                        isPickingIcon = false
-                    })
-                }
-                TextField("Name", text: $shortcut.title)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: Self.nameSize, weight: .semibold))
-                    .focused($isNaming)
-                    .onSubmit { field.focus() }
+        let height: CGFloat = isLarge ? 44 : 36
+        let shape = RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+        HStack(alignment: .bottom, spacing: ChatComposer.spacing) {
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: height, height: height)
+                    .contentShape(.circle)
             }
-            .padding(.leading, -3)
-            questionField
-                .padding(.top, 3)
-            HStack(spacing: 8) {
-                if places.count > 1 { placeMenu }
-                Spacer(minLength: 0)
-                RoundButton(symbol: "xmark", help: String(localized: "Cancel"), action: close)
-                RoundButton(symbol: "checkmark", help: String(localized: "Save"), isProminent: true, action: save)
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .help(String(localized: "Cancel"))
+            .accessibilityLabel(String(localized: "Cancel"))
+            HStack(alignment: .bottom, spacing: 4) {
+                ChatField(
+                    draft: $question, inset: (height - ChatField.lineHeight) / 2, handle: field,
+                    moved: { caret in picker.update(question, caret: caret, model: model, window: window) },
+                    pressed: press, takesFocus: false)
+                    .overlay(alignment: .topLeading) {
+                        if question.isEmpty {
+                            Text("What to ask")
+                                .font(.system(size: ChatField.fontSize))
+                                .foregroundStyle(Theme.tertiaryText)
+                                .frame(height: height)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                SendButton(symbol: "checkmark", help: String(localized: "Save"), action: save)
                     .disabled(!canSave)
-                    .opacity(canSave ? 1 : 0.4)
+                    .opacity(canSave ? 1 : 0.35)
+                    .padding(.bottom, (height - SendButton.size) / 2)
             }
-            .padding(.top, 8)
+            .padding(.leading, 15)
+            .padding(.trailing, (height - SendButton.size) / 2)
+            .glassEffect(.regular, in: shape)
+            .contentShape(shape)
+            .onTapGesture { field.focus() }
         }
-        .padding(.top, 12)
-        .padding(.leading, 16)
-        .padding([.trailing, .bottom], 12)
-        .frame(maxWidth: 420)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24, style: .continuous))
+        .overlay(alignment: .top) {
+            // From the top of the field up, as the lists.
+            Color.clear
+                .frame(height: 0)
+                .overlay(alignment: .bottomLeading) {
+                    pill
+                        .padding(.bottom, 10)
+                        .opacity(picker.isShown ? 0 : 1)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if picker.isShown {
+                        MentionList(picker: picker, pick: pick)
+                            .fixedSize()
+                            .padding(.leading, height + ChatComposer.spacing)
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
+                    }
+                }
+        }
+        .animation(Theme.quick, value: picker.isShown)
         .onExitCommand(perform: close)
         .onAppear { isNaming = true }
     }
 
-    private var questionField: some View {
-        ChatField(
-            draft: $question, inset: 4, handle: field,
-            moved: { caret in picker.update(question, caret: caret, model: model, window: window) },
-            pressed: press, takesFocus: false)
-            .overlay(alignment: .topLeading) {
-                if question.isEmpty {
-                    Text("What to ask")
-                        .font(.system(size: ChatField.fontSize))
-                        .foregroundStyle(Theme.tertiaryText)
-                        .padding(.top, 4)
-                        .allowsHitTesting(false)
+    /// The pill as it will be, edged in the accent while it is written.
+    private var pill: some View {
+        HStack(spacing: 8) {
+            Button { isPickingIcon = true } label: {
+                ShortcutIcon(icon: shortcut.icon, size: 16)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(String(localized: "Change Icon"))
+            .accessibilityLabel(String(localized: "Change Icon"))
+            .popover(isPresented: $isPickingIcon, arrowEdge: .top) {
+                IconPicker(current: shortcut.icon, choose: { icon in
+                    shortcut.icon = icon
+                    isPickingIcon = false
+                })
+            }
+            // As wide as the name: a text field takes all it is given.
+            Text(shortcut.title.isEmpty ? String(localized: "Name") : shortcut.title)
+                .lineLimit(1)
+                .padding(.trailing, 6)
+                .opacity(0)
+                .accessibilityHidden(true)
+                .overlay(alignment: .leading) {
+                    TextField("Name", text: $shortcut.title)
+                        .textFieldStyle(.plain)
+                        .focused($isNaming)
+                        .onSubmit { field.focus() }
                 }
-            }
-            .frame(minHeight: 44, alignment: .top)
-            .contentShape(.rect)
-            .onTapGesture { field.focus() }
-            .overlay(alignment: .top) {
-                Color.clear
-                    .frame(height: 0)
-                    .overlay(alignment: .bottomLeading) {
-                        if picker.isShown {
-                            MentionList(picker: picker, pick: pick)
-                                .fixedSize()
-                                .padding(.bottom, 4)
-                        }
-                    }
-            }
-            // The names over what is above the field.
-            .zIndex(1)
-    }
-
-    private var placeMenu: some View {
-        Menu {
-            Picker(String(localized: "Show In"), selection: $shortcut.place) {
-                ForEach(places, id: \.self) { Text($0.title) }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            HStack(spacing: 5) {
-                Text(shortcut.place.title)
-                    .font(.system(size: 12.5))
-                    .lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(Theme.fill, in: .capsule)
-            .contentShape(.capsule)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .help(String(localized: "Where It Is Proposed"))
-    }
-
-    /// Everywhere, what is open, and where it was kept to.
-    private var places: [ChatShortcut.Place] {
-        var places: [ChatShortcut.Place] = [.everywhere]
-        for place in [edit.shortcut.place, window.shortcutPlace].compactMap({ $0 }) where !places.contains(place) {
-            places.append(place)
-        }
-        return places
+        .font(.system(size: 13))
+        .padding(.leading, 11)
+        .padding(.trailing, 10)
+        .frame(height: 34)
+        .glassEffect(.regular, in: .capsule)
+        .overlay { Capsule().strokeBorder(Theme.accent, lineWidth: 1).allowsHitTesting(false) }
+        .fixedSize()
     }
 
     private var canSave: Bool {
@@ -474,27 +450,5 @@ struct ShortcutEditor: View {
             if let option = picker.selected { pick(option) } else { save() }
         }
         return true
-    }
-}
-
-/// Cancel, or Save on the accent.
-private struct RoundButton: View {
-    let symbol: String
-    let help: String
-    var isProminent = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(isProminent ? Theme.onAccent : .primary)
-                .frame(width: 30, height: 30)
-                .background(isProminent ? Theme.accent : Theme.fill, in: .circle)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
     }
 }

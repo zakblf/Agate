@@ -106,7 +106,7 @@ private struct MessageView: View {
                     // Not selectable: the text's own menu would show.
                     .contextMenu {
                         Button(String(localized: "Keep as Shortcut…"), systemImage: "bookmark") {
-                            window.chat.keep(message, in: window)
+                            window.chat.keep(message)
                         }
                         Button(String(localized: "Copy"), systemImage: "doc.on.doc") {
                             NSPasteboard.general.clearContents()

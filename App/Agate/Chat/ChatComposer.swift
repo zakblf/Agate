@@ -4,8 +4,7 @@ import VaultKit
 
 /// Where the question is written: the model's button, then the field in a
 /// capsule of glass, with Send once there is something to ask and Stop
-/// while the answer comes. What “@” and “/” propose shows over the field,
-/// and a shortcut being made or changed.
+/// while the answer comes. What “@” and “/” propose shows over the field.
 struct ChatComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -65,14 +64,7 @@ struct ChatComposer: View {
                             .padding(.leading, height + Self.spacing)
                             .padding(.bottom, 8)
                             .transition(.opacity)
-                    } else if let edit = chat.editing {
-                        ShortcutEditor(edit: edit) { chat.editing = nil }
-                            .id(edit.id)
-                            // As wide as the composer, as tall as it is.
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.bottom, 10)
-                            .transition(.opacity)
-                    } else if chat.shortcuts.isShown(in: window) {
+                    } else if chat.shortcuts.isShown {
                         ShortcutList(chat: chat) { use($0) }
                             .fixedSize()
                             .padding(.leading, height + Self.spacing)
@@ -82,14 +74,12 @@ struct ChatComposer: View {
                 }
         }
         .animation(Theme.quick, value: picker.isShown)
-        .animation(Theme.quick, value: chat.shortcuts.isShown(in: window))
-        .animation(Theme.quick, value: chat.editing?.id)
-        .onChange(of: chat.editing == nil) { _, isDone in if isDone { field.focus() } }
+        .animation(Theme.quick, value: chat.shortcuts.isShown)
         .onChange(of: window.chatMention, initial: true) { _, mention in chat.follow(mention) }
         .onChange(of: chat.conversation.id) { field.focus() }
     }
 
-    private static let spacing: CGFloat = 8
+    static let spacing: CGFloat = 8
 
     private func send() {
         picker.clear()
@@ -108,11 +98,6 @@ struct ChatComposer: View {
         field.insert(option.mention, at: range, in: $chat.draft)
     }
 
-    /// Asks the shortcut, or opens it in the list to manage them.
-    private func choose(_ shortcut: ChatShortcut) {
-        if chat.shortcuts.isManaging { chat.edit(shortcut) } else { use(shortcut) }
-    }
-
     /// A key the field leaves to the chat; false when it is the field's.
     private func press(_ key: ChatField.Key) -> Bool {
         let shortcuts = chat.shortcuts
@@ -120,25 +105,23 @@ struct ChatComposer: View {
         case .up, .down:
             if picker.isShown {
                 picker.move(key == .up ? -1 : 1)
-            } else if shortcuts.isShown(in: window) {
-                shortcuts.move(key == .up ? -1 : 1, in: window)
+            } else if shortcuts.isShown {
+                shortcuts.move(key == .up ? -1 : 1)
             } else {
                 return false
             }
         case .tab:
             if let option = picker.selected {
                 pick(option)
-            } else if let shortcut = shortcuts.selected(in: window) {
-                choose(shortcut)
+            } else if let shortcut = shortcuts.selected {
+                use(shortcut)
             } else {
                 return false
             }
         case .escape:
             if picker.isShown {
                 picker.dismiss()
-            } else if chat.editing != nil {
-                chat.editing = nil
-            } else if shortcuts.isShown(in: window) {
+            } else if shortcuts.isShown {
                 shortcuts.dismiss()
             } else if shortcuts.isArranging {
                 shortcuts.isArranging = false
@@ -148,9 +131,9 @@ struct ChatComposer: View {
         case .enter:
             if let option = picker.selected {
                 pick(option)
-            } else if let shortcut = shortcuts.selected(in: window) {
-                choose(shortcut)
-            } else if !shortcuts.isShown(in: window) {
+            } else if let shortcut = shortcuts.selected {
+                use(shortcut)
+            } else if !shortcuts.isShown {
                 send()
             }
         }
@@ -158,8 +141,9 @@ struct ChatComposer: View {
     }
 }
 
-/// Send, an arrow on the accent; Stop in its place while the answer comes.
-private struct SendButton: View {
+/// Send, an arrow on the accent; Stop in its place while the answer comes,
+/// Save in a shortcut.
+struct SendButton: View {
     let symbol: String
     let help: String
     let action: () -> Void

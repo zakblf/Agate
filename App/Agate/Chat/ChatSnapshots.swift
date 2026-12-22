@@ -54,17 +54,22 @@ extension SnapshotMode {
             typeText("/", in: window)
             await shoot("chat-9-shortcuts-\(mode)")
             typeText("", in: window)
-            windowModel.chat.shortcuts.manage()
-            windowModel.chat.shortcuts.selection = 3
-            await shoot("chat-10-manage-\(mode)")
-            windowModel.chat.shortcuts.clear()
             windowModel.chat.shortcuts.isArranging = true
             await shoot("chat-12-arrange-\(mode)")
             windowModel.chat.shortcuts.isArranging = false
-            windowModel.chat.edit(ChatShortcut(
-                title: "Five Stars", question: "Which books of @This did I rate five stars, and why did I like them?",
-                place: .base(id: "Reads", name: "Reads")))
-            await shoot("chat-11-edit-\(mode)")
+            let fiveStars = ChatShortcut(
+                title: "Five Stars", question: "Which books of @This did I rate five stars, and why did I like them?")
+            windowModel.chat.edit(fiveStars)
+            await shoot("chat-10-edit-\(mode)")
+            windowModel.chat.editing = nil
+            windowModel.chat.newShortcut(in: windowModel)
+            await shoot("chat-11-new-\(mode)")
+            windowModel.isChatWide = true
+            windowModel.chat.edit(fiveStars)
+            await shoot("chat-13-edit-page-\(mode)")
+            windowModel.isChatWide = false
+            windowModel.chat.preview(conversation)
+            await shoot("chat-14-edit-in-chat-\(mode)")
             windowModel.chat.editing = nil
 
             windowModel.chat.preview(conversation, pending: changes)

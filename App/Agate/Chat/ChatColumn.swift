@@ -125,6 +125,8 @@ private struct ChatContent: View {
         let isReady = AISettings.shared.isReady
         let column = min(room, ChatPanel.pageWidth)
         let isCentered = isWide && isEmpty && isReady
+        // The conversation steps back while a shortcut is written.
+        let isEditing = chat.editing != nil
         VStack(alignment: .trailing, spacing: 0) {
             ZStack(alignment: .bottomTrailing) {
                 Color.clear
@@ -135,10 +137,12 @@ private struct ChatContent: View {
                         ChatMessages(chat: chat)
                             .frame(width: column)
                             .frame(width: room)
+                            .opacity(isEditing ? 0.3 : 1)
                             .transition(Self.relay)
                     } else {
                         ChatMessages(chat: chat)
                             .frame(width: card)
+                            .opacity(isEditing ? 0.3 : 1)
                             .transition(Self.relay)
                     }
                 } else if !isReady {
@@ -154,18 +158,19 @@ private struct ChatContent: View {
                         .transition(Self.relay)
                 }
             }
-            .overlay {
-                // A click outside the shortcuts closes them.
-                if chat.shortcuts.isManaging {
-                    Color.clear
-                        .contentShape(.rect)
-                        .onTapGesture { chat.shortcuts.dismiss() }
+            ZStack(alignment: .bottom) {
+                if let shortcut = chat.editing {
+                    ShortcutEditor(shortcut: shortcut, isLarge: isCentered) { chat.editing = nil }
+                        .id(shortcut.id)
+                        .transition(.opacity)
+                } else {
+                    ChatComposer(chat: chat, isLarge: isCentered)
+                        .transition(.opacity)
                 }
             }
-            ChatComposer(chat: chat, isLarge: isCentered)
-                .frame(width: (isWide ? column : card) - 24)
-                .padding(.trailing, (isWide ? (room - column) / 2 : 0) + 12)
-                .padding(.bottom, 12)
+            .frame(width: (isWide ? column : card) - 24)
+            .padding(.trailing, (isWide ? (room - column) / 2 : 0) + 12)
+            .padding(.bottom, 12)
             if isCentered {
                 ZStack(alignment: .top) {
                     Color.clear
@@ -177,6 +182,7 @@ private struct ChatContent: View {
                 .transition(Self.relay)
             }
         }
+        .animation(Theme.quick, value: chat.editing?.id)
     }
 
     /// One out, the other in while the field is on its way.

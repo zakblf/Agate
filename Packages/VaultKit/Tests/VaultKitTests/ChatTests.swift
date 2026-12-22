@@ -63,36 +63,22 @@ import Testing
         #expect(draft.text == "Compare @Reads with @Dune")
         #expect(draft.mentions == [Self.reads, Self.dune])
         #expect(shortcut.draft.mentions == [.this, Self.dune])
+        #expect(shortcut.isAboutThis)
+        #expect(!ChatShortcut(question: "What is new?").isAboutThis)
     }
 
     @Test func aQuestionKeptNamesThis() {
         let kept = ChatShortcut(
-            keeping: "@Dune Messiah or @Dune? I liked @Dune Messiah.", mentions: [Self.messiah, Self.dune], place: .everywhere)
+            keeping: "@Dune Messiah or @Dune? I liked @Dune Messiah.", mentions: [Self.messiah, Self.dune])
         #expect(kept.question == "@This or @Dune? I liked @This.")
         #expect(kept.mentions == [Self.dune])
-        #expect(ChatShortcut(keeping: "What is new?", mentions: [], place: .home).question == "What is new?")
-    }
-
-    @Test func aShortcutIsProposedWhereItCanBeAsked() {
-        func isProposed(_ place: ChatShortcut.Place, _ question: String = "@This?", about shown: ChatMention?, in base: String? = nil) -> Bool {
-            ChatShortcut(question: question, place: place).isProposed(about: shown, in: base)
-        }
-        #expect(isProposed(.everywhere, about: Self.reads))
-        // Nothing for “@This” to be.
-        #expect(!isProposed(.everywhere, about: nil))
-        #expect(isProposed(.everywhere, "What is new?", about: nil))
-        #expect(isProposed(.tables, about: Self.reads) && !isProposed(.tables, about: Self.dune))
-        #expect(isProposed(.notes, about: Self.dune) && !isProposed(.notes, about: Self.reads))
-        #expect(isProposed(.home, "What is new?", about: nil) && !isProposed(.home, "What is new?", about: Self.reads))
-        #expect(isProposed(.base(id: "Reads", name: "Reads"), about: Self.dune, in: "Reads"))
-        #expect(!isProposed(.base(id: "Reads", name: "Reads"), about: Self.reads, in: "Games"))
+        #expect(ChatShortcut(keeping: "What is new?", mentions: []).question == "What is new?")
     }
 
     @Test func aShortcutFollowsABaseRenamed() throws {
         let shortcut = ChatShortcut(
-            question: "Is @Dune in @Reads like @This?", mentions: [Self.dune, Self.reads], place: .base(id: "Reads", name: "Reads"))
+            question: "Is @Dune in @Reads like @This?", mentions: [Self.dune, Self.reads])
         let followed = shortcut.following { $0 == "Reads" ? "Books" : $0.replacingOccurrences(of: "Reads/", with: "Books/") }
-        #expect(followed.place == .base(id: "Books", name: "Books"))
         #expect(followed.question == "Is @Dune in @Books like @This?")
         #expect(followed.mentions.map(\.id) == ["Books/Dune.md", "Books"])
         #expect(try JSONDecoder().decode(ChatShortcut.self, from: JSONEncoder().encode(followed)) == followed)

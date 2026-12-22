@@ -67,10 +67,10 @@ final class ChatSession {
     var draft = ChatDraft()
     /// What “@” proposes in it.
     let picker = MentionPicker()
-    /// The shortcuts “/” proposes in it, or all of them, to manage.
+    /// The shortcuts “/” proposes in it.
     let shortcuts = ShortcutPicker()
-    /// The shortcut being made or changed, over the field.
-    var editing: ShortcutEdit?
+    /// The shortcut being made or changed, in the field's place.
+    var editing: ChatShortcut?
     /// What the window shows, which a new question begins with.
     private(set) var shown: ChatMention?
 

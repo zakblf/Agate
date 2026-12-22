@@ -23,9 +23,10 @@ final class ChatShortcuts {
         all = data.flatMap { try? JSONDecoder().decode([ChatShortcut].self, from: $0) } ?? Self.first
     }
 
-    /// Those that can be asked about `mention`, in what the window shows.
-    func proposed(about mention: ChatMention?, in window: WindowModel) -> [ChatShortcut] {
-        all.filter { $0.isProposed(about: mention, in: window.selectedBaseID) }
+    /// Those that can be asked about `mention`: with nothing open, not
+    /// those about This.
+    func proposed(about mention: ChatMention?) -> [ChatShortcut] {
+        mention == nil ? all.filter { !$0.isAboutThis } : all
     }
 
     /// In its place when it is there already, else first, so it is a pill
@@ -71,51 +72,24 @@ final class ChatShortcuts {
             ChatShortcut(id: "summarize", title: String(localized: "Summarize"), icon: "text.alignleft",
                          question: String(localized: "Summarize @This")),
             ChatShortcut(id: "missing", title: String(localized: "Find Missing Values"), icon: "magnifyingglass",
-                         question: String(localized: "Which notes of @This are missing a value?"), place: .tables),
-            ChatShortcut(id: "field", title: String(localized: "Add a Field"), icon: "tag",
-                         question: String(localized: "Suggest a field that would help to sort @This"), place: .tables),
-            ChatShortcut(id: "writing", title: String(localized: "Improve Writing"), icon: "pencil.line",
-                         question: String(localized: "Improve the writing of @This, without changing what it says"), place: .notes),
-            ChatShortcut(id: "fill", title: String(localized: "Fill In Fields"), icon: "tag",
-                         question: String(localized: "Fill in the empty fields of @This from what it says"), place: .notes),
+                         question: String(localized: "Which fields of @This are missing a value?")),
+            ChatShortcut(id: "spelling", title: String(localized: "Fix Spelling"), icon: "textformat.abc",
+                         question: String(localized: "Fix the spelling in @This, without changing what it says")),
             ChatShortcut(id: "week", title: String(localized: "This Week"), icon: "calendar",
-                         question: String(localized: "What did I write about this week?"), place: .home),
+                         question: String(localized: "What did I write about this week?")),
             ChatShortcut(id: "forgotten", title: String(localized: "Forgotten Notes"), icon: "clock",
-                         question: String(localized: "Find notes I haven't touched in a month"), place: .home),
+                         question: String(localized: "Find notes I haven't touched in a month")),
         ]
     }
 }
 
-extension ChatShortcut.Place {
-    var title: String {
-        switch self {
-        case .everywhere: String(localized: "Everywhere")
-        case .tables: String(localized: "Tables")
-        case .notes: String(localized: "Notes")
-        case .home: String(localized: "Home")
-        case .base(_, let name): name
-        }
-    }
-}
-
-extension WindowModel {
-    /// What a shortcut made here can be kept to: the base open, or Home;
-    /// nil in a locked base.
-    var shortcutPlace: ChatShortcut.Place? {
-        guard let id = selectedBaseID else { return .home }
-        guard let base = selectedBase, base.kind == .base else { return nil }
-        return .base(id: id, name: base.name)
-    }
-}
-
-/// The list of shortcuts over the field: those “/” finds, or all of them,
-/// to manage.
+/// The list of shortcuts “/” opens over the field, and whether the pills
+/// are being arranged.
 @MainActor
 @Observable
 final class ShortcutPicker {
     /// What is typed after “/”; nil when there is none.
     private(set) var query: String?
-    private(set) var isManaging = false
     /// Whether the pills are being put in order, edited and deleted where
     /// they are, as the icons of an iPhone.
     var isArranging = false
@@ -126,22 +100,17 @@ final class ShortcutPicker {
     /// Escape was pressed: closed until another “/”.
     @ObservationIgnored private var isDismissed = false
 
-    func options(in window: WindowModel) -> [ChatShortcut] {
-        let shortcuts = ChatShortcuts.shared
-        if isManaging { return shortcuts.all }
+    var options: [ChatShortcut] {
         guard let query else { return [] }
-        return shortcuts.proposed(about: about, in: window)
+        return ChatShortcuts.shared.proposed(about: about)
             .filter { query.isEmpty || $0.title.localizedStandardContains(query) }
     }
 
     /// Shown with nothing in it only for “/” alone, to make the first.
-    func isShown(in window: WindowModel) -> Bool {
-        isManaging || query == "" || !options(in: window).isEmpty
-    }
+    var isShown: Bool { query == "" || !options.isEmpty }
 
     /// Follows the text and its caret; nil when text is selected.
     func update(_ draft: ChatDraft, caret: Int?, window: WindowModel) {
-        if isManaging { isManaging = false }
         if isArranging, draft.hasQuestion { isArranging = false }
         guard let caret, let typed = draft.shortcutQuery(at: caret) else {
             isDismissed = false
@@ -154,70 +123,47 @@ final class ShortcutPicker {
         selection = 0
     }
 
-    func selected(in window: WindowModel) -> ChatShortcut? {
-        let options = options(in: window)
+    var selected: ChatShortcut? {
+        let options = options
         return options.indices.contains(selection) ? options[selection] : nil
     }
 
-    func move(_ step: Int, in window: WindowModel) {
-        let count = options(in: window).count
+    func move(_ step: Int) {
+        let count = options.count
         guard count > 0 else { return }
-        // None yet, in the list to manage them.
-        let from = selection < 0 && step < 0 ? 0 : selection
-        selection = (from + step + count) % count
+        selection = (selection + step + count) % count
     }
 
-    /// Shows them all, those not proposed here too.
-    func manage() {
-        query = nil
-        selection = -1
-        isManaging = true
-    }
-
-    /// Escape, or a click outside.
+    /// Escape.
     func dismiss() {
-        isDismissed = query != nil
+        isDismissed = true
         clear()
     }
 
     func clear() {
         query = nil
-        isManaging = false
         selection = 0
     }
-}
-
-/// A shortcut being made or changed.
-struct ShortcutEdit: Identifiable {
-    let shortcut: ChatShortcut
-    let isNew: Bool
-    var id: String { shortcut.id }
 }
 
 extension ChatSession {
     /// An empty one, about what is open.
     func newShortcut(in window: WindowModel) {
-        edit(ChatShortcut(question: window.chatMention == nil ? "" : "@This "), isNew: true)
+        edit(ChatShortcut(question: window.chatMention == nil ? "" : "@This "))
     }
 
-    /// A question already asked, kept for the base it was about.
-    func keep(_ message: ChatMessage, in window: WindowModel) {
-        let mentions = message.mentions ?? []
-        let named = ChatMention.ranges(of: mentions, in: message.text).first?.mention
-        let place: ChatShortcut.Place = if let named, named.isBase {
-            .base(id: named.id, name: named.name)
-        } else {
-            .everywhere
-        }
-        edit(ChatShortcut(keeping: message.text, mentions: mentions, place: place), isNew: true)
+    /// A question already asked, kept.
+    func keep(_ message: ChatMessage) {
+        edit(ChatShortcut(keeping: message.text, mentions: message.mentions ?? []))
     }
 
-    func edit(_ shortcut: ChatShortcut, isNew: Bool = false) {
+    /// In the field's place, until it is saved or left.
+    func edit(_ shortcut: ChatShortcut) {
         // What was typed to look for it is no question.
         if draft.shortcutQuery(at: draft.text.utf16.count) != nil { resetDraft() }
         shortcuts.clear()
         picker.clear()
-        editing = ShortcutEdit(shortcut: shortcut, isNew: isNew)
+        editing = shortcut
     }
 
     /// Asks it at once.
