@@ -293,8 +293,7 @@ private struct FilterButton: View {
         Button(action: action) {
             Group {
                 if let kind = filter.kind {
-                    KindSymbol(kind: kind, isLight: true)
-                        .frame(width: 19, height: 19)
+                    KindSymbol(kind: kind, size: 19, isLight: true)
                 } else if filter == .favorites {
                     Image(systemName: "star")
                         .font(.system(size: 13.5))

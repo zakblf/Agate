@@ -69,9 +69,8 @@ private struct KindDisc: View {
         Circle()
             .fill(tones.soft)
             .overlay {
-                KindSymbol(kind: kind)
-                    .fill(tones.deep)
-                    .frame(width: side * 0.7, height: side * 0.7)
+                KindSymbol(kind: kind, size: side * 0.7)
+                    .foregroundStyle(tones.deep)
             }
             .frame(width: side, height: side)
     }
@@ -87,12 +86,30 @@ private struct KindDisc: View {
 }
 
 /// The symbol of where a model comes from, the same in the disc on a logo
-/// and in the list's filter. Drawn: at the disc's eight points a system
-/// symbol's lines are too fine. `isLight` thins them for the filter, beside
-/// the system's star.
-struct KindSymbol: Shape {
+/// and in the list's filter: `isLight` thins it there, beside the system's
+/// star. The key is the system's; the prompt and the chip are drawn, as the
+/// system's have lines too fine for the disc's eight points.
+struct KindSymbol: View {
     let kind: ModelSource.Kind
+    let size: CGFloat
     var isLight = false
+
+    var body: some View {
+        Group {
+            if kind == .api {
+                Image(systemName: isLight ? "key" : "key.fill")
+                    .font(.system(size: size * (isLight ? 0.71 : 0.85), weight: isLight ? .regular : .semibold))
+            } else {
+                KindDrawing(kind: kind, isLight: isLight)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+private struct KindDrawing: Shape {
+    let kind: ModelSource.Kind
+    let isLight: Bool
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
@@ -107,12 +124,7 @@ struct KindSymbol: Shape {
             path.addLine(to: CGPoint(x: 16, y: 15))
             path = path.strokedPath(line)
         case .api:
-            path.addEllipse(in: CGRect(x: 3.2, y: 9.4, width: 7.4, height: 7.4))
-            path.move(to: CGPoint(x: 9.6, y: 10.4))
-            path.addLine(to: CGPoint(x: 16, y: 4))
-            path.move(to: CGPoint(x: 13, y: 7))
-            path.addLine(to: CGPoint(x: 15.9, y: 9.9))
-            path = path.strokedPath(line)
+            break
         case .local:
             for pin in [7.6, 12.4] {
                 path.move(to: CGPoint(x: pin, y: 2.6))
