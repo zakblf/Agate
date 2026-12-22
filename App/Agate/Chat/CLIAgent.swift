@@ -57,6 +57,9 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// What is said when that is all it lacks.
+    var signInFirst: String { String(localized: "Sign in to \(name) first: run `\(signIn)` in Terminal.") }
+
     /// The models it is offered with until it has said its own: the one it
     /// is set to.
     var models: [ChatModelInfo] { [ChatModelInfo(id: "default", name: name, isDefault: true)] }
@@ -134,12 +137,47 @@ private actor EnvironmentCache {
     func set(_ value: [String: String]?) { self.value = value }
 }
 
-/// The agent's process, for the cancel handler to stop it from any thread.
-private final class RunningProcess: @unchecked Sendable {
-    private let process: Process
-    init(_ process: Process) { self.process = process }
+/// An agent running: the lines it writes, what is written to it, and what
+/// it said on its way out. It is stopped from any thread.
+private final class AgentProcess: @unchecked Sendable {
+    private let process = Process()
+    private let input = Pipe()
+    private let output = Pipe()
+    /// Read as it comes, so a full pipe never holds the agent up.
+    private let errors: Task<Data, Never>
+
+    init(_ executable: URL, _ arguments: [String], in folder: URL, environment: [String: String]) throws {
+        let errors = Pipe()
+        process.executableURL = executable
+        process.arguments = arguments
+        process.currentDirectoryURL = folder
+        process.environment = environment
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+        // Written to once it has gone, the pipe would end Agate too.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        try process.run()
+        let said = errors.fileHandleForReading
+        self.errors = Task.detached { said.readDataToEndOfFile() }
+    }
+
+    var lines: AsyncLineSequence<FileHandle.AsyncBytes> { output.fileHandleForReading.bytes.lines }
+
+    /// To one that has gone, nothing: how it ended says why.
+    func write(_ text: String) { try? input.fileHandleForWriting.write(contentsOf: Data(text.utf8)) }
+    func closeInput() { try? input.fileHandleForWriting.close() }
+
+    /// As a press of Control-C: the agent ends its turn.
     func interrupt() { if process.isRunning { process.interrupt() } }
     func terminate() { if process.isRunning { process.terminate() } }
+
+    /// Waits for it to go.
+    func end() async -> (status: Int32, said: String) {
+        process.waitUntilExit()
+        let said = String(decoding: await errors.value, as: UTF8.self)
+        return (process.terminationStatus, said.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
 }
 
 /// One answer of a command-line agent: started with the question, read as
@@ -201,168 +239,129 @@ struct CLIAgent: Sendable {
             return try await respond(turn, start: start, update: update)
         }
         let prompt = session == nil ? opening : prompt
-        let process = Process()
-        process.executableURL = executable
-        process.currentDirectoryURL = vault
-        process.environment = environment
-        process.arguments = arguments(session: session, prompt: prompt)
-        let input = Pipe()
-        let output = Pipe()
-        let errors = Pipe()
+        let process = try start(arguments(session: session, prompt: prompt))
         // Codex would read what comes on its input as more of the question.
-        process.standardInput = tool == .claudeCode ? input : FileHandle.nullDevice
-        process.standardOutput = output
-        process.standardError = errors
-        try process.run()
-        if tool == .claudeCode {
-            input.fileHandleForWriting.write(Data(prompt.utf8))
-        }
-        try? input.fileHandleForWriting.close()
-        // Read as it comes, so a full pipe never holds the agent up.
-        let errorHandle = errors.fileHandleForReading
-        let errorText = Task.detached { errorHandle.readDataToEndOfFile() }
-        let running = RunningProcess(process)
+        if tool == .claudeCode { process.write(prompt) }
+        process.closeInput()
 
         return try await withTaskCancellationHandler {
             var reader = Reader(tool: tool, canEdit: canEdit)
-            for try await line in output.fileHandleForReading.bytes.lines {
+            for try await line in process.lines {
                 for event in reader.read(line) { await update(event) }
                 if let problem = reader.problem {
-                    running.interrupt()
+                    process.interrupt()
                     throw ChatError.service(status: 0, message: problem)
                 }
             }
-            process.waitUntilExit()
-            let said = String(decoding: await errorText.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            if let failure = reader.failure { throw ChatError.service(status: Int(process.terminationStatus), message: failure) }
-            guard process.terminationStatus == 0 else {
-                throw ChatError.service(status: Int(process.terminationStatus),
-                                        message: why(said, status: process.terminationStatus))
-            }
+            let (status, said) = await process.end()
+            if let failure = reader.failure { throw ChatError.service(status: Int(status), message: failure) }
+            guard status == 0 else { throw stopped(status, said) }
             return reader.answer
         } onCancel: {
-            // As a press of Control-C: the agent ends its turn.
-            running.interrupt()
+            process.interrupt()
         }
     }
 
     /// The same with the Agent Client Protocol: the process is asked, and
     /// told to go once it has answered.
     private func respond(
-        _ start: ACPTurn, start arguments: [String], update: @escaping @Sendable (Update) async -> Void
+        _ turn: ACPTurn, start arguments: [String], update: @escaping @Sendable (Update) async -> Void
     ) async throws -> Answer {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/sandbox-exec")
-        process.arguments = ["-p", closedFolders(), executable.path] + arguments
-        process.currentDirectoryURL = vault
-        process.environment = environment
-        let input = Pipe()
-        let output = Pipe()
-        let errors = Pipe()
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = errors
-        try process.run()
-        let errorHandle = errors.fileHandleForReading
-        let errorText = Task.detached { errorHandle.readDataToEndOfFile() }
-        let running = RunningProcess(process)
-        let writer = input.fileHandleForWriting
-        // Written to once it has gone, the pipe would end Agate too.
-        _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
-
+        let process = try start(arguments)
         return try await withTaskCancellationHandler {
             defer {
-                try? writer.close()
-                running.terminate()
+                process.closeInput()
+                process.terminate()
             }
-            var turn = start
-            try writer.write(contentsOf: Data((turn.start() + "\n").utf8))
-            for try await line in output.fileHandleForReading.bytes.lines {
+            var turn = turn
+            process.write(turn.start() + "\n")
+            for try await line in process.lines {
                 for event in turn.read(line) {
                     switch event {
-                    case .send(let line): try writer.write(contentsOf: Data((line + "\n").utf8))
+                    case .send(let line): process.write(line + "\n")
                     case .text(let text): await update(.text(text))
                     case .step(let step): await update(.step(step))
                     case .finished:
                         return Answer(session: turn.session, text: turn.text, steps: turn.steps, deniedEdits: turn.deniedEdits)
                     case .failed(let why):
-                        throw ChatError.service(status: 0, message: why == ACPTurn.signIn
-                            ? String(localized: "Sign in to \(tool.name) first: run `\(tool.signIn)` in Terminal.") : why)
+                        throw ChatError.service(status: 0, message: why == ACPTurn.signIn ? tool.signInFirst : why)
                     }
                 }
             }
             // Gone before it had answered.
             try Task.checkCancellation()
-            process.waitUntilExit()
-            let said = String(decoding: await errorText.value, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw ChatError.service(status: Int(process.terminationStatus),
-                                    message: why(said, status: process.terminationStatus))
+            let (status, said) = await process.end()
+            throw stopped(status, said)
         } onCancel: {
-            running.terminate()
+            process.terminate()
         }
-    }
-
-    /// Why the agent stopped, from what it wrote on its way out: how to sign
-    /// in when that is all it lacks, else its own words.
-    private func why(_ said: String, status: Int32) -> String {
-        if ["not logged in", "codex login"].contains(where: { said.localizedCaseInsensitiveContains($0) }) {
-            return String(localized: "Sign in to \(tool.name) first: run `\(tool.signIn)` in Terminal.")
-        }
-        // Codex says this each time it starts.
-        let lines = said.split(separator: "\n").filter { !$0.hasPrefix("Reading additional input from stdin") }
-        return lines.isEmpty ? "\(tool.name) stopped (\(status))." : String(lines.joined(separator: "\n").suffix(400))
     }
 
     /// The models the agent says it has: it is started, asked, and told to
     /// go. No question is asked of a model.
     func models() async throws -> [ChatModelInfo] {
-        let process = Process()
-        process.currentDirectoryURL = vault
-        process.environment = environment
-        let query: ModelQuery
-        if let start = tool.protocolArguments {
-            query = ModelQuery(.agent(folder: vault))
-            process.executableURL = URL(filePath: "/usr/bin/sandbox-exec")
-            process.arguments = ["-p", closedFolders(), executable.path] + start
-        } else {
-            query = ModelQuery(tool == .codex ? .codex : .claudeCode)
-            process.executableURL = executable
-            process.arguments = tool == .codex ? ["app-server"]
-                : ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+        let app: ModelQuery.App
+        let arguments: [String]
+        switch tool {
+        case .claudeCode:
+            app = .claudeCode
+            arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+        case .codex:
+            app = .codex
+            arguments = ["app-server"]
+        default:
+            app = .agent(folder: vault)
+            arguments = tool.protocolArguments ?? []
         }
-        let input = Pipe()
-        let output = Pipe()
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        let running = RunningProcess(process)
-        let writer = input.fileHandleForWriting
-        _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
+        let query = ModelQuery(app)
+        let process = try start(arguments)
         // One that never answers is not waited for.
         let limit = Task.detached {
             try await Task.sleep(for: .seconds(30))
-            running.terminate()
+            process.terminate()
         }
         defer {
             limit.cancel()
             // Its input closed, it goes by itself; told to if it doesn't.
-            try? writer.close()
+            process.closeInput()
             Task.detached {
                 try? await Task.sleep(for: .seconds(2))
-                running.terminate()
+                process.terminate()
             }
         }
-        try writer.write(contentsOf: Data((query.start() + "\n").utf8))
-        for try await line in output.fileHandleForReading.bytes.lines {
+        process.write(query.start() + "\n")
+        for try await line in process.lines {
             switch query.read(line) {
-            case .send(let lines): try writer.write(contentsOf: Data((lines.joined(separator: "\n") + "\n").utf8))
+            case .send(let lines): process.write(lines.joined(separator: "\n") + "\n")
             case .models(let models): return models
             case .failed(let why): throw ChatError.service(status: 0, message: why)
             case nil: break
             }
         }
         return []
+    }
+
+    /// Starts the agent in the vault's folder, those with the Agent Client
+    /// Protocol kept out of the folders closed to them.
+    private func start(_ arguments: [String]) throws -> AgentProcess {
+        if tool.protocolArguments == nil {
+            return try AgentProcess(executable, arguments, in: vault, environment: environment)
+        }
+        return try AgentProcess(URL(filePath: "/usr/bin/sandbox-exec"), ["-p", closedFolders(), executable.path] + arguments,
+                                in: vault, environment: environment)
+    }
+
+    /// Why the agent stopped, from what it wrote on its way out: how to sign
+    /// in when that is all it lacks, else its own words.
+    private func stopped(_ status: Int32, _ said: String) -> ChatError {
+        // Codex says this each time it starts.
+        let lines = said.split(separator: "\n").filter { !$0.hasPrefix("Reading additional input from stdin") }
+        let message = if ["not logged in", "codex login"].contains(where: { said.localizedCaseInsensitiveContains($0) }) {
+            tool.signInFirst
+        } else {
+            lines.isEmpty ? "\(tool.name) stopped (\(status))." : String(lines.joined(separator: "\n").suffix(400))
+        }
+        return .service(status: Int(status), message: message)
     }
 
     /// The folders the agent can't write in, held by the system whatever
@@ -434,11 +433,6 @@ struct CLIAgent: Sendable {
         /// the first five, about ten seconds, say enough.
         private static let attemptsOffline = 5
 
-        init(tool: CLITool, canEdit: Bool) {
-            self.tool = tool
-            self.canEdit = canEdit
-        }
-
         mutating func read(_ line: String) -> [Update] {
             guard let event = try? ToolValue.parse(Data(line.utf8)) else { return [] }
             return tool == .claudeCode ? readClaude(event) : readCodex(event)
@@ -448,12 +442,7 @@ struct CLIAgent: Sendable {
             switch event["type"]?.string {
             case "system":
                 if let id = event["session_id"]?.string { answer.session = id }
-                switch event["subtype"]?.string {
-                case "api_retry":
-                    return retry(event)
-                default:
-                    break
-                }
+                if event["subtype"]?.string == "api_retry" { return retry(event) }
             case "stream_event":
                 let inner = event["event"]
                 if inner?["type"]?.string == "message_start", !answer.text.isEmpty {
@@ -465,16 +454,12 @@ struct CLIAgent: Sendable {
                     return [.text(text)]
                 }
             case "assistant":
-                var updates: [Update] = []
-                for block in event["message"]?["content"]?.array ?? [] where block["type"]?.string == "tool_use" {
-                    let name = block["name"]?.string ?? ""
+                let calls = (event["message"]?["content"]?.array ?? []).filter { $0["type"]?.string == "tool_use" }
+                return calls.flatMap { call -> [Update] in
+                    let name = call["name"]?.string ?? ""
                     // Refused, a change is one it proposes, not a step.
-                    if !canEdit, Self.edits.contains(name) { continue }
-                    let step = Self.claudeStep(name, block["input"])
-                    answer.steps.append(step)
-                    updates.append(.step(step))
+                    return !canEdit && Self.edits.contains(name) ? [] : step(Self.claudeStep(name, call["input"]))
                 }
-                return updates
             case "result":
                 if let id = event["session_id"]?.string { answer.session = id }
                 if event["is_error"]?.bool == true { failure = event["result"]?.string ?? "Claude Code could not answer." }
@@ -517,22 +502,16 @@ struct CLIAgent: Sendable {
                     answer.text += text
                     return [.text(text)]
                 case "command_execution":
-                    let step = "Ran " + (item["command"]?.string ?? "a command")
-                    answer.steps.append(step)
-                    return [.step(step)]
+                    return step("Ran " + (item["command"]?.string ?? "a command"))
                 case "file_change":
                     let paths = (item["changes"]?.array ?? []).compactMap { $0["path"]?.string }
                     if item["status"]?.string == "failed" {
                         answer.deniedEdits += paths
                         return []
                     }
-                    let step = "Changed " + paths.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
-                    answer.steps.append(step)
-                    return [.step(step)]
+                    return step("Changed " + paths.map { ($0 as NSString).lastPathComponent }.joined(separator: ", "))
                 case "mcp_tool_call":
-                    let step = "Used " + (item["tool"]?.string ?? "a tool")
-                    answer.steps.append(step)
-                    return [.step(step)]
+                    return step("Used " + (item["tool"]?.string ?? "a tool"))
                 case "error":
                     failure = item["message"]?.string
                 default:
@@ -546,6 +525,11 @@ struct CLIAgent: Sendable {
                 break
             }
             return []
+        }
+
+        private mutating func step(_ line: String) -> [Update] {
+            answer.steps.append(line)
+            return [.step(line)]
         }
 
         /// What Codex said, without the files it would change, noted.

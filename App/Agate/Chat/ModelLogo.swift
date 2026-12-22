@@ -48,7 +48,8 @@ struct ModelLogo: View {
 
     private static func asset(of source: ModelSource) -> String? {
         switch source.id {
-        case "claude-code", "codex", "gemini-cli", "copilot", "opencode", "anthropic", "openai", "google", "mistral", "openrouter": "model-" + source.id
+        case "claude-code", "gemini-cli", "copilot", "opencode", "anthropic", "openai", "google", "mistral", "openrouter": "model-" + source.id
+        case "codex": "model-openai"
         default:
             // A server is named by the person, or after what it runs.
             ["ollama", "lm studio"].first { source.name.localizedCaseInsensitiveContains($0) }

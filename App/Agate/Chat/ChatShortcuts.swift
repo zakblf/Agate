@@ -129,9 +129,7 @@ final class ShortcutPicker {
     }
 
     func move(_ step: Int) {
-        let count = options.count
-        guard count > 0 else { return }
-        selection = (selection + step + count) % count
+        selection = Array(options.indices).stepped(step, from: selection) ?? 0
     }
 
     /// Escape.

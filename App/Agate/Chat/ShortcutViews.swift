@@ -149,9 +149,9 @@ struct ShortcutList: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     let chat: ChatSession
+    let width: CGFloat
     let use: (ChatShortcut) -> Void
 
-    private static let rowHeight: CGFloat = 34
     private static let mostRows = 8
 
     var body: some View {
@@ -169,7 +169,7 @@ struct ShortcutList: View {
                     }
                     .scrollIndicators(.never)
                     .scrollBounceBehavior(.basedOnSize)
-                    .frame(height: CGFloat(min(options.count, Self.mostRows)) * Self.rowHeight)
+                    .frame(height: CGFloat(min(options.count, Self.mostRows)) * GlassMenu.rowHeight)
                     .onChange(of: picker.selection) {
                         if options.indices.contains(picker.selection) { proxy.scrollTo(options[picker.selection].id) }
                     }
@@ -180,11 +180,9 @@ struct ShortcutList: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
             }
-            NewShortcutRow(height: Self.rowHeight) { chat.newShortcut(in: window) }
+            NewShortcutRow { chat.newShortcut(in: window) }
         }
-        .padding(6)
-        .frame(maxWidth: 270)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+        .glassMenuPanel(width: width)
     }
 
     private func row(_ shortcut: ChatShortcut, index: Int) -> some View {
@@ -193,48 +191,28 @@ struct ShortcutList: View {
         return HStack(spacing: 10) {
             ShortcutIcon(icon: shortcut.icon, size: 18)
             Text(shortcut.title)
-                .font(.system(size: 13.5))
-                .lineLimit(1)
             Spacer(minLength: 0)
             if isSelected {
                 HStack(spacing: 2) {
-                    button("pencil", String(localized: "Edit")) { chat.edit(shortcut) }
-                    button("trash", String(localized: "Delete")) { ChatShortcuts.shared.delete(shortcut, in: model) }
+                    RowButton(symbol: "pencil", help: String(localized: "Edit")) { chat.edit(shortcut) }
+                    RowButton(symbol: "trash", help: String(localized: "Delete")) { ChatShortcuts.shared.delete(shortcut, in: model) }
                 }
             }
         }
-        .padding(.leading, 10)
-        .padding(.trailing, isSelected ? 5 : 10)
-        .frame(height: Self.rowHeight)
-        .background(isSelected ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
-        .contentShape(.rect)
+        .glassMenuRow(isLit: isSelected, endsWithButton: isSelected)
         .onHover { if $0 { picker.selection = index } }
         .onTapGesture { use(shortcut) }
         .draggable(shortcut.id) { DragPreview(title: shortcut.title) }
         .dropDestination(for: String.self) { ids, location in
             guard let id = ids.first else { return false }
             return withAnimation(Theme.motion) {
-                ChatShortcuts.shared.move(id, to: shortcut.id, after: location.y > Self.rowHeight / 2)
+                ChatShortcuts.shared.move(id, to: shortcut.id, after: location.y > GlassMenu.rowHeight / 2)
             }
         }
-    }
-
-    private func button(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.secondaryText)
-                .frame(width: 26, height: 26)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
     }
 }
 
 private struct NewShortcutRow: View {
-    let height: CGFloat
     let action: () -> Void
     @State private var isHovered = false
 
@@ -245,13 +223,9 @@ private struct NewShortcutRow: View {
                     .font(.system(size: 13, weight: .medium))
                     .frame(width: 18)
                 Text("New Shortcut…")
-                    .font(.system(size: 13.5))
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
-            .frame(height: height)
-            .background(isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: 12, style: .continuous))
-            .contentShape(.rect)
+            .glassMenuRow(isLit: isHovered)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -287,11 +261,10 @@ struct ShortcutEditor: View {
 
     var body: some View {
         let height = ChatComposer.height
-        let shape = RoundedRectangle(cornerRadius: height / 2, style: .continuous)
         HStack(alignment: .bottom, spacing: ChatComposer.spacing) {
             Button(action: close) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium))
                     .frame(width: height, height: height)
                     .contentShape(.circle)
             }
@@ -299,30 +272,14 @@ struct ShortcutEditor: View {
             .glassEffect(.regular.interactive(), in: .circle)
             .help(String(localized: "Cancel"))
             .accessibilityLabel(String(localized: "Cancel"))
-            HStack(alignment: .bottom, spacing: 4) {
-                ChatField(
-                    draft: $question, inset: (height - ChatField.lineHeight) / 2, handle: field,
-                    moved: { caret in picker.update(question, caret: caret, model: model, window: window) },
-                    pressed: press, takesFocus: false)
-                    .overlay(alignment: .topLeading) {
-                        if question.isEmpty {
-                            Text("What to ask")
-                                .font(.system(size: ChatField.fontSize))
-                                .foregroundStyle(Theme.tertiaryText)
-                                .frame(height: height)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                SendButton(symbol: "checkmark", help: String(localized: "Save"), action: save)
+            ChatFieldCapsule(
+                prompt: String(localized: "What to ask"), draft: $question, handle: field, takesFocus: false,
+                moved: { caret in picker.update(question, caret: caret, model: model, window: window) },
+                pressed: press) {
+                RoundButton(symbol: "checkmark", help: String(localized: "Save"), action: save)
                     .disabled(!canSave)
                     .opacity(canSave ? 1 : 0.35)
-                    .padding(.bottom, (height - SendButton.size) / 2)
             }
-            .padding(.leading, 15)
-            .padding(.trailing, (height - SendButton.size) / 2)
-            .glassEffect(.regular, in: shape)
-            .contentShape(shape)
-            .onTapGesture { field.focus() }
         }
         .overlay(alignment: .top) {
             // From the top of the field up, as the lists.

@@ -19,43 +19,28 @@ struct ChatComposer: View {
     var body: some View {
         let height = Self.height
         let isReady = AISettings.shared.isReady
-        let shape = RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+        // No wider than the card.
+        let room = window.chatWidth - 24
         HStack(alignment: .bottom, spacing: Self.spacing) {
             ModelButton(picker: models, size: height)
             // An answer on its way can still be stopped.
             if isReady || chat.isRunning {
-                HStack(alignment: .bottom, spacing: 4) {
-                    ChatField(
-                        draft: $chat.draft, inset: (height - ChatField.lineHeight) / 2, handle: field,
-                        moved: { caret in
-                            models.close()
-                            picker.update(chat.draft, caret: caret, model: model, window: window)
-                            chat.shortcuts.update(chat.draft, caret: caret, window: window)
-                        },
-                        pressed: press)
-                        .overlay(alignment: .topLeading) {
-                            if chat.draft.isEmpty {
-                                Text(chat.isEmpty ? String(localized: "Ask anything") : String(localized: "Ask a follow-up"))
-                                    .font(.system(size: ChatField.fontSize))
-                                    .foregroundStyle(Theme.tertiaryText)
-                                    .frame(height: height)
-                                    .allowsHitTesting(false)
-                            }
-                        }
+                ChatFieldCapsule(
+                    prompt: chat.isEmpty ? String(localized: "Ask anything") : String(localized: "Ask a follow-up"),
+                    draft: $chat.draft, handle: field,
+                    moved: { caret in
+                        models.close()
+                        picker.update(chat.draft, caret: caret, model: model, window: window)
+                        chat.shortcuts.update(chat.draft, caret: caret, window: window)
+                    },
+                    pressed: press) {
                     if chat.isRunning {
-                        SendButton(symbol: "stop.fill", help: String(localized: "Stop"), action: chat.stop)
-                            .padding(.bottom, (height - SendButton.size) / 2)
+                        RoundButton(symbol: "stop.fill", help: String(localized: "Stop"), action: chat.stop)
                     } else if chat.draft.hasQuestion && !chat.shortcuts.isShown && isReady {
-                        SendButton(symbol: "arrow.up", help: String(localized: "Send"), action: send)
-                            .padding(.bottom, (height - SendButton.size) / 2)
+                        RoundButton(symbol: "arrow.up", help: String(localized: "Send"), action: send)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
-                .padding(.leading, 15)
-                .padding(.trailing, (height - SendButton.size) / 2)
-                .glassEffect(.regular, in: shape)
-                .contentShape(shape)
-                .onTapGesture { field.focus() }
                 .animation(Theme.quick, value: chat.draft.hasQuestion)
             } else {
                 ConnectButton(picker: models, height: height)
@@ -67,7 +52,7 @@ struct ChatComposer: View {
                 .frame(height: 0)
                 .overlay(alignment: .bottomLeading) {
                     if models.isShown {
-                        ModelList(picker: models, width: min(ModelList.width, window.chatWidth - 24))
+                        ModelList(picker: models, width: min(GlassMenu.searchWidth, room))
                             .fixedSize()
                             .padding(.bottom, 8)
                             .transition(.opacity)
@@ -78,9 +63,8 @@ struct ChatComposer: View {
                             .padding(.bottom, 8)
                             .transition(.opacity)
                     } else if chat.shortcuts.isShown {
-                        // No wider than the field, as tall as it is.
-                        ShortcutList(chat: chat) { use($0) }
-                            .fixedSize(horizontal: false, vertical: true)
+                        ShortcutList(chat: chat, width: min(270, room - height - Self.spacing), use: use)
+                            .fixedSize()
                             .padding(.leading, height + Self.spacing)
                             .padding(.bottom, 8)
                             .transition(.opacity)
@@ -167,11 +151,12 @@ struct ChatComposer: View {
     }
 }
 
-/// Send, an arrow on the accent; Stop in its place while the answer comes,
-/// Save in a shortcut.
-struct SendButton: View {
+/// A small round button: Send, an arrow on the accent, Stop in its place
+/// while the answer comes, Save where something is written; Cancel, in gray.
+struct RoundButton: View {
     let symbol: String
     let help: String
+    var isProminent = true
     let action: () -> Void
 
     static let size: CGFloat = 26
@@ -180,9 +165,9 @@ struct SendButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Theme.onAccent)
+                .foregroundStyle(isProminent ? Theme.onAccent : .primary)
                 .frame(width: Self.size, height: Self.size)
-                .background(Theme.accent, in: .circle)
+                .background(isProminent ? Theme.accent : Theme.fill, in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -239,7 +224,7 @@ private struct ConnectButton: View {
         } label: {
             HStack(spacing: 8) {
                 Text(hasSources ? String(localized: "Choose a Model…") : String(localized: "Connect a Model…"))
-                    .font(.system(size: ChatField.fontSize))
+                    .font(Theme.chat)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
@@ -257,6 +242,43 @@ private struct ConnectButton: View {
 
 // MARK: Field
 
+/// The field in its capsule of glass, what it asks for while it is empty,
+/// and its round button at the end: the same for a question and a shortcut.
+struct ChatFieldCapsule<Action: View>: View {
+    let prompt: String
+    @Binding var draft: ChatDraft
+    let handle: ChatField.Handle
+    var takesFocus = true
+    let moved: (Int?) -> Void
+    let pressed: (ChatField.Key) -> Bool
+    @ViewBuilder let action: Action
+
+    var body: some View {
+        let height = ChatComposer.height
+        let shape = RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+        let around = (height - RoundButton.size) / 2
+        HStack(alignment: .bottom, spacing: 4) {
+            ChatField(draft: $draft, inset: (height - ChatField.lineHeight) / 2, handle: handle, takesFocus: takesFocus,
+                      moved: moved, pressed: pressed)
+                .overlay(alignment: .topLeading) {
+                    if draft.isEmpty {
+                        Text(prompt)
+                            .font(Theme.chat)
+                            .foregroundStyle(Theme.tertiaryText)
+                            .frame(height: height)
+                            .allowsHitTesting(false)
+                    }
+                }
+            action.padding(.bottom, around)
+        }
+        .padding(.leading, 15)
+        .padding(.trailing, around)
+        .glassEffect(.regular, in: shape)
+        .contentShape(shape)
+        .onTapGesture { handle.focus() }
+    }
+}
+
 /// The text of the question, the names after “@” in the accent, each taken
 /// out whole by Backspace. As tall as its text, up to eight lines.
 struct ChatField: NSViewRepresentable {
@@ -266,16 +288,15 @@ struct ChatField: NSViewRepresentable {
     /// Over and under the text.
     let inset: CGFloat
     let handle: Handle
+    /// As soon as it shows.
+    let takesFocus: Bool
     /// Where the caret is, as it moves or the text changes; nil when text
     /// is selected.
     let moved: (Int?) -> Void
     /// A key the chat may take; true when it did.
     let pressed: (Key) -> Bool
-    /// As soon as it shows.
-    var takesFocus = true
 
-    static let fontSize: CGFloat = 13.5
-    static let font = NSFont.systemFont(ofSize: fontSize)
+    static let font = NSFont.systemFont(ofSize: Theme.chatSize)
     static let lineHeight = ceil(NSLayoutManager().defaultLineHeight(for: font))
     private static let maxLines: CGFloat = 8
 

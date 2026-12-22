@@ -634,19 +634,20 @@ struct ListTuner: NSViewRepresentable {
     }
 }
 
-/// The chats kept for this vault, newest first: the last five, then all of
-/// them once asked. A click opens one in the chat column.
+/// The last five chats kept for this vault, which a click opens in the
+/// chat, then All Chats, for the list there.
 private struct ChatRows: View {
-    @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     let chats: ChatLibrary
-    @State private var showsAll = false
+
+    private static let limit = 5
 
     var body: some View {
         let all = chats.conversations
-        ForEach(showsAll ? all : Array(all.prefix(5))) { conversation in
+        ForEach(all.prefix(Self.limit)) { conversation in
             Button {
                 window.chat.open(conversation)
+                window.chat.history.close()
                 window.isChatVisible = true
             } label: {
                 Label(conversation.displayTitle, systemImage: "bubble.left")
@@ -656,13 +657,12 @@ private struct ChatRows: View {
             }
             .buttonStyle(.plain)
             .listRowBackground(SelectionPill(isOn: window.isChatVisible && window.chat.conversation.id == conversation.id))
-            .contextMenu {
-                Button("Delete Chat", role: .destructive) { model.deleteChat(conversation, shownIn: window.chat) }
-            }
+            .contextMenu { ChatMenu(conversation: conversation, chat: window.chat) }
         }
-        if all.count > 5 {
-            Button(showsAll ? String(localized: "Show Fewer") : String(localized: "All Chats")) {
-                withAnimation(Theme.motion) { showsAll.toggle() }
+        if all.count > Self.limit {
+            Button("All Chats") {
+                window.isChatVisible = true
+                window.chat.showAll()
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.secondaryText)

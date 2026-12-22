@@ -60,10 +60,14 @@ final class SourceEntry {
 
     var source: ModelSource {
         switch kind {
-        case .app(let app): ModelSource(id: app.id, name: app.name)
-        case .key(let provider), .server(let provider): ModelSource(id: provider.id, name: provider.name)
+        case .app(let app): app.source
+        case .key(let provider), .server(let provider): provider.source
         }
     }
+
+    var isApp: Bool { if case .app = kind { true } else { false } }
+    var isKey: Bool { if case .key = kind { true } else { false } }
+    var isServer: Bool { if case .server = kind { true } else { false } }
 
     var canSave: Bool {
         guard !isTrying else { return false }
@@ -123,7 +127,7 @@ final class SourceEntry {
             try await AISettings.shared.add(provider, key: key)
             return nil
         } catch {
-            return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return error.localizedDescription
         }
     }
 
@@ -165,7 +169,7 @@ struct SourceEntryRow: View {
                     HStack(spacing: 8) {
                         field
                             .focused($isTyping)
-                        if case .app = entry.kind {
+                        if entry.isApp {
                             Button("Choose…", action: choose)
                                 .buttonBorderShape(.capsule)
                         }
@@ -188,9 +192,9 @@ struct SourceEntryRow: View {
                 .frame(height: Theme.controlHeight)
             }
             HStack(spacing: 6) {
-                button("xmark", String(localized: "Cancel"), ink: .primary, fill: Theme.fill, action: close)
+                RoundButton(symbol: "xmark", help: String(localized: "Cancel"), isProminent: false, action: close)
                 if entry.isAsking {
-                    button("checkmark", String(localized: "Save"), ink: Theme.onAccent, fill: Theme.accent, action: save)
+                    RoundButton(symbol: "checkmark", help: String(localized: "Save"), action: save)
                         .opacity(entry.isTrying ? 0 : entry.canSave ? 1 : 0.35)
                         .disabled(!entry.canSave)
                         .overlay { if entry.isTrying { ProgressView().controlSize(.small) } }
@@ -208,20 +212,6 @@ struct SourceEntryRow: View {
         case .key(let provider): SecureField("Paste your \(provider.name) key", text: $entry.text)
         case .server: TextField("Address", text: $entry.text)
         }
-    }
-
-    private func button(_ symbol: String, _ help: String, ink: Color, fill: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(ink)
-                .frame(width: 24, height: 24)
-                .background(fill, in: .circle)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
     }
 
     private func save() { entry.save(done: close) }
@@ -252,7 +242,7 @@ struct SourceEntryNote: View {
             if let page = entry.keyPage {
                 Link("Get a key from \(entry.source.name)", destination: page)
                     .foregroundStyle(.primary)
-            } else if case .server = entry.kind, !entry.asksServerKey {
+            } else if entry.isServer, !entry.asksServerKey {
                 Button("Add a Key…") { entry.asksServerKey = true }
                     .buttonStyle(.plain)
             }

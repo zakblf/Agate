@@ -54,11 +54,8 @@ final class MentionPicker {
         let text = query.text.trimmingCharacters(in: .whitespaces)
         let known = (offersThis ? [Self.this] : []) + Self.open(in: window, model: model) + Self.bases(of: model)
         let matching = Self.unique(known.filter { text.isEmpty || $0.mention.name.localizedStandardContains(text) }, without: named)
-        guard !text.isEmpty else {
-            show(matching)
-            return
-        }
         show(matching)
+        guard !text.isEmpty else { return }
         search = Task {
             let found = await model.search(text)
             guard !Task.isCancelled else { return }
@@ -69,8 +66,7 @@ final class MentionPicker {
     }
 
     func move(_ step: Int) {
-        guard !options.isEmpty else { return }
-        selection = (selection + step + options.count) % options.count
+        selection = Array(options.indices).stepped(step, from: selection) ?? 0
     }
 
     /// Escape: closed until another “@”.
@@ -144,25 +140,18 @@ struct MentionList: View {
                     }
                     .frame(width: 18)
                     Text(option.mention.name)
-                        .font(.system(size: 13.5))
-                        .lineLimit(1)
                     Spacer(minLength: 0)
                     if let detail = option.detail {
                         Text(detail)
-                            .font(.system(size: 12))
+                            .font(Theme.chatSmall)
                             .foregroundStyle(Theme.tertiaryText)
                     }
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 34)
-                .background(index == picker.selection ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
-                .contentShape(.rect)
+                .glassMenuRow(isLit: index == picker.selection)
                 .onHover { if $0 { picker.selection = index } }
                 .onTapGesture { pick(option) }
             }
         }
-        .padding(6)
-        .frame(width: 220)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+        .glassMenuPanel(width: 220)
     }
 }

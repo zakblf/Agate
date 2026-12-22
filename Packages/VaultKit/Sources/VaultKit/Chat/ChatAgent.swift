@@ -121,7 +121,7 @@ public struct ChatAgent: Sendable {
                 let preview = try tools.call(call.name, arguments: .object(arguments))
                 proposed.append(ProposedChange(call: call, definition: definition, preview: preview, before: before(call)))
             } catch {
-                results[call.id] = ChatToolResult(callID: call.id, content: Self.describe(error), isError: true)
+                results[call.id] = ChatToolResult(callID: call.id, content: error.localizedDescription, isError: true)
             }
         }
         if !proposed.isEmpty {
@@ -140,7 +140,7 @@ public struct ChatAgent: Sendable {
             let value = try tools.call(call.name, arguments: call.arguments)
             return ChatToolResult(callID: call.id, content: value.json())
         } catch {
-            return ChatToolResult(callID: call.id, content: Self.describe(error), isError: true)
+            return ChatToolResult(callID: call.id, content: error.localizedDescription, isError: true)
         }
     }
 
@@ -149,10 +149,6 @@ public struct ChatAgent: Sendable {
     private func before(_ call: ChatToolCall) -> ToolValue? {
         guard call.name == "update_note", let path = call.arguments["path"]?.string else { return nil }
         return try? tools.call("read_note", arguments: ["path": .string(path)])
-    }
-
-    static func describe(_ error: Error) -> String {
-        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
 }
 

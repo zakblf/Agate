@@ -9,11 +9,11 @@ enum OpenAIWire {
         return request
     }
 
-    /// The models that chat: a list also holds those that draw, speak or
-    /// embed.
+    /// The models that chat, the newest first, then by name: a list also
+    /// holds those that draw, speak or embed.
     static func models(from value: ToolValue) -> [ChatModelInfo] {
         let skipped = ["embed", "tts", "whisper", "dall-e", "moderation", "image", "audio", "realtime", "transcribe", "search", "speech", "aqa"]
-        return (value["data"]?.array ?? []).compactMap { model -> ChatModelInfo? in
+        let chatting = (value["data"]?.array ?? []).compactMap { model -> (info: ChatModelInfo, created: Double)? in
             // Google writes "models/gemini-…".
             guard let id = model["id"]?.string?.replacingOccurrences(of: "models/", with: "") else { return nil }
             let lowercased = id.lowercased()
@@ -26,9 +26,14 @@ enum OpenAIWire {
             case .null: ["low", "medium", "high"]
             default: []
             }
-            return ChatModelInfo(id: id, name: model["name"]?.string ?? model["display_name"]?.string,
-                                 efforts: efforts, defaultEffort: thinking?["default_effort"]?.string)
+            let info = ChatModelInfo(id: id, name: model["name"]?.string ?? model["display_name"]?.string,
+                                     efforts: efforts, defaultEffort: thinking?["default_effort"]?.string)
+            return (info, model["created"]?.number ?? 0)
         }
+        return chatting.sorted {
+            $0.created == $1.created ? $0.info.name.localizedStandardCompare($1.info.name) == .orderedAscending : $0.created > $1.created
+        }
+        .map(\.info)
     }
 
     static func request(_ chat: ChatRequest, client: ChatClient) throws -> URLRequest {

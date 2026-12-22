@@ -89,13 +89,7 @@ final class ModelPicker {
     }
 
     func move(_ step: Int) {
-        let ids = sections.flatMap(\.options).map(\.id)
-        guard !ids.isEmpty else { return }
-        if let index = selection.flatMap({ ids.firstIndex(of: $0) }) {
-            selection = ids[(index + step + ids.count) % ids.count]
-        } else {
-            selection = step > 0 ? ids.first : ids.last
-        }
+        selection = sections.flatMap(\.options).map(\.id).stepped(step, from: selection)
         reached = selection
     }
 
@@ -120,13 +114,9 @@ final class ModelPicker {
 /// it and closes.
 struct ModelList: View {
     @Bindable var picker: ModelPicker
-    var width: CGFloat = ModelList.width
+    let width: CGFloat
     @Namespace private var namespace
 
-    static let width: CGFloat = 336
-    private static let radius = GlassSearch.height / 2 + GlassMenu.padding
-    private static let rowHeight = GlassMenu.rowHeight
-    private static let titleHeight: CGFloat = 28
     private static let mostHeight: CGFloat = 306
 
     var body: some View {
@@ -140,7 +130,7 @@ struct ModelList: View {
                 EffortSlider(model: model, info: info)
             }
         }
-        .glassMenuPanel(width: width, radius: Self.radius)
+        .glassMenuPanel(width: width, radius: GlassMenu.searchRadius)
         .background(OutsideEvents(close: picker.close))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "Models"))
@@ -164,7 +154,7 @@ struct ModelList: View {
     private func list(_ sections: [ModelPicker.Section]) -> some View {
         if sections.isEmpty {
             Text(emptiness)
-                .font(.system(size: 13))
+                .font(Theme.chat)
                 .foregroundStyle(Theme.tertiaryText)
                 .frame(maxWidth: .infinity)
                 .frame(height: 80)
@@ -174,13 +164,7 @@ struct ModelList: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(sections) { section in
                             if let title = section.title {
-                                Text(title)
-                                    .font(.system(size: 11.5, weight: .medium))
-                                    .foregroundStyle(Theme.tertiaryText)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 10)
-                                    .padding(.bottom, 4)
-                                    .frame(height: Self.titleHeight, alignment: .bottomLeading)
+                                Text(title).glassMenuTitle()
                             }
                             ForEach(section.options) { row($0, isInFavorites: section.id == "favorites") }
                             if let problem = section.problem {
@@ -221,17 +205,9 @@ struct ModelList: View {
             Spacer(minLength: 0)
             // Under Favorites, all of them have it.
             if isLit || isStarred && !isInFavorites {
-                Button {
+                RowButton(symbol: isStarred ? "star.fill" : "star", help: star) {
                     withAnimation(Theme.quick) { settings.toggleFavorite(option.id) }
-                } label: {
-                    Image(systemName: isStarred ? "star.fill" : "star")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Theme.secondaryText)
-                        .frame(width: 22, height: 26)
-                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .help(star)
             }
             if isUsed {
                 Image(systemName: "checkmark")
@@ -239,7 +215,7 @@ struct ModelList: View {
                     .foregroundStyle(Theme.accent)
             }
         }
-        .glassMenuRow(isLit: isLit)
+        .glassMenuRow(isLit: isLit, endsWithButton: !isUsed && (isLit || isStarred && !isInFavorites))
         .onHover { if $0 { picker.selection = option.id } }
         .onTapGesture { settings.model = option.id }
         .accessibilityElement(children: .combine)
@@ -262,7 +238,8 @@ struct ModelList: View {
 
     private static func height(of sections: [ModelPicker.Section]) -> CGFloat {
         sections.reduce(0) { height, section in
-            height + CGFloat(section.options.count + (section.problem == nil ? 0 : 1)) * rowHeight + (section.title == nil ? 0 : titleHeight)
+            height + CGFloat(section.options.count + (section.problem == nil ? 0 : 1)) * GlassMenu.rowHeight
+                + (section.title == nil ? 0 : GlassMenu.titleHeight)
         }
     }
 
@@ -296,7 +273,7 @@ private struct FilterButton: View {
                     KindSymbol(kind: kind, size: 19, isLight: true)
                 } else if filter == .favorites {
                     Image(systemName: "star")
-                        .font(.system(size: 13.5))
+                        .font(Theme.chat)
                 } else {
                     Text(title)
                         .font(.system(size: 13, weight: .medium))
@@ -310,7 +287,7 @@ private struct FilterButton: View {
                 if isOn {
                     shape.fill(Theme.fill).matchedGeometryEffect(id: "filter", in: namespace)
                 } else if isHovered {
-                    shape.fill(Theme.fill.opacity(0.5))
+                    shape.fill(GlassMenu.hover)
                 }
             }
             .contentShape(.rect)

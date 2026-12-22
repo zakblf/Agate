@@ -19,6 +19,7 @@ enum AnthropicWire {
         return request
     }
 
+    /// The API lists the newest first.
     static func models(from value: ToolValue) -> [ChatModelInfo] {
         (value["data"]?.array ?? []).compactMap { model in
             guard let id = model["id"]?.string else { return nil }

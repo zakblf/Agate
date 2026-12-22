@@ -213,8 +213,8 @@ import Testing
     }
 
     @Test func onlyTheModelsThatChatAreListed() {
-        let list: ToolValue = ["data": [["id": "gpt-5"], ["id": "text-embedding-3-large"], ["id": "models/gemini-3-pro"], ["id": "whisper-1"]]]
-        #expect(OpenAIWire.models(from: list).map(\.id) == ["gpt-5", "gemini-3-pro"])
+        let list: ToolValue = ["data": [["id": "gpt-5", "created": 1], ["id": "text-embedding-3-large", "created": 3], ["id": "gpt-6", "created": 2], ["id": "models/gemini-3-pro"]]]
+        #expect(OpenAIWire.models(from: list).map(\.id) == ["gpt-6", "gpt-5", "gemini-3-pro"])
     }
 
     // MARK: The agent

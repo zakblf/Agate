@@ -19,6 +19,10 @@ final class ChatHistory {
         selection = nil
     }
 
+    func open() {
+        if !isShown { toggle() }
+    }
+
     func close() {
         if isShown { toggle() }
     }
@@ -34,12 +38,7 @@ final class ChatHistory {
     }
 
     func move(_ step: Int, in chats: [ChatConversation]) {
-        guard !chats.isEmpty else { return }
-        if let index = chats.firstIndex(where: { $0.id == selection }) {
-            selection = chats[(index + step + chats.count) % chats.count].id
-        } else {
-            selection = step > 0 ? chats.first?.id : chats.last?.id
-        }
+        selection = chats.map(\.id).stepped(step, from: selection)
         reached = selection
     }
 
@@ -102,18 +101,17 @@ struct ChatHistoryView: View {
     var isMenu = false
 
     /// As a menu.
-    private static let width: CGFloat = 320
     private static let mostHeight: CGFloat = 400
-    /// The gap to the next one included.
-    private static let rowHeight: CGFloat = 36
-    private static let titleHeight: CGFloat = 34
+    /// Between two rows, so the one under the pointer never touches the
+    /// chat shown.
+    private static let gap: CGFloat = 2
 
     var body: some View {
         let history = chat.history
         let all = model.chats?.conversations ?? []
         let chats = history.matches(in: all)
         let sections = ChatHistory.sections(of: chats)
-        let height = CGFloat(chats.count) * Self.rowHeight + CGFloat(sections.count) * Self.titleHeight
+        let height = CGFloat(chats.count) * (GlassMenu.rowHeight + Self.gap) + CGFloat(sections.count) * GlassMenu.titleHeight
         // The same in both: a menu is only as tall as what it lists.
         let content = VStack(spacing: 0) {
             search(chats)
@@ -122,10 +120,8 @@ struct ChatHistoryView: View {
         }
         if isMenu {
             content
-                .padding(8)
-                .frame(width: Self.width)
+                .glassMenuPanel(width: GlassMenu.searchWidth, radius: GlassMenu.searchRadius)
                 .background(OutsideEvents(close: history.close))
-                .glassEffect(.regular, in: .rect(cornerRadius: GlassSearch.height / 2 + 8, style: .continuous))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(String(localized: "All Chats"))
         } else {
@@ -139,7 +135,7 @@ struct ChatHistoryView: View {
         let history = chat.history
         if sections.isEmpty {
             Text(isEmpty ? String(localized: "No Chats Yet") : String(localized: "No Results"))
-                .font(.system(size: 13.5))
+                .font(Theme.chat)
                 .foregroundStyle(Theme.tertiaryText)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -147,12 +143,7 @@ struct ChatHistoryView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(sections) { section in
-                            Text(section.title)
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Theme.tertiaryText)
-                                .padding(.horizontal, 10)
-                                .padding(.bottom, 5)
-                                .frame(height: Self.titleHeight, alignment: .bottomLeading)
+                            Text(section.title).glassMenuTitle()
                             ForEach(section.chats) { row($0) }
                         }
                     }
@@ -170,11 +161,12 @@ struct ChatHistoryView: View {
         let history = chat.history
         return ChatHistoryRow(
             conversation: conversation,
-            height: Self.rowHeight,
             isOpen: chat.conversation.id == conversation.id,
             isLit: history.selection == conversation.id,
             open: { open(conversation) },
-            delete: { delete(conversation) })
+            // At once, and put back by Undo.
+            delete: { model.deleteChat(conversation, shownIn: chat) })
+            .padding(.vertical, Self.gap / 2)
             .onHover { inside in
                 if inside {
                     history.selection = conversation.id
@@ -182,10 +174,7 @@ struct ChatHistoryView: View {
                     history.selection = nil
                 }
             }
-            .contextMenu {
-                Button(String(localized: "Save as Note")) { chat.saveAsNote(conversation, in: model) }
-                Button(String(localized: "Delete Chat"), role: .destructive) { delete(conversation) }
-            }
+            .contextMenu { ChatMenu(conversation: conversation, chat: chat) }
             .id(conversation.id)
     }
 
@@ -203,16 +192,10 @@ struct ChatHistoryView: View {
         chat.open(conversation)
         chat.history.close()
     }
-
-    /// Deleted at once, and put back by Undo.
-    private func delete(_ conversation: ChatConversation) {
-        model.deleteChat(conversation, shownIn: chat)
-    }
 }
 
 private struct ChatHistoryRow: View {
     let conversation: ChatConversation
-    let height: CGFloat
     /// The chat shown.
     let isOpen: Bool
     /// Under the pointer, or where the arrows are.
@@ -223,35 +206,18 @@ private struct ChatHistoryRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(conversation.displayTitle)
-                .font(.system(size: 13.5))
-                .lineLimit(1)
             Spacer(minLength: 0)
             if isLit {
-                Button(action: delete) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Theme.secondaryText)
-                        .frame(width: 26, height: 26)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .help(String(localized: "Delete Chat"))
-                .accessibilityLabel(String(localized: "Delete Chat"))
+                RowButton(symbol: "trash", help: String(localized: "Delete Chat"), action: delete)
             } else {
                 Text(ChatHistory.time(of: conversation.updated))
-                    .font(.system(size: 12.5))
+                    .font(Theme.chatSmall)
                     .foregroundStyle(Theme.tertiaryText)
                     .fixedSize()
             }
         }
-        .padding(.leading, 10)
-        .padding(.trailing, isLit ? 4 : 10)
-        .frame(height: height - 2)
-        // The chat shown keeps its gray; the pointer's is lighter, and
-        // never touches it.
-        .background(isOpen ? Theme.fill : isLit ? Theme.fill.opacity(0.6) : .clear, in: .rect(cornerRadius: 12, style: .continuous))
-        .padding(.vertical, 1)
-        .contentShape(.rect)
+        // The chat shown keeps its gray; the pointer's is lighter.
+        .glassMenuRow(isLit: isOpen, isHovered: isLit, endsWithButton: isLit)
         .onTapGesture(perform: open)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
@@ -260,38 +226,16 @@ private struct ChatHistoryRow: View {
     }
 }
 
-extension AppModel {
-    /// Deletes a chat, a new one in its place where it showed; Undo puts it
-    /// back.
-    func deleteChat(_ conversation: ChatConversation, shownIn chat: ChatSession) {
-        if chat.conversation.id == conversation.id { chat.startNew() }
-        guard let chats else { return }
-        chats.delete(conversation.id)
-        offerUndo(String(localized: "Deleted the chat “\(conversation.displayTitle)”"), action: String(localized: "Delete Chat")) { [weak chats] _ in
-            chats?.save(conversation)
-        }
-    }
-}
-
-/// Agate's stone, in the three tones of the accent; in Ink, one color with
-/// its band cut out.
-struct Stone: View {
-    let size: CGFloat
+/// What a right click on a chat offers, in the list as in the sidebar.
+struct ChatMenu: View {
+    @Environment(AppModel.self) private var model
+    let conversation: ChatConversation
+    let chat: ChatSession
 
     var body: some View {
-        let accent = AccentChoice.current
-        ZStack {
-            layer("stone").foregroundStyle(Theme.accent)
-            layer("stone-band").foregroundStyle(accent.isMonochrome ? Theme.page : accent.iconBand)
-            layer("stone-core").foregroundStyle(accent.isMonochrome ? Theme.accent : accent.iconCore)
+        Button(String(localized: "Save as Note"), systemImage: "doc.text") { chat.saveAsNote(conversation, in: model) }
+        Button(String(localized: "Delete Chat"), systemImage: "trash", role: .destructive) {
+            model.deleteChat(conversation, shownIn: chat)
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-
-    private func layer(_ name: String) -> some View {
-        Image(name)
-            .resizable()
-            .scaledToFit()
     }
 }

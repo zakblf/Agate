@@ -77,12 +77,6 @@ public struct ACPTurn: Sendable {
         "clientInfo": ["name": "agate", "title": "Agate", "version": "1"],
     ]
 
-    /// The line that asks it to stop.
-    public var cancellation: String? {
-        guard stage == .asking, let session else { return nil }
-        return Self.line(["jsonrpc": "2.0", "method": "session/cancel", "params": ["sessionId": .string(session)]])
-    }
-
     public mutating func read(_ line: String) -> [Event] {
         // What isn't a message is something the agent printed.
         guard stage != .done, let value = try? ToolValue.parse(Data(line.utf8)), value.object != nil else { return [] }

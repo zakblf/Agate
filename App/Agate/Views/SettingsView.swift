@@ -875,17 +875,9 @@ private struct AIPane: View {
                 keys
                 servers
                 SettingsGroup {
-                    LabeledContent {
-                        Toggle("Ask Before Changing Notes", isOn: $settings.asksBeforeChanging)
-                            .toggleStyle(.switch)
-                            .switchTint()
-                            .labelsHidden()
-                    } label: {
-                        Text("Ask Before Changing Notes")
-                        if !settings.asksBeforeChanging {
-                            Text("Only moving a note to the Trash is still asked.")
-                        }
-                    }
+                    toggleRow(Text("Ask Before Changing Notes"),
+                              detail: settings.asksBeforeChanging ? nil : Text("Only moving a note to the Trash is still asked."),
+                              isOn: $settings.asksBeforeChanging)
                     SettingsLinkRow(title: String(localized: "Use Agate from Claude or Codex")) { showsOtherApps = true }
                 }
             }
@@ -926,8 +918,7 @@ private struct AIPane: View {
             Task { await settings.refresh() }
         }
         let others = CLITool.allCases.filter { !settings.apps.contains($0) }
-        var isEntering = false
-        if case .app = entry?.kind { isEntering = true }
+        let entry = entry?.isApp == true ? entry : nil
         return VStack(alignment: .leading, spacing: 6) {
             SettingsGroup(title: String(localized: "Apps"), action: settings.findsApps ? refresh : nil) {
                 if !settings.findsApps, !others.isEmpty {
@@ -940,12 +931,12 @@ private struct AIPane: View {
                     let remove = GlassMenu.Item(String(localized: "Remove"), symbol: "trash") { settings.remove(app) }
                     // One Agate finds itself would come back.
                     let canRemove = settings.addedApps.contains(app) && !settings.foundApps.contains(app)
-                    row(ModelSource(id: app.id, name: app.name), actions: canRemove ? [change, remove] : [change])
+                    row(app.source, actions: canRemove ? [change, remove] : [change])
                 }
-                if isEntering { newRow(besides: settings.apps.map(\.id)) }
+                newRow(entry, besides: settings.apps.map(\.id))
                 if !others.isEmpty {
                     addRow(String(localized: "Add App…"), opens: "app", others.map { app in
-                        GlassMenu.Item(ModelSource(id: app.id, name: app.name)) {
+                        GlassMenu.Item(app.source) {
                             let new = SourceEntry(.app(app))
                             open(new)
                             // Often where Terminal finds it: nothing to type then.
@@ -954,7 +945,7 @@ private struct AIPane: View {
                     })
                 }
             }
-            if isEntering, let entry {
+            if let entry {
                 SourceEntryNote(entry: entry)
             } else if let look = settings.lastLook {
                 HStack(spacing: 4) {
@@ -980,24 +971,23 @@ private struct AIPane: View {
         let presets = ChatProvider.presets
         let added = settings.providers.filter { provider in presets.contains { $0.id == provider.id } }
         let others = presets.filter { settings.provider(id: $0.id) == nil }
-        var isEntering = false
-        if case .key = entry?.kind { isEntering = true }
+        let entry = entry?.isKey == true ? entry : nil
         return VStack(alignment: .leading, spacing: 6) {
             SettingsGroup(title: String(localized: "API Keys")) {
                 ForEach(added) { provider in
-                    row(ModelSource(id: provider.id, name: provider.name), actions: [
+                    row(provider.source, actions: [
                         GlassMenu.Item(String(localized: "Change Key…"), symbol: "key") { open(SourceEntry(.key(provider))) },
                         GlassMenu.Item(String(localized: "Remove…"), symbol: "trash") { removing = provider },
                     ])
                 }
-                if isEntering { newRow(besides: added.map(\.id)) }
+                newRow(entry, besides: added.map(\.id))
                 if !others.isEmpty {
                     addRow(String(localized: "Add Key…"), opens: "key", others.map { provider in
-                        GlassMenu.Item(ModelSource(id: provider.id, name: provider.name)) { open(SourceEntry(.key(provider))) }
+                        GlassMenu.Item(provider.source) { open(SourceEntry(.key(provider))) }
                     })
                 }
             }
-            if isEntering, let entry { SourceEntryNote(entry: entry) }
+            if let entry { SourceEntryNote(entry: entry) }
         }
     }
 
@@ -1005,26 +995,25 @@ private struct AIPane: View {
         let settings = AISettings.shared
         let presets = ChatProvider.presets
         let added = settings.providers.filter { provider in !presets.contains { $0.id == provider.id } }
-        var isEntering = false
-        if case .server = entry?.kind { isEntering = true }
+        let entry = entry?.isServer == true ? entry : nil
         return VStack(alignment: .leading, spacing: 6) {
             SettingsGroup(title: String(localized: "Local Models")) {
                 ForEach(added) { provider in
-                    row(ModelSource(id: provider.id, name: provider.name), actions: [
+                    row(provider.source, actions: [
                         GlassMenu.Item(String(localized: "Change Address…"), symbol: "network") { open(SourceEntry(.server(provider))) },
                         provider.needsKey
                             ? GlassMenu.Item(String(localized: "Remove…"), symbol: "trash") { removing = provider }
                             : GlassMenu.Item(String(localized: "Remove"), symbol: "trash") { settings.remove(provider) },
                     ])
                 }
-                if isEntering { newRow(besides: added.map(\.id)) }
+                newRow(entry, besides: added.map(\.id))
                 addRow(String(localized: "Add Server…"), opens: "server", SourceEntry.servers.map { server in
                     GlassMenu.Item(ModelSource(id: server.name, name: server.name)) {
                         open(.server(name: server.name, address: server.address))
                     }
                 } + [GlassMenu.Item(ModelSource(id: "other", name: String(localized: "Other…"))) { open(.server()) }])
             }
-            if isEntering, let entry { SourceEntryNote(entry: entry) }
+            if let entry { SourceEntryNote(entry: entry) }
         }
     }
 
@@ -1060,13 +1049,13 @@ private struct AIPane: View {
 
     /// The one being added, after those listed.
     @ViewBuilder
-    private func newRow(besides listed: [String]) -> some View {
+    private func newRow(_ entry: SourceEntry?, besides listed: [String]) -> some View {
         if let entry, !listed.contains(entry.source.id) {
             SourceEntryRow(entry: entry, close: close).id(ObjectIdentifier(entry))
         }
     }
 
-    private func toggleRow(_ title: Text, isOn: Binding<Bool>) -> some View {
+    private func toggleRow(_ title: Text, detail: Text? = nil, isOn: Binding<Bool>) -> some View {
         LabeledContent {
             Toggle(isOn: isOn) { title }
                 .toggleStyle(.switch)
@@ -1074,6 +1063,7 @@ private struct AIPane: View {
                 .labelsHidden()
         } label: {
             title
+            detail
         }
     }
 
@@ -1153,7 +1143,7 @@ private struct AskSheet: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                ForEach(apps) { ModelLogo(source: ModelSource(id: $0.id, name: $0.name), size: 34) }
+                ForEach(apps) { ModelLogo(source: $0.source, size: 34) }
             }
             .padding(.bottom, 6)
             Text(title)
@@ -1204,7 +1194,7 @@ private struct FindAppsRow: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 4) {
-                ForEach(apps) { ModelLogo(source: ModelSource(id: $0.id, name: $0.name)) }
+                ForEach(apps) { ModelLogo(source: $0.source) }
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

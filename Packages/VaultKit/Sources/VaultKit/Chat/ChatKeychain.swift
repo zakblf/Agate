@@ -31,10 +31,6 @@ public enum ChatKeychain {
         guard status == errSecSuccess else { throw LockError.keychain(status) }
     }
 
-    public static func hasKey(for providerID: String) -> Bool {
-        key(for: providerID) != nil
-    }
-
     private static func delete(_ providerID: String) {
         SecItemDelete(item(providerID, protected: true) as CFDictionary)
         SecItemDelete(item(providerID, protected: false) as CFDictionary)

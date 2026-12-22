@@ -24,7 +24,7 @@ final class AISettings {
     }
 
     var asksBeforeChanging: Bool {
-        didSet { defaults.set(asksBeforeChanging, forKey: "ai.asksBeforeChanging") }
+        didSet { if keeps { defaults.set(asksBeforeChanging, forKey: "ai.asksBeforeChanging") } }
     }
 
     /// The providers added, in the order they were. Their keys are in the
@@ -199,7 +199,7 @@ final class AISettings {
         }
         model = nil
         for provider in providers where isOn(provider.id) {
-            guard let list = models[provider.id], let info = Self.preferred(in: list, provider: provider) else { continue }
+            guard let info = Self.preferred(in: models[provider.id] ?? []) else { continue }
             model = ChatModelRef(provider: provider.id, model: info.id)
             return
         }
@@ -229,15 +229,10 @@ final class AISettings {
     }
     #endif
 
-    /// Whether the chat has a model to answer with.
+    /// Whether the chat has a model to answer with. A provider listed has
+    /// its key: one gone from the keychain since is said at the question.
     var isReady: Bool {
-        guard let model, isOn(model.provider) else { return false }
-        #if DEBUG || SCRIPTED_RUNS
-        if isPreview { return true }
-        #endif
-        if agent(id: model.provider) != nil { return true }
-        guard let provider = provider(id: model.provider) else { return false }
-        return !provider.needsKey || ChatKeychain.hasKey(for: provider.id)
+        model.map { model in sources.contains { $0.id == model.provider } } ?? false
     }
 
     /// Adds `provider` with its key, or changes the key of one added, then
@@ -255,9 +250,7 @@ final class AISettings {
         models[provider.id] = list
         modelErrors[provider.id] = nil
         turnedOff.remove(provider.id)
-        if !isReady, let first = Self.preferred(in: list, provider: provider) {
-            model = ChatModelRef(provider: provider.id, model: first.id)
-        }
+        pickModelIfNeeded()
     }
 
     func remove(_ provider: ChatProvider) {
@@ -311,8 +304,7 @@ final class AISettings {
 
     /// What the chat can answer with: the apps, then the providers on.
     var sources: [ModelSource] {
-        agents.map { ModelSource(id: $0.id, name: $0.name) }
-            + providers.filter { isOn($0.id) }.map { ModelSource(id: $0.id, name: $0.name) }
+        agents.map(\.source) + providers.filter { isOn($0.id) }.map(\.source)
     }
 
     func info(of model: ChatModelRef) -> ChatModelInfo? {
@@ -343,14 +335,11 @@ final class AISettings {
         info(of: model)?.name ?? model.model
     }
 
-    /// The model a provider is first used with: its best known one, else
-    /// the first it lists.
-    static func preferred(in list: [ChatModelInfo], provider: ChatProvider) -> ChatModelInfo? {
-        let wanted = ["claude-opus-5-6", "claude-sonnet-5-6", "gpt-5", "gemini-3-pro", "mistral-large-latest"]
-        for id in wanted {
-            if let match = list.first(where: { $0.id == id || $0.id.hasPrefix(id + "-") }) { return match }
-        }
-        return list.first
+    /// The model a provider is first used with: the newest of its main
+    /// family, which are listed first, else the first it lists.
+    private static func preferred(in list: [ChatModelInfo]) -> ChatModelInfo? {
+        let families = ["claude-opus", "gpt-", "gemini-", "mistral-large"]
+        return list.first { model in families.contains { model.id.hasPrefix($0) } } ?? list.first
     }
 
     /// Whether changes are written: not those a scripted run makes.
@@ -383,4 +372,12 @@ struct ModelSource: Identifiable, Hashable {
         if CLITool(rawValue: id) != nil { return .app }
         return ChatProvider.presets.contains { $0.id == id } ? .api : .local
     }
+}
+
+extension CLITool {
+    var source: ModelSource { ModelSource(id: id, name: name) }
+}
+
+extension ChatProvider {
+    var source: ModelSource { ModelSource(id: id, name: name) }
 }

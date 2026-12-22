@@ -139,15 +139,15 @@ public struct ChatClient: Sendable {
         self.session = session
     }
 
-    /// The models the provider offers this key, by name.
+    /// The models the provider offers this key, the newest first where it
+    /// says when each came out.
     public func models() async throws -> [ChatModelInfo] {
         let request = try provider.format == .anthropic ? AnthropicWire.modelsRequest(self) : OpenAIWire.modelsRequest(self)
         let (data, response) = try await session.data(for: request)
         try Self.check(response, body: data)
         let value = try ToolValue.parse(data)
-        var models = provider.format == .anthropic ? AnthropicWire.models(from: value) : OpenAIWire.models(from: value)
-        if !provider.needsKey { models = await withOllamaEfforts(models) }
-        return models.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let models = provider.format == .anthropic ? AnthropicWire.models(from: value) : OpenAIWire.models(from: value)
+        return provider.needsKey ? models : await withOllamaEfforts(models)
     }
 
     /// `models` with the efforts Ollama knows of each, which its list

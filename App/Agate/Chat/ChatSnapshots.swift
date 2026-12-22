@@ -4,9 +4,10 @@ import VaultKit
 
 #if DEBUG || SCRIPTED_RUNS
 /// The chat's screenshots (`AGATE_SNAPSHOT_CHAT`): the card empty, a name
-/// being typed after “@”, the shortcuts and one being changed, a conversation with changes to review, each in
-/// light and dark and as a page, the AI pane of Settings and what it asks,
-/// and the window with AI off. Nothing is asked of a model: the chat is
+/// being typed after “@”, the shortcuts and one being changed, a
+/// conversation with changes to review, each in light and dark and as a
+/// page, the AI pane of Settings and what it asks, and the window with AI
+/// off. Nothing is asked of a model: the chat is
 /// filled as it would be.
 extension SnapshotMode {
     static func captureChat(_ window: NSWindow, windowModel: WindowModel, model: AppModel, output: URL) async {

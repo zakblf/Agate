@@ -1,22 +1,64 @@
 import AppKit
 import SwiftUI
 
-/// The look of every menu of glass, the chat's models as what Settings › AI
+/// The look of every menu of glass, the chat's lists as what Settings › AI
 /// adds: one panel, rows of an icon and a name, the one lit in gray.
 extension View {
-    func glassMenuRow(isLit: Bool) -> some View {
-        font(.system(size: 13.5))
+    /// Under the pointer beside one that is chosen, a row is only
+    /// `isHovered`. One that ends with a button has less room after it.
+    func glassMenuRow(isLit: Bool, isHovered: Bool = false, endsWithButton: Bool = false) -> some View {
+        font(Theme.chat)
             .lineLimit(1)
-            .padding(.horizontal, 10)
+            .padding(.leading, 10)
+            .padding(.trailing, endsWithButton ? 5 : 10)
             .frame(height: GlassMenu.rowHeight)
-            .background(isLit ? Theme.fill : .clear, in: .rect(cornerRadius: 12, style: .continuous))
+            .background(isLit ? Theme.fill : isHovered ? GlassMenu.hover : .clear, in: .rect(cornerRadius: 12, style: .continuous))
             .contentShape(.rect)
     }
 
-    func glassMenuPanel(width: CGFloat = GlassMenu.width, radius: CGFloat = 18) -> some View {
+    /// The name of the rows under it.
+    func glassMenuTitle() -> some View {
+        font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(Theme.tertiaryText)
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 4)
+            .frame(height: GlassMenu.titleHeight, alignment: .bottomLeading)
+    }
+
+    func glassMenuPanel(width: CGFloat = GlassMenu.width, radius: CGFloat = GlassMenu.radius) -> some View {
         padding(GlassMenu.padding)
             .frame(width: width)
             .glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// What a row under the pointer can do, at its end: a symbol alone.
+struct RowButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.secondaryText)
+                .frame(width: 26, height: 26)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+extension Array where Element: Equatable {
+    /// The one the arrows go to from `current`, past the last to the first;
+    /// with none, the first or the last.
+    func stepped(_ step: Int, from current: Element?) -> Element? {
+        guard let current, let index = firstIndex(of: current) else { return step > 0 ? first : last }
+        return self[(index + step + count) % count]
     }
 }
 
@@ -39,7 +81,7 @@ struct GlassSearch: View {
                 .foregroundStyle(Theme.tertiaryText)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13.5))
+                .font(Theme.chat)
                 .focused($isFocused)
                 .onKeyPress(.upArrow) { move(-1); return .handled }
                 .onKeyPress(.downArrow) { move(1); return .handled }
@@ -63,8 +105,16 @@ struct GlassSearch: View {
 @Observable
 final class GlassMenu {
     static let width: CGFloat = 250
+    /// With a search on top.
+    static let searchWidth: CGFloat = 336
     static let rowHeight: CGFloat = 34
+    static let titleHeight: CGFloat = 30
     static let padding: CGFloat = 6
+    static let radius: CGFloat = 18
+    /// Around the search's capsule.
+    static let searchRadius = GlassSearch.height / 2 + padding
+    /// Under the pointer, beside what is chosen: lighter than it.
+    static var hover: Color { Theme.fill.opacity(0.6) }
 
     struct Item: Identifiable {
         enum Icon {
@@ -106,12 +156,7 @@ final class GlassMenu {
     func close() { owner = nil }
 
     func move(_ step: Int) {
-        guard !items.isEmpty else { return }
-        guard let index = items.firstIndex(where: { $0.id == selection }) else {
-            selection = step > 0 ? items.first?.id : items.last?.id
-            return
-        }
-        selection = items[(index + step + items.count) % items.count].id
+        selection = items.map(\.id).stepped(step, from: selection)
     }
 
     func pick(_ item: Item? = nil) {

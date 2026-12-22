@@ -2,47 +2,6 @@ import Foundation
 import Observation
 import VaultKit
 
-/// The chats of the open vault, kept on this Mac, newest first: what the
-/// sidebar lists and the chat opens again. Not in the vault: a chat is
-/// kept as a note only when the person saves it as one.
-@MainActor
-@Observable
-final class ChatLibrary {
-    private(set) var conversations: [ChatConversation] = []
-    @ObservationIgnored private let folder: URL
-
-    /// The chats of the vault whose space is `spaceID`.
-    init(spaceID: String) {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        folder = support.appending(path: "Agate/Chats/\(spaceID)", directoryHint: .isDirectory)
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        let decoder = JSONDecoder()
-        conversations = files.filter { $0.pathExtension == "json" }
-            .compactMap { try? decoder.decode(ChatConversation.self, from: Data(contentsOf: $0)) }
-            .sorted { $0.updated > $1.updated }
-    }
-
-    func save(_ conversation: ChatConversation) {
-        guard !conversation.messages.isEmpty else { return }
-        conversations.removeAll { $0.id == conversation.id }
-        // Where it was, when only looked at again.
-        let place = conversations.firstIndex { $0.updated <= conversation.updated } ?? conversations.endIndex
-        conversations.insert(conversation, at: place)
-        let file = folder.appending(path: conversation.id.uuidString + ".json")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try JSONEncoder().encode(conversation).write(to: file, options: .atomic)
-        } catch {
-            // The chat stays in the list until Agate quits.
-        }
-    }
-
-    func delete(_ id: UUID) {
-        conversations.removeAll { $0.id == id }
-        try? FileManager.default.removeItem(at: folder.appending(path: id.uuidString + ".json"))
-    }
-}
-
 /// The chat of one window: the conversation it shows, the answer being
 /// written, and the changes waiting for the person.
 @MainActor
@@ -55,8 +14,9 @@ final class ChatSession {
     /// The changes the AI asked for, until the person applies or discards
     /// them.
     private(set) var pending: [ProposedChange] = []
-    /// What happened to the last changes asked for, said under them.
-    private(set) var decisions: [UUID: Bool] = [:]
+    /// The answers whose changes the person discarded, said under them:
+    /// those applied are said by what changed.
+    private(set) var discarded: Set<UUID> = []
     var error: String?
     /// What a command-line agent does as it answers, one line each.
     private(set) var liveSteps: [String] = []
@@ -116,13 +76,8 @@ final class ChatSession {
         let mentions = draft.mentions
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let settings = AISettings.shared
-        guard draft.hasQuestion, !isRunning, settings.isOn else { return }
-        guard let ref = settings.model, settings.isOn(ref.provider),
-              settings.provider(id: ref.provider) != nil || settings.agent(id: ref.provider) != nil else {
-            error = String(localized: "Pick a model first: connect one in Settings › AI.")
-            return
-        }
-        guard let store = model.store, let index = model.index else { return }
+        guard draft.hasQuestion, !isRunning, settings.isOn, settings.isReady, let ref = settings.model,
+              let store = model.store, let index = model.index else { return }
         draft = ChatDraft()
         error = nil
         agentEdits = nil
@@ -135,16 +90,17 @@ final class ChatSession {
         library = model.chats
 
         if let tool = settings.agent(id: ref.provider) {
-            askAgent(tool, model: ref.model, effort: settings.effort(of: ref), store: store, canEdit: !settings.asksBeforeChanging)
+            askAgent(AgentSetup(tool: tool, model: ref.model, effort: settings.effort(of: ref), store: store),
+                     canEdit: !settings.asksBeforeChanging)
             return
         }
         guard let provider = settings.provider(id: ref.provider) else { return }
         let tools = AgateTools(store: store, index: index, refreshesIndex: true, history: NoteHistory(store: store))
+        let asks = settings.asksBeforeChanging
         let agent = ChatAgent(client: settings.client(for: provider), model: ref.model, effort: settings.effort(of: ref),
-                              tools: tools, asksBeforeChanging: settings.asksBeforeChanging)
+                              tools: tools, asksBeforeChanging: asks)
         let messages = conversation.messages
         let id = conversation.id
-        let asks = settings.asksBeforeChanging
         // Off the main thread: the tools read and write files.
         run(in: store, Task.detached { [weak self] in
             if !asks { await self?.keepCheckpoint(VaultCheckpoint(of: store), in: id) }
@@ -176,7 +132,7 @@ final class ChatSession {
                 }
             } catch is CancellationError {
             } catch {
-                self?.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self?.error = error.localizedDescription
             }
             guard let self, conversation.id == id else { return }
             // Stopped or failed, it may have changed notes all the same.
@@ -218,7 +174,7 @@ final class ChatSession {
             decideAgent(edits, apply: apply)
             return
         }
-        if let pendingMessage { decisions[pendingMessage] = apply }
+        if !apply, let pendingMessage { discarded.insert(pendingMessage) }
         pending = []
         approval?.resume(returning: apply)
         approval = nil
@@ -239,7 +195,7 @@ final class ChatSession {
                 error = String(localized: "Changed again since, and left as is: \(names).")
             } catch {
                 self?.changed?.isUndone = false
-                self?.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self?.error = error.localizedDescription
             }
         }
     }
@@ -249,33 +205,35 @@ final class ChatSession {
         self.checkpoint = checkpoint
     }
 
-    /// An empty chat, the one shown saved first.
+    /// An empty chat, about what the window shows.
     func startNew() {
-        leave()
-        editing = nil
-        conversation = ChatConversation()
-        decisions = [:]
-        error = nil
+        show(ChatConversation())
         begin()
     }
 
     func open(_ conversation: ChatConversation) {
         guard conversation.id != self.conversation.id else { return }
-        leave()
-        editing = nil
-        self.conversation = conversation
-        decisions = [:]
-        error = nil
+        show(conversation)
         draft = ChatDraft()
     }
 
-    /// Stops what runs, and keeps the chat as it is, before another shows.
-    private func leave() {
+    /// The list of every chat, whatever was being written.
+    func showAll() {
+        editing = nil
+        history.open()
+    }
+
+    /// In place of the chat shown, whose answer stops where it is.
+    private func show(_ conversation: ChatConversation) {
         stop()
+        if isRunning { library?.save(self.conversation) }
+        self.conversation = conversation
         isRunning = false
         streaming = ""
         changed = nil
-        library?.save(conversation)
+        discarded = []
+        error = nil
+        editing = nil
     }
 
     /// What the AI sends, for the chat `id`: nothing once another shows.
@@ -325,62 +283,6 @@ extension WindowModel {
     }
 }
 
-// MARK: Save as Note
-
-extension ChatSession {
-    /// A chat as a note in the base “Chats”, made the first time, then
-    /// opened.
-    func saveAsNote(_ conversation: ChatConversation, in model: AppModel) {
-        guard !conversation.messages.isEmpty, let store = model.store, let index = model.index else { return }
-        let modelName = conversation.model.map { AISettings.shared.name(of: $0) } ?? ""
-        Task {
-            do {
-                let path = try await Task.detached {
-                    try Self.writeNote(conversation, modelName: modelName, store: store, index: index)
-                }.value
-                if let item = model.item(atPath: path) { model.open(item) }
-            } catch {
-                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            }
-        }
-    }
-
-    nonisolated static let chatsBase = "Chats"
-
-    nonisolated private static func writeNote(
-        _ conversation: ChatConversation, modelName: String, store: VaultStore, index: SearchIndex
-    ) throws -> String {
-        let tools = AgateTools(store: store, index: index, refreshesIndex: true, history: NoteHistory(store: store))
-        if !FileManager.default.fileExists(atPath: store.root.appending(path: chatsBase).path) {
-            let config = BaseConfig(icon: "bubble.left.and.text.bubble.right", fields: [
-                FieldDefinition(id: "model", name: "Model", type: .text),
-            ])
-            let settings = try ToolValue.parse(JSONEncoder().encode(config))
-            _ = try tools.call("create_base", arguments: ["name": .string(chatsBase), "settings": settings])
-        }
-        var arguments: [String: ToolValue] = [
-            "base": .string(chatsBase),
-            "title": .string(conversation.displayTitle),
-            "body": .string(transcript(of: conversation)),
-        ]
-        if !modelName.isEmpty { arguments["properties"] = ["model": .string(modelName)] }
-        let result = try tools.call("create_note", arguments: .object(arguments))
-        guard let path = result["path"]?.string else { throw ChatError.badResponse("The note was not made.") }
-        return path
-    }
-
-    /// The questions and answers, as Markdown: what the tools did is left
-    /// out.
-    nonisolated static func transcript(of conversation: ChatConversation) -> String {
-        conversation.messages.compactMap { message in
-            let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { return nil }
-            return message.role == .user ? "> " + text.replacingOccurrences(of: "\n", with: "\n> ") : text
-        }
-        .joined(separator: "\n\n")
-    }
-}
-
 // MARK: What an answer changed
 
 /// The notes and bases an answer changed, and whether the person took the
@@ -407,20 +309,28 @@ struct ChangedNotes: Sendable {
 
 // MARK: Command-line agents
 
-/// The files a command-line agent wants to change, and with what it asked.
+/// A command-line agent as it is asked: with which model, how hard it
+/// thinks, and on which vault.
+struct AgentSetup: Sendable {
+    let tool: CLITool
+    let model: String
+    let effort: String?
+    let store: VaultStore
+}
+
+/// The files a command-line agent wants to change.
 struct AgentEdits: Sendable {
-    var tool: CLITool
-    var model: String
-    var effort: String?
-    var store: VaultStore
-    var files: [String]
+    let setup: AgentSetup
+    let files: [String]
     /// The message it asked in.
-    var message: UUID
+    let message: UUID
 }
 
 extension ChatSession {
     /// Asks a command-line agent the last question, in the vault's folder.
-    fileprivate func askAgent(_ tool: CLITool, model: String, effort: String?, store: VaultStore, canEdit: Bool, prompt: String? = nil) {
+    fileprivate func askAgent(_ setup: AgentSetup, canEdit: Bool, prompt: String? = nil) {
+        let tool = setup.tool
+        let store = setup.store
         let path = AISettings.shared.paths[tool.id]
         let owner = Self.owner(of: tool, at: path)
         let session = conversation.agentSession.flatMap { saved -> String? in
@@ -440,11 +350,11 @@ extension ChatSession {
             }
             if canEdit { await self?.keepCheckpoint(VaultCheckpoint(of: store), in: id) }
             let agent = CLIAgent(tool: tool, executable: executable, environment: await CLITool.shellEnvironment(),
-                                 vault: store.root, model: model, effort: effort, canEdit: canEdit)
+                                 vault: store.root, model: setup.model, effort: setup.effort, canEdit: canEdit)
             let answer = try await agent.respond(to: question, opening: opening, session: session) { [weak self] update in
                 await self?.receiveAgent(update, in: id)
             }
-            await self?.finishAgent(answer, owner: owner, tool: tool, model: model, effort: effort, store: store, canEdit: canEdit, in: id)
+            await self?.finishAgent(answer, of: setup, owner: owner, canEdit: canEdit, in: id)
         })
     }
 
@@ -464,9 +374,7 @@ extension ChatSession {
         }
     }
 
-    private func finishAgent(
-        _ answer: CLIAgent.Answer, owner: String, tool: CLITool, model: String, effort: String?, store: VaultStore, canEdit: Bool, in id: UUID
-    ) {
+    private func finishAgent(_ answer: CLIAgent.Answer, of setup: AgentSetup, owner: String, canEdit: Bool, in id: UUID) {
         guard conversation.id == id else { return }
         let message = ChatMessage(role: .assistant, blocks: [.text(answer.text)], steps: answer.steps.isEmpty ? nil : answer.steps)
         conversation.messages.append(message)
@@ -476,16 +384,18 @@ extension ChatSession {
         if !canEdit, !answer.deniedEdits.isEmpty {
             var seen = Set<String>()
             let files = answer.deniedEdits.filter { seen.insert($0).inserted }
-            agentEdits = AgentEdits(tool: tool, model: model, effort: effort, store: store, files: files, message: message.id)
+            agentEdits = AgentEdits(setup: setup, files: files, message: message.id)
         }
     }
 
     /// Lets the agent make the changes it asked to, this once, or not.
     fileprivate func decideAgent(_ edits: AgentEdits, apply: Bool) {
         agentEdits = nil
-        decisions[edits.message] = apply
-        guard apply else { return }
-        askAgent(edits.tool, model: edits.model, effort: edits.effort, store: edits.store, canEdit: true,
+        guard apply else {
+            discarded.insert(edits.message)
+            return
+        }
+        askAgent(edits.setup, canEdit: true,
                  prompt: "The person allowed the changes. Make them now, as you said, then say briefly what you changed.")
     }
 }

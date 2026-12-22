@@ -10,8 +10,8 @@ public struct ChatConversation: Codable, Sendable, Identifiable, Hashable {
     public var title: String
     public var created: Date
     public var updated: Date
-    /// The model that answered last, to pick it again when the
-    /// conversation is opened.
+    /// The model that answered last, named in the note the chat is saved
+    /// as.
     public var model: ChatModelRef?
     public var messages: [ChatMessage]
     /// When a command-line agent answers (Claude Code, Codex), which keeps

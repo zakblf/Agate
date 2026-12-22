@@ -36,13 +36,11 @@ struct ACPTurnTests {
         let open = try sent(turn.read(#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true}}}"#))
         #expect(open["method"]?.string == "session/new")
         #expect(open["params"]?["cwd"]?.string == vault.path)
-        #expect(turn.cancellation == nil)
         let prompt = try sent(turn.read(#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}"#))
         #expect(prompt["method"]?.string == "session/prompt")
         #expect(prompt["params"]?["sessionId"]?.string == "s1")
         #expect(prompt["params"]?["prompt"]?.array?.first?["text"]?.string == "You are in Agate. Which?")
         #expect(turn.session == "s1")
-        #expect(turn.cancellation?.contains("session/cancel") == true)
     }
 
     @Test func theAnswerIsReadAsItComes() {

@@ -150,6 +150,12 @@ enum Theme {
     /// Counters and numbers in tables.
     static let smallNumber = Font.subheadline.monospacedDigit()
 
+    /// The chat and the menus of glass: what is read, then what is said
+    /// beside it.
+    static let chatSize: CGFloat = 13.5
+    static let chat = Font.system(size: chatSize)
+    static let chatSmall = Font.system(size: 12)
+
     // MARK: Icons
 
     /// The small thin icon of an empty, locked or missing page (`EmptyState`).

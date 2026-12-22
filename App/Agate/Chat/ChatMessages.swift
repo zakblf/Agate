@@ -10,26 +10,11 @@ struct ChatMessages: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    let shown = Self.shown(chat.conversation.messages, decisions: chat.decisions)
+                    let shown = Self.shown(chat.conversation.messages, discarded: chat.discarded)
                     ForEach(shown.rows, id: \.message.id) { row in
-                        MessageView(message: row.message, steps: row.steps, decision: chat.decisions[row.message.id])
+                        MessageView(message: row.message, steps: row.steps, isDiscarded: chat.discarded.contains(row.message.id))
                     }
-                    if !shown.trailingSteps.isEmpty && chat.liveSteps.isEmpty {
-                        StepsLine(lines: shown.trailingSteps)
-                    }
-                    if chat.isRunning {
-                        if !chat.liveSteps.isEmpty {
-                            StepsLine(lines: chat.liveSteps)
-                        }
-                        if !chat.streaming.isEmpty {
-                            ChatText(text: chat.streaming)
-                        }
-                        if let waiting = chat.waiting {
-                            Thinking(line: waiting)
-                        } else if chat.streaming.isEmpty && chat.pending.isEmpty {
-                            Thinking()
-                        }
-                    }
+                    AnswerInProgress(chat: chat, steps: shown.trailingSteps)
                     if !chat.pending.isEmpty {
                         ChangeCard(changes: chat.pending, decide: chat.decide)
                     }
@@ -41,7 +26,7 @@ struct ChatMessages: View {
                     }
                     if let error = chat.error {
                         Text(error)
-                            .font(.system(size: 12))
+                            .font(Theme.chatSmall)
                             .foregroundStyle(Theme.secondaryText)
                     }
                     Color.clear.frame(height: 1).id(ChatMessages.bottom)
@@ -59,10 +44,10 @@ struct ChatMessages: View {
     private static let bottom = "bottom"
 
     /// The messages as shown: the questions with text, and the answers
-    /// with text or a decision, each with the steps taken since the last
+    /// with text or changes discarded, each with the steps taken since the last
     /// one shown, in one line. The answers that only called tools, and the
     /// tools' results, show only in those steps.
-    static func shown(_ messages: [ChatMessage], decisions: [ChatMessage.ID: Bool])
+    static func shown(_ messages: [ChatMessage], discarded: Set<ChatMessage.ID>)
         -> (rows: [(message: ChatMessage, steps: [String])], trailingSteps: [String]) {
         var rows: [(message: ChatMessage, steps: [String])] = []
         var steps: [String] = []
@@ -77,12 +62,37 @@ struct ChatMessages: View {
                 rows.append((message, []))
             case .assistant:
                 steps += message.steps ?? message.toolCalls.map(StepsLine.line(for:))
-                guard !message.text.isEmpty || decisions[message.id] != nil else { continue }
+                guard !message.text.isEmpty || discarded.contains(message.id) else { continue }
                 rows.append((message, steps))
                 steps = []
             }
         }
         return (rows, steps)
+    }
+}
+
+/// What comes of the question being answered: on its own, so that each
+/// word that comes draws it alone again, not the whole conversation.
+private struct AnswerInProgress: View {
+    let chat: ChatSession
+    /// Taken since the last answer shown.
+    let steps: [String]
+
+    var body: some View {
+        let lines = chat.liveSteps.isEmpty ? steps : chat.liveSteps
+        if !lines.isEmpty {
+            StepsLine(lines: lines)
+        }
+        if chat.isRunning {
+            if !chat.streaming.isEmpty {
+                ChatText(text: chat.streaming)
+            }
+            if let waiting = chat.waiting {
+                Thinking(line: waiting)
+            } else if chat.streaming.isEmpty && chat.pending.isEmpty {
+                Thinking()
+            }
+        }
     }
 }
 
@@ -92,7 +102,7 @@ struct ChatMessages: View {
 private struct MessageView: View {
     let message: ChatMessage
     let steps: [String]
-    let decision: Bool?
+    let isDiscarded: Bool
     @Environment(WindowModel.self) private var window
 
     var body: some View {
@@ -100,7 +110,7 @@ private struct MessageView: View {
         case .user:
             if !message.text.isEmpty {
                 Text(question)
-                    .font(.system(size: 13.5))
+                    .font(Theme.chat)
                     .lineSpacing(1)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 8)
@@ -128,9 +138,9 @@ private struct MessageView: View {
                 if !message.text.isEmpty {
                     ChatText(text: message.text)
                 }
-                if let decision {
-                    Text(decision ? String(localized: "Changes applied.") : String(localized: "Changes discarded."))
-                        .font(.system(size: 12))
+                if isDiscarded {
+                    Text("Changes discarded.")
+                        .font(Theme.chatSmall)
                         .foregroundStyle(Theme.tertiaryText)
                 }
             }
@@ -176,7 +186,7 @@ private struct ChatText: View {
 
     var body: some View {
         Text(Self.rendered(text))
-            .font(.system(size: 13.5))
+            .font(Theme.chat)
             .lineSpacing(2.5)
             .textSelection(.enabled)
             .tint(Theme.accent)
@@ -245,7 +255,7 @@ private struct StepsLine: View {
                 }
             }
         }
-        .font(.system(size: 11.5))
+        .font(Theme.chatSmall)
         .foregroundStyle(Theme.tertiaryText)
     }
 
@@ -270,7 +280,7 @@ private struct Thinking: View {
                 .controlSize(.mini)
             Text(line)
         }
-        .font(.system(size: 12))
+        .font(Theme.chatSmall)
         .foregroundStyle(Theme.tertiaryText)
     }
 }
@@ -308,7 +318,7 @@ private struct ChangedLine: View {
                     .foregroundStyle(Theme.accent)
             }
         }
-        .font(.system(size: 12))
+        .font(Theme.chatSmall)
     }
 }
 
@@ -320,8 +330,8 @@ private struct AgentEditsCard: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(String(localized: "\(edits.tool.name) wants to change:"))
-                .font(.system(size: 13.5))
+            Text(String(localized: "\(edits.setup.tool.name) wants to change:"))
+                .font(Theme.chat)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HairlineRows(items: edits.files) { file in
                 Text(((file as NSString).lastPathComponent as NSString).deletingPathExtension)
@@ -343,7 +353,7 @@ private struct HairlineRows<Item, Row: View>: View {
             ForEach(items.indices, id: \.self) { index in
                 line
                 row(items[index])
-                    .font(.system(size: 13.5))
+                    .font(Theme.chat)
                     .frame(minHeight: 34)
             }
             line

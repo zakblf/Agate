@@ -283,8 +283,7 @@ private struct ChatHeader: View {
                 }
                 .disabled(chat.isEmpty && !isBack)
                 ChatIconButton(symbol: "clock", help: String(localized: "All Chats"), isOn: chat.history.isShown) {
-                    chat.editing = nil
-                    chat.history.toggle()
+                    if chat.history.isShown { chat.history.close() } else { chat.showAll() }
                 }
                 // One button for both ways, so it keeps its place.
                 ChatIconButton(
@@ -327,7 +326,7 @@ private struct ChatIcon: View {
             .contentTransition(.symbolEffect(.replace))
             .font(.system(size: 13.5, weight: .medium))
             .frame(width: 34, height: 34)
-            .background(isOn ? Theme.fill : isHovered && isEnabled ? Theme.hover : .clear, in: Circle().inset(by: 3))
+            .background(isOn ? Theme.fill : isHovered && isEnabled ? GlassMenu.hover : .clear, in: Circle().inset(by: 3))
             .contentShape(.circle)
             .opacity(isEnabled ? 1 : 0.35)
             .onHover { isHovered = $0 }
@@ -346,7 +345,7 @@ private struct ConnectModel: View {
             Text("Bring Your Own AI")
                 .font(.system(size: 16, weight: .semibold))
             Text("An app you have, an API key or a local model.")
-                .font(.system(size: 12.5))
+                .font(Theme.chatSmall)
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
         }
@@ -357,7 +356,7 @@ private struct ConnectModel: View {
 /// A few logos held as cards, each cut out of the one before it.
 private struct LogoFan: View {
     private static let cards: [(logo: String, angle: Double, drop: CGFloat)] = [
-        ("claude-code", -10, 5), ("codex", -3, 0), ("google", 4, 0), ("ollama", 11, 6),
+        ("claude-code", -10, 5), ("openai", -3, 0), ("google", 4, 0), ("ollama", 11, 6),
     ]
     private static let size: CGFloat = 44
     private static let gap: CGFloat = 3
@@ -386,5 +385,28 @@ private struct LogoFan: View {
         .compositingGroup()
         .padding(-12)
         .accessibilityHidden(true)
+    }
+}
+
+/// Agate's stone, in the three tones of the accent; in Ink, one color with
+/// its band cut out.
+struct Stone: View {
+    let size: CGFloat
+
+    var body: some View {
+        let accent = AccentChoice.current
+        ZStack {
+            layer("stone").foregroundStyle(Theme.accent)
+            layer("stone-band").foregroundStyle(accent.isMonochrome ? Theme.page : accent.iconBand)
+            layer("stone-core").foregroundStyle(accent.isMonochrome ? Theme.accent : accent.iconCore)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private func layer(_ name: String) -> some View {
+        Image(name)
+            .resizable()
+            .scaledToFit()
     }
 }
