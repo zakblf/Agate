@@ -544,6 +544,12 @@ extension NSScrollView {
 }
 
 extension NSScrollView {
+    /// Where the view is scrolled to show its first row: below its insets
+    /// and, in a table, below its header, which covers the rows.
+    private var topOffset: CGFloat {
+        -(contentInsets.top + ((documentView as? NSTableView)?.headerView?.frame.height ?? 0))
+    }
+
     /// Leaves `top` free above what the view shows, which scrolls up into
     /// it, under the toolbar. A view at its top stays at its top.
     func setTopInset(_ top: CGFloat) {
@@ -551,20 +557,17 @@ extension NSScrollView {
         // the titlebar again, at every view shown.
         if automaticallyAdjustsContentInsets { automaticallyAdjustsContentInsets = false }
         guard contentInsets.top != top else { return }
-        let wasAtTop = contentView.bounds.minY <= -contentInsets.top + 0.5
+        let wasAtTop = contentView.bounds.minY <= topOffset + 0.5
         contentInsets.top = top
         if wasAtTop {
-            contentView.scroll(to: NSPoint(x: contentView.bounds.minX, y: -top))
+            contentView.scroll(to: NSPoint(x: contentView.bounds.minX, y: topOffset))
             reflectScrolledClipView(contentView)
         }
     }
 
-    /// Back to the top left of what the view shows, below its insets and,
-    /// in a table, its header: the clip view knows both.
+    /// Back to the top left of what the view shows.
     func scrollToTop() {
-        let far = NSPoint(x: -contentInsets.left, y: -(contentInsets.top + 1000))
-        let top = contentView.constrainBoundsRect(NSRect(origin: far, size: contentView.bounds.size)).origin
-        contentView.scroll(to: NSPoint(x: -contentInsets.left, y: top.y))
+        contentView.scroll(to: NSPoint(x: -contentInsets.left, y: topOffset))
         reflectScrolledClipView(contentView)
     }
 }
