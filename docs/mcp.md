@@ -87,3 +87,5 @@ Paths are relative to the vault: a base's folder, then the file, `Books/Dune.md`
 Agate keeps earlier versions only of its own writes. Keep a way back for what an AI changes: a vault under Git, or Time Machine.
 
 The format the tools read and write is described in [docs/format](format/README.md), for an AI that works on the files directly.
+
+An AI that works on the files without agate-mcp, such as Claude Code in the vault's folder, can take the [agate-vault skill](../skills/agate-vault/SKILL.md): the format and the rules in one page. Copy its folder into `~/.claude/skills/` (or the skills folder of your agent).
