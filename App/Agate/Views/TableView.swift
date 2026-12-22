@@ -101,6 +101,8 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
     private var items: [BaseItem] = []
     private var tagColors: [String: String] = [:]
     private var openItemID: String?
+    /// The notes the chat asks to change, lit until the person decides.
+    private var proposedItemIDs: Set<String> = []
     private var rowOfItem: [String: Int] = [:]
     /// The rows that hold notes, in order, for the arrows.
     private var itemRows: [Int] = []
@@ -182,8 +184,11 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
     /// are not the same.
     func update(
         base: SidebarNode, view: ViewConfig, rows newRows: [TableLine], items: [BaseItem], openItemID: String?,
-        tagColors: [String: String]
+        tagColors: [String: String], proposedItemIDs: Set<String> = []
     ) {
+        let oldProposed = self.proposedItemIDs
+        self.proposedItemIDs = proposedItemIDs
+        defer { if oldProposed != proposedItemIDs { markProposed(changedFrom: oldProposed) } }
         let isNewPlace = base.id != self.base?.id || view.id != self.view.id
         // A view renamed redraws no row.
         let looksChanged = base.config?.drawn != self.base?.config?.drawn || tagColors != self.tagColors
@@ -235,6 +240,13 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         }
         if isNewPlace {
             scrollView.scrollToTop()
+        }
+    }
+
+    /// Redraws the rows of the notes the chat asked to change, before and now.
+    private func markProposed(changedFrom old: Set<String>) {
+        for id in old.symmetricDifference(proposedItemIDs) {
+            if let row = rowOfItem[id] { rowView(row)?.isProposed = proposedItemIDs.contains(id) }
         }
     }
 
@@ -345,8 +357,10 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         rowView.isHovered = row == hoveredRow
         if case .item(let item) = rows[row] {
             rowView.isOpen = item.id == openItemID
+            rowView.isProposed = proposedItemIDs.contains(item.id)
         } else {
             rowView.isOpen = false
+            rowView.isProposed = false
         }
         return rowView
     }
@@ -1019,11 +1033,16 @@ final class GridRowView: NSTableRowView {
     var isOpen = false {
         didSet { if isOpen != oldValue { redraw() } }
     }
+    /// Whether the chat asks to change this note: lit in the accent until
+    /// the person applies or discards.
+    var isProposed = false {
+        didSet { if isProposed != oldValue { redraw() } }
+    }
 
     /// The tint of a note's line, which its title cell paints too.
     var tint: NSColor? {
         guard kind == .item else { return nil }
-        if isOpen { return CellDrawing.accentFill }
+        if isOpen || isProposed { return CellDrawing.accentFill }
         return isHovered ? CellDrawing.hover : nil
     }
 

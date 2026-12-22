@@ -131,7 +131,10 @@ private struct NotesHost: NSViewRepresentable {
         case .table(let view, let rows, let items, let tagColors):
             let controller = page(.table) { TableController(model: model, window: window) }
             container.show(controller)
-            controller.update(base: base, view: view, rows: rows, items: items, openItemID: selectedItemID, tagColors: tagColors)
+            // The notes the chat asks to change, lit until Apply or Discard.
+            let proposed = Set(window.chat.pending.compactMap { $0.call.arguments["path"]?.string })
+            controller.update(base: base, view: view, rows: rows, items: items, openItemID: selectedItemID,
+                              tagColors: tagColors, proposedItemIDs: proposed)
         case .list(let content):
             let controller = page(.list) { ChecklistController(model: model, window: window) }
             container.show(controller)

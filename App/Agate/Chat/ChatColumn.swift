@@ -293,8 +293,12 @@ private struct ChatMessages: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    ForEach(chat.conversation.messages) { message in
-                        MessageView(message: message, decision: chat.decisions[message.id])
+                    let shown = Self.shown(chat.conversation.messages, decisions: chat.decisions)
+                    ForEach(shown.rows, id: \.message.id) { row in
+                        MessageView(message: row.message, steps: row.steps, decision: chat.decisions[row.message.id])
+                    }
+                    if !shown.trailingSteps.isEmpty && chat.liveSteps.isEmpty {
+                        StepsLine(lines: shown.trailingSteps)
                     }
                     if chat.isRunning {
                         if !chat.liveSteps.isEmpty {
@@ -329,12 +333,40 @@ private struct ChatMessages: View {
     }
 
     private static let bottom = "bottom"
+
+    /// The messages as shown: the questions with text, and the answers
+    /// with text or a decision, each with the steps taken since the last
+    /// one shown, in one line. The answers that only called tools, and the
+    /// tools' results, show only in those steps.
+    static func shown(_ messages: [ChatMessage], decisions: [String: Bool])
+        -> (rows: [(message: ChatMessage, steps: [String])], trailingSteps: [String]) {
+        var rows: [(message: ChatMessage, steps: [String])] = []
+        var steps: [String] = []
+        for message in messages {
+            switch message.role {
+            case .user:
+                guard !message.text.isEmpty else { continue }
+                if !steps.isEmpty, let last = rows.indices.last {
+                    rows[last].steps += steps
+                }
+                steps = []
+                rows.append((message, []))
+            case .assistant:
+                steps += message.steps ?? message.toolCalls.map(StepsLine.line(for:))
+                guard !message.text.isEmpty || decisions[message.id] != nil else { continue }
+                rows.append((message, steps))
+                steps = []
+            }
+        }
+        return (rows, steps)
+    }
 }
 
 /// One message: a question in its gray bubble on the right; an answer in
 /// plain text, after one small line saying what it looked at.
 private struct MessageView: View {
     let message: ChatMessage
+    let steps: [String]
     let decision: Bool?
 
     var body: some View {
@@ -354,7 +386,6 @@ private struct MessageView: View {
             }
         case .assistant:
             VStack(alignment: .leading, spacing: 6) {
-                let steps = message.steps ?? message.toolCalls.map(StepsLine.line(for:))
                 if !steps.isEmpty {
                     StepsLine(lines: steps)
                 }
@@ -371,8 +402,8 @@ private struct MessageView: View {
     }
 }
 
-/// An answer's text: its Markdown, with `[[Title]]` a link, underlined,
-/// that opens the note.
+/// An answer's text: its Markdown, with `[[Title]]` a link in the accent,
+/// underlined, that opens the note.
 private struct ChatText: View {
     @Environment(AppModel.self) private var model
     let text: String
@@ -382,6 +413,7 @@ private struct ChatText: View {
             .font(.system(size: 13.5))
             .lineSpacing(2.5)
             .textSelection(.enabled)
+            .tint(Theme.accent)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == Self.noteScheme else { return .systemAction }
