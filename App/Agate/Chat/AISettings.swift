@@ -129,6 +129,8 @@ final class AISettings {
     func add(_ app: CLITool, at place: String? = nil) {
         let place = (place ?? "").trimmingCharacters(in: .whitespaces)
         paths[app.id] = place.isEmpty ? nil : place
+        // Elsewhere, it may have other models.
+        asked.remove(app.id)
         if !addedApps.contains(app) { addedApps.append(app) }
         turnedOff.remove(app.id)
         pickModelIfNeeded()

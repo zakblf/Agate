@@ -421,8 +421,10 @@ struct AgentEdits: Sendable {
 extension ChatSession {
     /// Asks a command-line agent the last question, in the vault's folder.
     fileprivate func askAgent(_ tool: CLITool, model: String, effort: String?, store: VaultStore, canEdit: Bool, prompt: String? = nil) {
+        let path = AISettings.shared.paths[tool.id]
+        let owner = Self.owner(of: tool, at: path)
         let session = conversation.agentSession.flatMap { saved -> String? in
-            saved.hasPrefix(tool.id + ":") ? String(saved.dropFirst(tool.id.count + 1)) : nil
+            saved.hasPrefix(owner) ? String(saved.dropFirst(owner.count)) : nil
         }
         let last = prompt == nil ? conversation.messages.last : nil
         let question = prompt ?? last.map { ($0.context.map { "<context>\($0)</context>\n\n" } ?? "") + $0.text } ?? ""
@@ -432,7 +434,6 @@ extension ChatSession {
         let opening = before.messages.isEmpty ? question
             : "The conversation so far:\n\n" + Self.transcript(of: before) + "\n\n" + question
         let id = conversation.id
-        let path = AISettings.shared.paths[tool.id]
         run(in: store, Task.detached { [weak self] in
             guard let executable = await tool.locate(at: path) else {
                 throw ChatError.service(status: 0, message: String(localized: "\(tool.name) isn't installed on this Mac, or isn't where Terminal finds it."))
@@ -443,8 +444,14 @@ extension ChatSession {
             let answer = try await agent.respond(to: question, opening: opening, session: session) { [weak self] update in
                 await self?.receiveAgent(update, in: id)
             }
-            await self?.finishAgent(answer, tool: tool, model: model, effort: effort, store: store, canEdit: canEdit, in: id)
+            await self?.finishAgent(answer, owner: owner, tool: tool, model: model, effort: effort, store: store, canEdit: canEdit, in: id)
         })
+    }
+
+    /// Whose a session is, as it is kept with the chat: one of an agent
+    /// installed elsewhere is not known to it.
+    private static func owner(of tool: CLITool, at path: String?) -> String {
+        tool.id + (path.map { "@" + $0 } ?? "") + ":"
     }
 
     private func receiveAgent(_ update: CLIAgent.Update, in id: UUID) {
@@ -458,12 +465,12 @@ extension ChatSession {
     }
 
     private func finishAgent(
-        _ answer: CLIAgent.Answer, tool: CLITool, model: String, effort: String?, store: VaultStore, canEdit: Bool, in id: UUID
+        _ answer: CLIAgent.Answer, owner: String, tool: CLITool, model: String, effort: String?, store: VaultStore, canEdit: Bool, in id: UUID
     ) {
         guard conversation.id == id else { return }
         let message = ChatMessage(role: .assistant, blocks: [.text(answer.text)], steps: answer.steps.isEmpty ? nil : answer.steps)
         conversation.messages.append(message)
-        if let session = answer.session { conversation.agentSession = tool.id + ":" + session }
+        if let session = answer.session { conversation.agentSession = owner + session }
         conversation.updated = Date()
         streaming = ""
         if !canEdit, !answer.deniedEdits.isEmpty {

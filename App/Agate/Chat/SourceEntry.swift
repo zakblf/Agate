@@ -90,6 +90,13 @@ final class SourceEntry {
 
     func cancel() { trial?.cancel() }
 
+    /// Whether the Claude app may have what is looked for: only said, as
+    /// Agate doesn't look there until asked to.
+    var canUseClaudeApp: Bool {
+        guard case .app(.claudeCode) = kind else { return false }
+        return isAsking && !isTrying && trimmedText != CLITool.claudeApp
+    }
+
     /// What went wrong, or nil once it is kept.
     private func tryIt() async -> String? {
         let settings = AISettings.shared
@@ -241,6 +248,7 @@ struct SourceEntryRow: View {
 /// where a key is made or that a server asks for one.
 struct SourceEntryNote: View {
     let entry: SourceEntry
+    var close: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -255,6 +263,12 @@ struct SourceEntryNote: View {
             } else if case .server = entry.kind, !entry.asksServerKey {
                 Button("Add a Key…") { entry.asksServerKey = true }
                     .buttonStyle(.plain)
+            } else if entry.canUseClaudeApp {
+                Button("Use the One in the Claude App") {
+                    entry.text = CLITool.claudeApp
+                    entry.save(done: close)
+                }
+                .buttonStyle(.plain)
             }
         }
         .font(Theme.small)

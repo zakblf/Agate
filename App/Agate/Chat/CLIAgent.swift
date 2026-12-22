@@ -75,6 +75,7 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
     /// or another command, else looked up as a Terminal would.
     func locate(at place: String? = nil) async -> URL? {
         let place = (place ?? "").trimmingCharacters(in: .whitespaces)
+        if self == .claudeCode, place == Self.claudeApp { return Self.claudeInItsApp() }
         if place.contains("/") {
             let path = (place as NSString).expandingTildeInPath
             var isFolder: ObjCBool = false
@@ -90,6 +91,29 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         for folder in paths + more {
             let url = URL(filePath: folder).appending(path: place.isEmpty ? command : place)
             if FileManager.default.isExecutableFile(atPath: url.path) { return url }
+        }
+        return nil
+    }
+
+    /// Said in place of a path: the Claude Code the Claude app keeps for
+    /// itself, whose folder changes at each of its updates.
+    static let claudeApp = "Claude.app"
+
+    /// The latest one there, in a folder named after its version, then in
+    /// one of its own or not.
+    private static func claudeInItsApp() -> URL? {
+        let files = FileManager.default
+        let folder = files.homeDirectoryForCurrentUser.appending(path: "Library/Application Support/Claude/claude-code")
+        func folders(in url: URL) -> [URL] {
+            (try? files.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+        }
+        let versions = folders(in: folder)
+            .sorted { $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedDescending }
+        for version in versions {
+            for place in [version] + folders(in: version) {
+                let claude = place.appending(path: "claude.app/Contents/MacOS/claude")
+                if files.isExecutableFile(atPath: claude.path) { return claude }
+            }
         }
         return nil
     }
