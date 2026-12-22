@@ -1,0 +1,61 @@
+name: Docs
+
+# The documentation site (site/), built from docs/format, docs/mcp.md, the
+# skill and the privacy policy, and published on GitHub Pages from main.
+# A pull request that touches them only builds it, which also checks that
+# every link between pages leads somewhere (scripts/sync.mjs).
+#
+# For the publishing to work, Settings > Pages > Source must be "GitHub
+# Actions". With a domain of its own, set it there and change SITE_URL and
+# SITE_BASE below.
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "skills/**", "site/**", ".github/workflows/docs.yml"]
+  pull_request:
+    paths: ["docs/**", "skills/**", "site/**", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SITE_URL: https://zakblf.github.io
+  SITE_BASE: /Agate
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+        working-directory: site
+      - run: npm run build
+        working-directory: site
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: site/dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

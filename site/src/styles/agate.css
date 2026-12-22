@@ -1,0 +1,41 @@
+/* Agate's brand on the web: black and white (white on black in dark
+   mode), Agate Afacad for titles, the system's font for text. */
+@font-face {
+	font-family: 'Agate Afacad';
+	src: url('../assets/fonts/AgateAfacad.ttf') format('truetype');
+	font-weight: 400 700;
+	font-display: swap;
+}
+
+:root {
+	--sl-color-accent-low: #e6e6e6;
+	--sl-color-accent: #000000;
+	--sl-color-accent-high: #000000;
+	--sl-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+
+:root[data-theme='dark'] {
+	--sl-color-accent-low: #262626;
+	--sl-color-accent: #ffffff;
+	--sl-color-accent-high: #ffffff;
+}
+
+h1,
+h2,
+h3,
+.hero h1 {
+	font-family: 'Agate Afacad', var(--sl-font);
+	font-weight: 600;
+}
+
+.sl-markdown-content a {
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.15em;
+}
+
+/* A heading that is a file name, such as base.json, in the heading's font size. */
+.sl-markdown-content :is(h2, h3) code {
+	font-size: 0.85em;
+	background: none;
+	padding: 0;
+}
