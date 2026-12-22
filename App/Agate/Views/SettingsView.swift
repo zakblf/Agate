@@ -128,14 +128,30 @@ private struct SettingsPage<Content: View>: View {
 /// explains a setting is a second line of its row, not a note below.
 private struct SettingsGroup<Content: View>: View {
     var title: String?
+    /// What the group's list can do, at the end of its title's line.
+    var action: SettingsGroupAction?
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let title {
-                Text(title)
-                    .font(Theme.bodySemibold)
-                    .padding(.horizontal, 4)
+                HStack {
+                    Text(title)
+                        .font(Theme.bodySemibold)
+                    Spacer()
+                    if let action {
+                        Button(action: action.run) {
+                            Label(action.title, systemImage: action.symbol)
+                                .font(Theme.small)
+                                .foregroundStyle(Theme.accent)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(action.isRunning)
+                        .opacity(action.isRunning ? 0.4 : 1)
+                    }
+                }
+                .padding(.horizontal, 4)
             }
             VStack(alignment: .leading, spacing: 0) {
                 Group(subviews: content) { rows in
@@ -156,6 +172,13 @@ private struct SettingsGroup<Content: View>: View {
             .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
         }
     }
+}
+
+private struct SettingsGroupAction {
+    let title: String
+    let symbol: String
+    var isRunning = false
+    let run: () -> Void
 }
 
 /// A row: its label on the left, a second line of it in gray, what it
@@ -799,22 +822,28 @@ private struct ImportPane: View {
 
 /// A page of the AI pane, opened over its list.
 enum AIPage: Equatable {
-    /// What can be added.
-    case add
+    /// The providers a key can be added for.
+    case addKey
     /// Adding a provider: a preset's id, or `AddProviderForm.custom`.
     case form(String)
-    /// What was added, by its id: an agent or a provider.
+    /// What was added, by its id: an app or a provider.
     case source(String)
     /// agate-mcp, for Claude and Codex in their own apps.
     case otherApps
 }
 
-/// The chat: whether there is one, whether its changes wait for the person,
-/// and what it answers with, listed as the vaults are: the one in use
-/// checked, each opening its page, then Add Model…. Off, the switch is
-/// alone.
+/// All the chat can answer with, on one page: the apps of this Mac, which
+/// Agate looks for only once it is allowed to, the providers with a key,
+/// and the person's own servers, each with a switch. Off, Use AI is alone.
 private struct AIPane: View {
     @State private var page: AIPage?
+    @State private var asking: Asking?
+
+    /// What is asked over the pane.
+    private enum Asking: String, Identifiable {
+        case find, stop, addApp
+        var id: Self { self }
+    }
 
     init(page: AIPage? = nil) {
         _page = State(initialValue: page)
@@ -824,20 +853,26 @@ private struct AIPane: View {
         switch page {
         case nil:
             list
-        case .add:
+        case .addKey:
             SettingsPage {
                 back(to: nil)
-                AddModelGroups { page = $0 }
+                SettingsGroup(title: String(localized: "Add Key")) {
+                    ForEach(ChatProvider.presets.filter { AISettings.shared.provider(id: $0.id) == nil }) { preset in
+                        SettingsLinkRow(source: ModelSource(id: preset.id, name: preset.name), title: preset.name) {
+                            page = .form(preset.id)
+                        }
+                    }
+                }
             }
         case .form(let choice):
             SettingsPage {
-                back(to: .add)
+                back(to: choice == AddProviderForm.custom || AISettings.shared.provider(id: choice) != nil ? nil : .addKey)
                 SettingsGroup { AddProviderForm(choice: choice) { page = nil } }
             }
         case .source(let id):
             SettingsPage {
                 back(to: nil)
-                ModelSourceGroups(id: id) { page = $0 }
+                SourceGroup(id: id) { page = $0 }
             }
         case .otherApps:
             SettingsPage {
@@ -849,18 +884,38 @@ private struct AIPane: View {
 
     private var list: some View {
         @Bindable var settings = AISettings.shared
+        let presets = ChatProvider.presets.map(\.id)
         return SettingsPage {
             SettingsGroup {
-                LabeledContent {
-                    Toggle("Use AI", isOn: $settings.isOn)
-                        .toggleStyle(.switch)
-                        .switchTint()
-                        .labelsHidden()
-                } label: {
-                    Text("Use AI")
-                    Text("A chat beside your notes (⌘J). Off, nothing is sent.")
+                toggleRow(Text("Use AI"), isOn: $settings.isOn)
+            }
+            if settings.isOn {
+                VStack(alignment: .leading, spacing: 6) {
+                    apps
+                    if let look = settings.lastLook {
+                        Text(Calendar.current.isDateInToday(look)
+                             ? String(localized: "Checked today at \(look.formatted(date: .omitted, time: .shortened))")
+                             : String(localized: "Checked on \(look.formatted(date: .abbreviated, time: .omitted))"))
+                            .font(Theme.small)
+                            .foregroundStyle(Theme.secondaryText)
+                            .padding(.horizontal, 4)
+                    }
                 }
-                if settings.isOn {
+                SettingsGroup(title: String(localized: "API Keys")) {
+                    ForEach(settings.providers.filter { presets.contains($0.id) }) { provider in
+                        SourceRow(source: ModelSource(id: provider.id, name: provider.name)) { page = .source(provider.id) }
+                    }
+                    if settings.providers.count(where: { presets.contains($0.id) }) < presets.count {
+                        addRow(String(localized: "Add Key…")) { page = .addKey }
+                    }
+                }
+                SettingsGroup(title: String(localized: "Local Models")) {
+                    ForEach(settings.providers.filter { !presets.contains($0.id) }) { provider in
+                        SourceRow(source: ModelSource(id: provider.id, name: provider.name)) { page = .source(provider.id) }
+                    }
+                    addRow(String(localized: "Add Server…")) { page = .form(AddProviderForm.custom) }
+                }
+                SettingsGroup {
                     LabeledContent {
                         Toggle("Ask Before Changing Notes", isOn: $settings.asksBeforeChanging)
                             .toggleStyle(.switch)
@@ -872,72 +927,379 @@ private struct AIPane: View {
                             Text("Only moving a note to the Trash is still asked.")
                         }
                     }
-                }
-            }
-            if settings.isOn {
-                SettingsGroup(title: String(localized: "Models")) {
-                    ForEach(settings.sources) { source in
-                        let isUsed = settings.model?.provider == source.id
-                        SettingsLinkRow(title: source.name, detail: isUsed ? settings.modelName ?? source.detail : source.detail,
-                                        isChecked: isUsed) { page = .source(source.id) }
-                    }
-                    Button {
-                        page = .add
-                    } label: {
-                        Label("Add Model…", systemImage: "plus")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .labelStyle(SettingsActionLabelStyle())
-                }
-                SettingsGroup {
                     SettingsLinkRow(title: String(localized: "Use Agate from Claude or Codex")) { page = .otherApps }
                 }
             }
         }
         .animation(Theme.quick, value: settings.isOn)
-        .task { await settings.loadModels() }
+        .animation(Theme.quick, value: settings.apps)
+        .task { await settings.lookForApps() }
+        // Again when one is turned on: its models were not asked while off.
+        .task(id: settings.sources) { await settings.loadModels() }
+        .sheet(item: $asking) { asking in
+            switch asking {
+            case .find: FindAppsSheet()
+            case .stop: StopFindingSheet()
+            case .addApp: AddAppSheet()
+            }
+        }
+    }
+
+    private var apps: some View {
+        let settings = AISettings.shared
+        let refresh = SettingsGroupAction(title: String(localized: "Refresh"), symbol: "arrow.clockwise", isRunning: settings.isLooking) {
+            Task { await settings.lookForApps() }
+        }
+        return SettingsGroup(title: String(localized: "Apps"), action: settings.findsApps ? refresh : nil) {
+            toggleRow(Text("Find Apps on This Mac"), isOn: Binding(
+                // Asked first, both ways.
+                get: { settings.findsApps }, set: { asking = $0 ? .find : .stop }))
+            ForEach(settings.apps) { app in
+                SourceRow(source: ModelSource(id: app.id, name: app.name),
+                          open: settings.addedApps.contains(app) ? { page = .source(app.id) } : nil)
+            }
+            if settings.addedApps.count < CLITool.allCases.count {
+                addRow(String(localized: "Add App…")) { asking = .addApp }
+            }
+        }
+    }
+
+    private func toggleRow(_ title: Text, isOn: Binding<Bool>) -> some View {
+        LabeledContent {
+            Toggle(isOn: isOn) { title }
+                .toggleStyle(.switch)
+                .switchTint()
+                .labelsHidden()
+        } label: {
+            title
+        }
+    }
+
+    private func addRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 26, height: 26)
+                    .background(Theme.fill, in: .rect(cornerRadius: 7, style: .continuous))
+                Text(title)
+            }
+            .foregroundStyle(Theme.accent)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private func back(to previous: AIPage?) -> some View {
         Button {
             page = previous
         } label: {
-            Label(previous == .add ? String(localized: "Add Model") : String(localized: "AI"), systemImage: "chevron.left")
+            Label(previous == .addKey ? String(localized: "Add Key") : String(localized: "AI"), systemImage: "chevron.left")
         }
         .buttonBorderShape(.capsule)
     }
 }
 
-/// A row that opens a page: its title, a second line in gray, a chevron.
-/// In a list with one in use, that one is checked, as the open vault is.
-private struct SettingsLinkRow: View {
+/// An app or a provider: its logo, its name, its page when it has one, and
+/// whether the chat uses it.
+private struct SourceRow: View {
+    let source: ModelSource
+    var open: (() -> Void)?
+
+    var body: some View {
+        let settings = AISettings.shared
+        HStack(spacing: 10) {
+            ModelLogo(source: source)
+            Text(source.name)
+            if let error = settings.modelErrors[source.id], settings.isOn(source.id) {
+                Text(error)
+                    .font(Theme.small)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+                    .help(error)
+            }
+            Spacer(minLength: 8)
+            if let open {
+                Button(action: open) {
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(Theme.secondaryText)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "About \(source.name)"))
+            }
+            Toggle(source.name, isOn: Binding(
+                get: { settings.isOn(source.id) }, set: { settings.setOn($0, source.id) }))
+                .toggleStyle(.switch)
+                .switchTint()
+                .labelsHidden()
+        }
+    }
+}
+
+/// The page of what was added: its key or where it is, and Remove.
+private struct SourceGroup: View {
+    let id: String
+    let open: (AIPage?) -> Void
+
+    var body: some View {
+        let settings = AISettings.shared
+        if let provider = settings.provider(id: id) {
+            SettingsGroup(title: provider.name) {
+                if provider.needsKey, ChatProvider.presets.contains(where: { $0.id == id }) {
+                    LabeledContent("API Key") {
+                        Button("Change…") { open(.form(id)) }
+                    }
+                } else {
+                    LabeledContent("Address") {
+                        Text(verbatim: provider.baseURL.absoluteString).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                LabeledContent {
+                    Button("Remove", role: .destructive) {
+                        open(nil)
+                        settings.remove(provider)
+                    }
+                } label: {
+                    Text("Remove \(provider.name)")
+                    if provider.needsKey {
+                        Text("Its key is deleted from this Mac.")
+                    }
+                }
+            }
+        } else if let app = settings.addedApps.first(where: { $0.id == id }) {
+            SettingsGroup(title: app.name) {
+                if let place = settings.paths[app.id] {
+                    LabeledContent("Location") {
+                        Text(verbatim: place).foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                LabeledContent("Remove \(app.name)") {
+                    Button("Remove", role: .destructive) {
+                        open(nil)
+                        settings.remove(app)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Asked over the AI pane: the logos it is about, the question, what it
+/// means in a few words, then Cancel and the answer.
+private struct AskSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let apps: [CLITool]
     let title: String
-    var detail: String?
-    /// Nil in a list where nothing is checked.
-    var isChecked: Bool?
+    let message: String
+    let cancel: String
+    let confirm: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                ForEach(apps) { ModelLogo(source: ModelSource(id: $0.id, name: $0.name), size: 34) }
+            }
+            .padding(.bottom, 6)
+            Text(title)
+                .font(Theme.bodySemibold)
+            Text(message)
+                .font(Theme.small)
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            SheetButtons(cancel: cancel, confirm: confirm) {
+                action()
+                dismiss()
+            }
+            .padding(.top, 10)
+        }
+        .padding(20)
+        .frame(width: 320)
+    }
+}
+
+/// Cancel and the answer, half the width each.
+private struct SheetButtons: View {
+    @Environment(\.dismiss) private var dismiss
+    let cancel: String
+    let confirm: String
+    var isEnabled = true
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { dismiss() } label: { Text(cancel).frame(maxWidth: .infinity) }
+                .keyboardShortcut(.cancelAction)
+            Button(action: action) { Text(confirm).frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent)
+                .accentTint()
+                .keyboardShortcut(.defaultAction)
+                .disabled(!isEnabled)
+        }
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+    }
+}
+
+struct FindAppsSheet: View {
+    var body: some View {
+        AskSheet(
+            apps: CLITool.allCases,
+            title: String(localized: "Let Agate find AI apps?"),
+            message: String(localized: "It looks for Claude Code and Codex. It only checks if they are there, and sends nothing."),
+            cancel: String(localized: "Not Now"), confirm: String(localized: "Allow")
+        ) {
+            Task { await AISettings.shared.startFindingApps() }
+        }
+    }
+}
+
+struct StopFindingSheet: View {
+    var body: some View {
+        let settings = AISettings.shared
+        AskSheet(
+            apps: settings.foundApps,
+            title: String(localized: "Stop finding apps?"),
+            message: String(localized: "Agate forgets the apps it found and stops checking. The apps you added, your chats and your API keys stay."),
+            cancel: String(localized: "Cancel"), confirm: String(localized: "Stop and Forget")
+        ) {
+            settings.stopFindingApps()
+        }
+    }
+}
+
+/// Adding one app without looking for the others: found where Terminal
+/// finds it, else where the person says it is.
+struct AddAppSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var app: CLITool?
+    @State private var place = ""
+    @State private var state = Look.none
+
+    private enum Look: Equatable {
+        case none, looking, missing
+        case found(String)
+    }
+
+    init(app: CLITool? = nil) {
+        _app = State(initialValue: app)
+    }
+
+    var body: some View {
+        let isMissing = state == .missing
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Add App")
+                .font(Theme.bodySemibold)
+            HStack(spacing: 10) {
+                ForEach(CLITool.allCases) { tile($0) }
+            }
+            if let app {
+                switch state {
+                case .none, .looking:
+                    Text("Checking…")
+                        .foregroundStyle(Theme.secondaryText)
+                case .found(let path):
+                    Label {
+                        Text("Found in \(path)").lineLimit(1).truncationMode(.middle)
+                    } icon: {
+                        Image(systemName: "checkmark").foregroundStyle(Theme.accent)
+                    }
+                case .missing:
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(place.isEmpty ? String(localized: "\(app.name) isn't where Terminal finds it.")
+                             : String(localized: "\(app.name) isn't there."))
+                        HStack(spacing: 8) {
+                            TextField("Path or command", text: $place)
+                                .textFieldStyle(.gray)
+                            Button("Choose…", action: choose)
+                                .buttonBorderShape(.capsule)
+                        }
+                    }
+                }
+            }
+            SheetButtons(cancel: String(localized: "Cancel"),
+                         confirm: isMissing ? String(localized: "Check Again") : String(localized: "Add"),
+                         isEnabled: isMissing || isFound, action: confirm)
+        }
+        .padding(20)
+        .frame(width: 400)
+        .task(id: app) { await look() }
+    }
+
+    private var isFound: Bool { if case .found = state { true } else { false } }
+
+    private func tile(_ option: CLITool) -> some View {
+        let isPicked = app == option
+        return Button {
+            place = ""
+            app = option
+        } label: {
+            VStack(spacing: 8) {
+                ModelLogo(source: ModelSource(id: option.id, name: option.name), size: 34)
+                Text(option.name)
+                    .font(Theme.small)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                if isPicked {
+                    Image(systemName: "checkmark.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(Theme.onAccent, Theme.accent)
+                        .padding(8)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isPicked ? .isSelected : [])
+    }
+
+    private func look() async {
+        guard let app else { return }
+        state = .looking
+        await CLITool.forgetEnvironment()
+        let url = await app.locate(at: place)
+        guard !Task.isCancelled else { return }
+        state = url.map { .found(($0.path as NSString).abbreviatingWithTildeInPath) } ?? .missing
+    }
+
+    private func confirm() {
+        guard let app else { return }
+        if isFound {
+            AISettings.shared.add(app, at: place)
+            dismiss()
+        } else {
+            Task { await look() }
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        // Where these are installed is often hidden: ~/.local/bin.
+        panel.showsHiddenFiles = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        place = url.path
+        Task { await look() }
+    }
+}
+
+/// A row that opens a page: its logo if it has one, its title, a chevron.
+private struct SettingsLinkRow: View {
+    var source: ModelSource?
+    let title: String
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: 10) {
-                if let isChecked {
-                    Image(systemName: "checkmark")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                        .opacity(isChecked ? 1 : 0)
-                        .accessibilityHidden(!isChecked)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(isChecked == true ? Theme.bodySemibold : Theme.body)
-                    if let detail {
-                        Text(detail)
-                            .font(Theme.small)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                }
+                if let source { ModelLogo(source: source) }
+                Text(title)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
@@ -946,157 +1308,6 @@ private struct SettingsLinkRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(isChecked == true ? .isSelected : [])
-    }
-}
-
-/// What the chat can answer with once added: an agent of this Mac or a
-/// provider.
-private struct ModelSource: Identifiable {
-    let id: String
-    let name: String
-    let detail: String
-}
-
-private extension AISettings {
-    var sources: [ModelSource] {
-        agents.map { ModelSource(id: $0.id, name: $0.name, detail: $0.account) }
-            + providers.map { ModelSource(id: $0.id, name: $0.name, detail: detail(of: $0)) }
-    }
-
-    private func detail(of provider: ChatProvider) -> String {
-        if let error = modelErrors[provider.id] { return error }
-        guard let count = models[provider.id]?.count else { return provider.baseURL.host() ?? provider.baseURL.absoluteString }
-        return count == 1 ? String(localized: "1 model") : String(localized: "\(count) models")
-    }
-}
-
-private extension CLITool {
-    var account: String {
-        switch self {
-        case .claudeCode: String(localized: "Your Claude account")
-        case .codex: String(localized: "Your ChatGPT account")
-        }
-    }
-}
-
-/// What is not added yet, by how it is reached.
-private struct AddModelGroups: View {
-    let open: (AIPage?) -> Void
-    /// The agent being looked for on this Mac.
-    @State private var lookingFor: CLITool?
-    @State private var failed: CLITool?
-    @State private var error: String?
-
-    var body: some View {
-        let settings = AISettings.shared
-        let agents = CLITool.allCases.filter { !settings.agents.contains($0) }
-        let presets = ChatProvider.presets.filter { settings.provider(id: $0.id) == nil }
-        if !agents.isEmpty {
-            SettingsGroup(title: String(localized: "With Your Account")) {
-                ForEach(agents) { agent in
-                    SettingsLinkRow(title: agent.name, detail: failed == agent ? error : agent.account) { add(agent) }
-                        .disabled(lookingFor != nil)
-                        .opacity(lookingFor == agent ? 0.5 : 1)
-                }
-            }
-        }
-        if !presets.isEmpty {
-            SettingsGroup(title: String(localized: "With an API Key")) {
-                ForEach(presets) { preset in
-                    SettingsLinkRow(title: preset.name) { open(.form(preset.id)) }
-                }
-            }
-        }
-        SettingsGroup {
-            SettingsLinkRow(title: String(localized: "Other Server…"),
-                            detail: String(localized: "Ollama, LM Studio or any server with OpenAI's API")) {
-                open(.form(AddProviderForm.custom))
-            }
-        }
-    }
-
-    /// Turns the agent on once it is found on this Mac.
-    private func add(_ agent: CLITool) {
-        failed = nil
-        lookingFor = agent
-        Task {
-            do {
-                try await AISettings.shared.add(agent)
-                open(nil)
-            } catch {
-                self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                failed = agent
-            }
-            lookingFor = nil
-        }
-    }
-}
-
-/// The page of what was added: the model the chat takes from it, its key,
-/// and Remove.
-private struct ModelSourceGroups: View {
-    let id: String
-    let open: (AIPage?) -> Void
-
-    var body: some View {
-        let settings = AISettings.shared
-        if let source = settings.sources.first(where: { $0.id == id }) {
-            let models = settings.models[id] ?? []
-            let provider = settings.provider(id: id)
-            SettingsGroup(title: source.name) {
-                if models.isEmpty {
-                    Text(source.detail)
-                        .foregroundStyle(Theme.secondaryText)
-                } else {
-                    LabeledContent("Model") {
-                        Picker("Model", selection: model) {
-                            if model.wrappedValue == nil {
-                                Text("Not Used").tag(String?.none)
-                            }
-                            ForEach(models, id: \.id) { info in
-                                Text(verbatim: info.name).tag(String?.some(info.id))
-                            }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                    }
-                }
-                if let provider, provider.needsKey, ChatProvider.presets.contains(where: { $0.id == id }) {
-                    LabeledContent("API Key") {
-                        Button("Change…") { open(.form(id)) }
-                    }
-                }
-            }
-            SettingsGroup {
-                LabeledContent {
-                    Button("Remove", role: .destructive) {
-                        if let provider {
-                            settings.remove(provider)
-                        } else if let agent = settings.agent(id: id) {
-                            settings.remove(agent)
-                        }
-                        open(nil)
-                    }
-                } label: {
-                    Text("Remove \(source.name)")
-                    if provider?.needsKey == true {
-                        Text("Its key is deleted from this Mac.")
-                    }
-                }
-            }
-        }
-    }
-
-    /// The model the chat uses, when it is one of these.
-    private var model: Binding<String?> {
-        Binding {
-            let used = AISettings.shared.model
-            return used?.provider == id ? used?.model : nil
-        } set: { picked in
-            guard let picked else { return }
-            AISettings.shared.model = ChatModelRef(provider: id, model: picked)
-        }
     }
 }
 

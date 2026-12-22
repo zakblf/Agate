@@ -20,4 +20,10 @@ Fetched by Swift Package Manager when the project is built (`Packages/VaultKit/P
 | `App/Shared/Pele/pele.global.js` | [Pele](https://github.com/obsidianmd/pele) 1.13.0, by kepano: Mermaid diagrams | MIT, in `App/Shared/Pele/Pele-LICENSE.txt` |
 | `App/AgateShare/Share.js` | The Share extension's page reader, built from [Save to Agate](https://github.com/zakblf/save-to-agate) (`npm run build`, then `dist-ios/Share.js`). It bundles [Defuddle](https://github.com/kepano/defuddle) by Steph Ango, with [Turndown](https://github.com/mixmark-io/turndown) by Dom Christie and [mathml-to-latex](https://github.com/asnunes/mathml-to-latex) | MIT, each |
 
+## Images
+
+| Files | What they are | License |
+| --- | --- | --- |
+| `App/Agate/Assets.xcassets/model-*` | The logos of the apps and providers the chat answers with, drawn from [Lobe Icons](https://github.com/lobehub/lobe-icons) | MIT; each logo is its owner's trademark, shown only to name it |
+
 The full text of each license is in its project's repository.

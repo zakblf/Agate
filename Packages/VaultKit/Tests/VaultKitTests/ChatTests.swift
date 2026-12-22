@@ -11,6 +11,50 @@ import Testing
     static let anthropic = ChatProvider.presets[0]
     static let openAI = ChatProvider.presets[1]
 
+    // MARK: The question being written
+
+    static let reads = ChatMention(id: "Reads", name: "Reads", isBase: true)
+    static let dune = ChatMention(id: "Reads/Dune.md", name: "Dune", isBase: false)
+    static let messiah = ChatMention(id: "Reads/Dune Messiah.md", name: "Dune Messiah", isBase: false)
+
+    @Test func aDraftKnowsWhatItNames() {
+        var draft = ChatDraft(mention: Self.reads)
+        #expect(draft.text == "@Reads ")
+        #expect(!draft.hasQuestion)
+        draft.text += "and @du"
+        #expect(draft.hasQuestion)
+        // The name being typed, then the note put in its place.
+        #expect(draft.query(at: 14)?.text == "du")
+        #expect(draft.query(at: 6) == nil)
+        let caret = draft.insert(Self.messiah, at: NSRange(location: 11, length: 3))
+        #expect(draft.text == "@Reads and @Dune Messiah ")
+        #expect(caret == 25)
+        _ = draft.insert(Self.dune, at: NSRange(location: 25, length: 0))
+        #expect(draft.mentions == [Self.reads, Self.messiah, Self.dune])
+        // A name changed is no longer one, until it is typed again.
+        draft.text = "@Read and @Dune Messiahs"
+        #expect(draft.mentions == [Self.dune])
+        draft.text = "@Reads"
+        #expect(draft.mentions == [Self.reads])
+    }
+
+    @Test func backspaceTakesAWholeName() {
+        let draft = ChatDraft(text: "Compare @Reads now", mentions: [Self.reads])
+        #expect(draft.mentionBehind(14) == NSRange(location: 8, length: 6))
+        #expect(draft.mentionBehind(15) == NSRange(location: 8, length: 7))
+        #expect(draft.mentionBehind(16) == nil)
+        #expect(ChatDraft(text: "me@reads").query(at: 8) == nil)
+    }
+
+    @Test func aChatIsTitledWithoutItsMentions() {
+        func title(_ text: String) -> String {
+            ChatConversation(messages: [ChatMessage(role: .user, blocks: [.text(text)], mentions: [Self.reads])]).displayTitle
+        }
+        #expect(title("@Reads Which ones are short?") == "Which ones are short?")
+        #expect(title("Summarize @Reads") == "Summarize Reads")
+        #expect(title("@Reads") == "Reads")
+    }
+
     // MARK: Anthropic
 
     @Test func anAnthropicStreamGivesTheTextAndTheCallsAndKeepsTheThinking() throws {

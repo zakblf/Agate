@@ -63,10 +63,10 @@ final class ChatSession {
     /// The files a command-line agent asked to change, not being allowed
     /// to: the person lets it, or not.
     private(set) var agentEdits: AgentEdits?
-    /// What the person is writing.
-    var draft = ""
-    /// Whether what the window shows goes with the question.
-    var attachesContext = true
+    /// What the person is writing, with the bases and notes it names.
+    var draft = ChatDraft()
+    /// What the window shows, which a new question begins with.
+    private(set) var shown: ChatMention?
 
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Where the chat is kept as it changes: the open vault's chats.
@@ -77,22 +77,38 @@ final class ChatSession {
 
     var isEmpty: Bool { conversation.messages.isEmpty }
 
-    /// Asks the question being written, about what `window` shows.
+    /// Follows what the window shows: a question not begun yet names it
+    /// already. One begun, or whose name was taken out, stays as it is.
+    func follow(_ mention: ChatMention?) {
+        guard mention != shown else { return }
+        shown = mention
+        if !draft.hasQuestion, draft.mentions.count <= 1 { begin() }
+    }
+
+    /// The field as a new question finds it.
+    private func begin() {
+        draft = shown.map(ChatDraft.init(mention:)) ?? ChatDraft()
+    }
+
+    /// Asks the question being written, about what it names.
     func send(in model: AppModel, window: WindowModel) {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mentions = draft.mentions
+        let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let settings = AISettings.shared
-        guard !text.isEmpty, !isRunning, settings.isOn else { return }
-        guard let ref = settings.model, settings.provider(id: ref.provider) != nil || settings.agent(id: ref.provider) != nil else {
+        guard draft.hasQuestion, !isRunning, settings.isOn else { return }
+        guard let ref = settings.model, settings.isOn(ref.provider),
+              settings.provider(id: ref.provider) != nil || settings.agent(id: ref.provider) != nil else {
             error = String(localized: "Pick a model first: connect one in Settings › AI.")
             return
         }
         guard let store = model.store, let index = model.index else { return }
-        draft = ""
+        draft = ChatDraft()
         error = nil
         agentEdits = nil
         conversation.model = ref
         conversation.messages.append(ChatMessage(
-            role: .user, blocks: [.text(text)], context: attachesContext ? Self.context(of: window) : nil))
+            role: .user, blocks: [.text(text)], context: Self.context(of: mentions, in: window),
+            mentions: mentions.isEmpty ? nil : mentions))
         conversation.updated = Date()
         library = model.chats
 
@@ -143,7 +159,7 @@ final class ChatSession {
 
     #if DEBUG || SCRIPTED_RUNS
     /// For screenshots: a chat shown as if it had been had.
-    func preview(_ conversation: ChatConversation, pending: [ProposedChange] = [], draft: String = "") {
+    func preview(_ conversation: ChatConversation, pending: [ProposedChange] = [], draft: ChatDraft = ChatDraft()) {
         self.conversation = conversation
         self.pending = pending
         self.draft = draft
@@ -178,6 +194,7 @@ final class ChatSession {
         conversation = ChatConversation()
         decisions = [:]
         error = nil
+        begin()
     }
 
     func open(_ conversation: ChatConversation) {
@@ -186,6 +203,7 @@ final class ChatSession {
         self.conversation = conversation
         decisions = [:]
         error = nil
+        draft = ChatDraft()
     }
 
     /// Stops what runs, and keeps the chat as it is, before another shows.
@@ -218,24 +236,28 @@ final class ChatSession {
         }
     }
 
-    /// What the window shows, as the AI is told it.
-    static func context(of window: WindowModel) -> String? {
-        guard let base = window.selectedBase else { return "The person is on Home, which lists the whole vault." }
-        if let item = window.selectedItem {
-            return "The person has the note “\(item.title)” open (path “\(item.id)”), in the base “\(base.name)”."
+    /// What the question names, as the AI is told it.
+    static func context(of mentions: [ChatMention], in window: WindowModel) -> String? {
+        guard !mentions.isEmpty else { return nil }
+        let named = mentions.map { mention in
+            guard mention.isBase else { return "the note “\(mention.name)” (path “\(mention.id)”)" }
+            let base = "the base “\(mention.name)”"
+            guard window.selectedBaseID == mention.id, let view = window.currentView else { return base }
+            return base + ", open in its view “\(view.name)”"
         }
-        if let view = window.currentView {
-            return "The person is looking at the base “\(base.name)”, in its view “\(view.name)”."
-        }
-        return "The person is looking at the base “\(base.name)”."
+        return "The question names, with “@”: " + named.joined(separator: "; ") + "."
     }
+}
 
-    /// What the context chip says: the base and its view, or the note.
-    static func label(of window: WindowModel) -> String? {
-        guard let base = window.selectedBase else { return nil }
-        if let item = window.selectedItem { return item.title }
-        if let view = window.currentView { return "\(base.name) · \(view.name)" }
-        return base.name
+extension WindowModel {
+    /// The note open, else the base, as the chat names it; nil on Home,
+    /// and for what is locked, which no AI reads.
+    var chatMention: ChatMention? {
+        guard let base = selectedBase, base.kind == .base else { return nil }
+        if let item = selectedItem {
+            return item.isLocked ? nil : ChatMention(id: item.id, name: item.title, isBase: false)
+        }
+        return ChatMention(id: base.id, name: base.name, isBase: true)
     }
 }
 
@@ -324,8 +346,9 @@ extension ChatSession {
             }
         }
         let id = conversation.id
+        let path = AISettings.shared.paths[tool.id]
         run(Task.detached { [weak self] in
-            guard let executable = await tool.locate() else {
+            guard let executable = await tool.locate(at: path) else {
                 throw ChatError.service(status: 0, message: String(localized: "\(tool.name) isn't installed on this Mac, or isn't where Terminal finds it."))
             }
             let agent = CLIAgent(tool: tool, executable: executable, environment: await CLITool.shellEnvironment(),

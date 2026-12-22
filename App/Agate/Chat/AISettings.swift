@@ -3,11 +3,15 @@ import Observation
 import VaultKit
 
 /// What the person set for AI in Agate, the same in every window and vault:
-/// whether it is on at all, the providers they added a key for, the model
-/// the chat uses, and whether changes wait for them.
+/// whether it is on at all, the apps of this Mac and the providers the chat
+/// can answer with, the model it uses, and whether changes wait for them.
 ///
 /// Off, nothing of AI shows: no chat, no button, and nothing is sent. The
-/// providers and keys stay, so turning it back on finds them.
+/// apps, providers and keys stay, so turning it back on finds them.
+///
+/// Agate looks for apps on this Mac only once the person allowed it, and
+/// forgets what it found once they stop it. An app they added themselves is
+/// theirs to remove.
 @MainActor
 @Observable
 final class AISettings {
@@ -29,11 +33,41 @@ final class AISettings {
         didSet { save(providers, as: "ai.providers") }
     }
 
-    /// The command-line agents turned on, which answer with the person's
-    /// own Claude or ChatGPT account.
-    private(set) var agents: [CLITool] {
-        didSet { save(agents, as: "ai.agents") }
+    /// The apps the person added, which answer with their own account.
+    private(set) var addedApps: [CLITool] {
+        didSet { save(addedApps, as: "ai.agents") }
     }
+
+    /// Whether the person lets Agate look for apps on this Mac.
+    private(set) var findsApps: Bool {
+        didSet { if keeps { defaults.set(findsApps, forKey: "ai.findsApps") } }
+    }
+    /// The apps it found, the last time it looked, and when that was.
+    private(set) var foundApps: [CLITool] {
+        didSet { save(foundApps, as: "ai.foundApps") }
+    }
+    private(set) var lastLook: Date? {
+        didSet { save(lastLook, as: "ai.lastLook") }
+    }
+    private(set) var isLooking = false
+
+    /// Where the person said an app is, by its id: a path or a command.
+    private(set) var paths: [String: String] {
+        didSet { save(paths, as: "ai.paths") }
+    }
+
+    /// The apps and providers turned off, by id: listed, but not used.
+    private(set) var turnedOff: Set<String> {
+        didSet { save(turnedOff, as: "ai.turnedOff") }
+    }
+
+    /// Every app listed, found or added.
+    var apps: [CLITool] {
+        CLITool.allCases.filter { foundApps.contains($0) || addedApps.contains($0) }
+    }
+
+    /// The apps the chat can use.
+    var agents: [CLITool] { apps.filter { isOn($0.id) } }
 
     /// The model the chat uses: the last one picked.
     var model: ChatModelRef? {
@@ -49,29 +83,98 @@ final class AISettings {
         isOn = defaults.object(forKey: "ai.isOn") as? Bool ?? true
         asksBeforeChanging = defaults.object(forKey: "ai.asksBeforeChanging") as? Bool ?? true
         providers = Self.load([ChatProvider].self, "ai.providers") ?? []
-        agents = Self.load([CLITool].self, "ai.agents") ?? []
+        addedApps = Self.load([CLITool].self, "ai.agents") ?? []
+        findsApps = defaults.bool(forKey: "ai.findsApps")
+        foundApps = Self.load([CLITool].self, "ai.foundApps") ?? []
+        lastLook = Self.load(Date.self, "ai.lastLook")
+        paths = Self.load([String: String].self, "ai.paths") ?? [:]
+        turnedOff = Self.load(Set<String>.self, "ai.turnedOff") ?? []
         model = Self.load(ChatModelRef.self, "ai.model")
-        for agent in agents { models[agent.id] = agent.models }
+        for app in CLITool.allCases { models[app.id] = app.models }
+    }
+
+    func isOn(_ source: String) -> Bool { !turnedOff.contains(source) }
+
+    /// Turns an app or a provider on or off; the chat takes another model
+    /// when its own goes.
+    func setOn(_ isOn: Bool, _ source: String) {
+        if isOn { turnedOff.remove(source) } else { turnedOff.insert(source) }
+        pickModelIfNeeded()
     }
 
     func agent(id: String) -> CLITool? {
         agents.first { $0.id == id }
     }
 
-    /// Turns on `agent`, once it is found on this Mac.
-    func add(_ agent: CLITool) async throws {
-        guard await agent.locate() != nil else {
-            throw ChatError.service(status: 0, message: String(localized: "\(agent.name) isn't installed on this Mac, or isn't where Terminal finds it."))
-        }
-        if !agents.contains(agent) { agents.append(agent) }
-        models[agent.id] = agent.models
-        if !isReady { model = ChatModelRef(provider: agent.id, model: "default") }
+    /// Adds `app`, found at `place` (a path or a command) or, with none,
+    /// where Terminal finds it.
+    func add(_ app: CLITool, at place: String? = nil) {
+        let place = (place ?? "").trimmingCharacters(in: .whitespaces)
+        paths[app.id] = place.isEmpty ? nil : place
+        if !addedApps.contains(app) { addedApps.append(app) }
+        turnedOff.remove(app.id)
+        pickModelIfNeeded()
     }
 
-    func remove(_ agent: CLITool) {
-        agents.removeAll { $0 == agent }
-        models[agent.id] = nil
-        if model?.provider == agent.id { model = nil }
+    /// Forgets an app the person added. One Agate finds itself stays
+    /// listed while it may look.
+    func remove(_ app: CLITool) {
+        addedApps.removeAll { $0 == app }
+        paths[app.id] = nil
+        if !apps.contains(app) { turnedOff.remove(app.id) }
+        pickModelIfNeeded()
+    }
+
+    /// The person lets Agate look for apps: it looks now, then each time
+    /// Settings › AI opens or they ask it to.
+    func startFindingApps() async {
+        findsApps = true
+        await lookForApps()
+    }
+
+    func lookForApps() async {
+        guard findsApps, !isLooking else { return }
+        #if DEBUG || SCRIPTED_RUNS
+        if isPreview { return }
+        #endif
+        isLooking = true
+        await CLITool.forgetEnvironment()
+        var found: [CLITool] = []
+        for app in CLITool.allCases {
+            if await app.locate(at: paths[app.id]) != nil { found.append(app) }
+        }
+        isLooking = false
+        // Stopped while it looked.
+        guard findsApps else { return }
+        foundApps = found
+        lastLook = Date()
+        pickModelIfNeeded()
+    }
+
+    /// Stops looking, and forgets what was found. What the person added,
+    /// the chats and the keys stay.
+    func stopFindingApps() {
+        findsApps = false
+        foundApps = []
+        lastLook = nil
+        turnedOff.subtract(CLITool.allCases.filter { !addedApps.contains($0) }.map(\.id))
+        pickModelIfNeeded()
+    }
+
+    /// Gives the chat a model of what is on, when it has none or its own
+    /// is gone.
+    private func pickModelIfNeeded() {
+        guard !isReady else { return }
+        if let app = agents.first {
+            model = ChatModelRef(provider: app.id, model: "default")
+            return
+        }
+        model = nil
+        for provider in providers where isOn(provider.id) {
+            guard let list = models[provider.id], let info = Self.preferred(in: list, provider: provider) else { continue }
+            model = ChatModelRef(provider: provider.id, model: info.id)
+            return
+        }
     }
 
     func provider(id: String) -> ChatProvider? {
@@ -82,19 +185,23 @@ final class AISettings {
     /// For screenshots: providers and agents as if added, no key asked.
     @ObservationIgnored var isPreview = false
 
-    func preview(providers: [ChatProvider], agents: [CLITool], models: [String: [ChatModelInfo]], model: ChatModelRef?) {
+    func preview(providers: [ChatProvider], apps: [CLITool], models: [String: [ChatModelInfo]], model: ChatModelRef?) {
         isPreview = true
         self.providers = providers
-        self.agents = agents
+        findsApps = !apps.isEmpty
+        foundApps = apps
+        addedApps = []
+        turnedOff = []
+        lastLook = apps.isEmpty ? nil : Date()
         self.models = models
-        for agent in agents { self.models[agent.id] = agent.models }
+        for app in CLITool.allCases { self.models[app.id] = app.models }
         self.model = model
     }
     #endif
 
     /// Whether the chat has a model to answer with.
     var isReady: Bool {
-        guard let model else { return false }
+        guard let model, isOn(model.provider) else { return false }
         #if DEBUG || SCRIPTED_RUNS
         if isPreview { return true }
         #endif
@@ -117,6 +224,7 @@ final class AISettings {
         }
         models[provider.id] = list
         modelErrors[provider.id] = nil
+        turnedOff.remove(provider.id)
         if !isReady, let first = Self.preferred(in: list, provider: provider) {
             model = ChatModelRef(provider: provider.id, model: first.id)
         }
@@ -126,16 +234,13 @@ final class AISettings {
         try? ChatKeychain.setKey(nil, for: provider.id)
         providers.removeAll { $0.id == provider.id }
         models[provider.id] = nil
-        if model?.provider == provider.id {
-            model = providers.first.flatMap { other in
-                models[other.id].flatMap { Self.preferred(in: $0, provider: other) }.map { ChatModelRef(provider: other.id, model: $0.id) }
-            }
-        }
+        turnedOff.remove(provider.id)
+        pickModelIfNeeded()
     }
 
     /// Asks each provider for its models, once, for the model picker.
     func loadModels() async {
-        for provider in providers where models[provider.id] == nil {
+        for provider in providers where isOn(provider.id) && models[provider.id] == nil {
             do {
                 models[provider.id] = try await client(for: provider).models()
                 modelErrors[provider.id] = nil
@@ -143,10 +248,17 @@ final class AISettings {
                 modelErrors[provider.id] = error.localizedDescription
             }
         }
+        pickModelIfNeeded()
     }
 
     func client(for provider: ChatProvider) -> ChatClient {
         ChatClient(provider: provider, key: ChatKeychain.key(for: provider.id))
+    }
+
+    /// What the chat can answer with: the apps, then the providers on.
+    var sources: [ModelSource] {
+        agents.map { ModelSource(id: $0.id, name: $0.name) }
+            + providers.filter { isOn($0.id) }.map { ModelSource(id: $0.id, name: $0.name) }
     }
 
     /// The name of the model in use, as the picker shows it.
@@ -182,4 +294,10 @@ final class AISettings {
     private static func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
+}
+
+/// What the chat can answer with: an app of this Mac or a provider.
+struct ModelSource: Identifiable, Hashable {
+    let id: String
+    let name: String
 }

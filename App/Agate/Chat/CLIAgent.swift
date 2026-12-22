@@ -37,17 +37,33 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Where it is installed, looked up as a Terminal would.
-    func locate() async -> URL? {
+    /// Where it is installed: at `place` when the person gave one, a path
+    /// or another command, else looked up as a Terminal would.
+    func locate(at place: String? = nil) async -> URL? {
+        let place = (place ?? "").trimmingCharacters(in: .whitespaces)
+        if place.contains("/") {
+            let path = (place as NSString).expandingTildeInPath
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) else { return nil }
+            // The folder it is in does too.
+            let url = isFolder.boolValue ? URL(filePath: path).appending(path: command) : URL(filePath: path)
+            return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
+        }
         let environment = await Self.shellEnvironment()
         let paths = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let more = ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.npm-global/bin", "\(home)/.bun/bin"]
         for folder in paths + more {
-            let url = URL(filePath: folder).appending(path: command)
+            let url = URL(filePath: folder).appending(path: place.isEmpty ? command : place)
             if FileManager.default.isExecutableFile(atPath: url.path) { return url }
         }
         return nil
+    }
+
+    /// Asks the login shell again at the next look: the person may have
+    /// installed something since.
+    static func forgetEnvironment() async {
+        await EnvironmentCache.shared.set(nil)
     }
 
     /// The environment of the person's login shell: an app opened from the
@@ -81,7 +97,7 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
 private actor EnvironmentCache {
     static let shared = EnvironmentCache()
     private(set) var value: [String: String]?
-    func set(_ value: [String: String]) { self.value = value }
+    func set(_ value: [String: String]?) { self.value = value }
 }
 
 /// The agent's process, for the cancel handler to stop it from any thread.

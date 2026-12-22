@@ -30,8 +30,7 @@ public struct ChatConversation: Codable, Sendable, Identifiable, Hashable {
     /// The title, or the start of the first question while there is none.
     public var displayTitle: String {
         if !title.isEmpty { return title }
-        let first = messages.first { $0.role == .user }?.text ?? ""
-        let line = first.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        let line = (messages.first { $0.role == .user }?.plainText ?? "").split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         return line.count > 60 ? String(line.prefix(60)) + "…" : line
     }
 }
@@ -67,19 +66,38 @@ public struct ChatMessage: Codable, Sendable, Identifiable, Hashable {
     /// What a command-line agent did on the way to the answer, one line
     /// each: shown, never sent back, as the agent keeps it itself.
     public var steps: [String]?
+    /// The bases and notes the question names with “@”.
+    public var mentions: [ChatMention]?
 
-    public init(id: UUID = UUID(), role: Role, blocks: [ChatBlock], native: ToolValue? = nil, context: String? = nil, steps: [String]? = nil) {
+    public init(id: UUID = UUID(), role: Role, blocks: [ChatBlock], native: ToolValue? = nil, context: String? = nil,
+                steps: [String]? = nil, mentions: [ChatMention]? = nil) {
         self.id = id
         self.role = role
         self.blocks = blocks
         self.native = native
         self.context = context
         self.steps = steps
+        self.mentions = mentions
     }
 
     /// Its text, the tools aside.
     public var text: String {
         blocks.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n\n")
+    }
+
+    /// Its text for a title: without the “@” of what it names, nor what it
+    /// begins with, said by where the chat was.
+    public var plainText: String {
+        let text = text
+        let plain = NSMutableString(string: text)
+        for (_, range) in ChatMention.ranges(of: mentions ?? [], in: text).reversed() {
+            if range.location == 0, range.length < plain.length {
+                plain.deleteCharacters(in: range)
+            } else {
+                plain.deleteCharacters(in: NSRange(location: range.location, length: 1))
+            }
+        }
+        return (plain as String).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public var toolCalls: [ChatToolCall] {

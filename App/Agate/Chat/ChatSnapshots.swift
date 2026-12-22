@@ -3,80 +3,90 @@ import SwiftUI
 import VaultKit
 
 #if DEBUG || SCRIPTED_RUNS
-/// The chat's screenshots (`AGATE_SNAPSHOT_CHAT`): the card empty, the
-/// panes of Settings, a conversation with changes to review, in light and
-/// dark, as a page, and the window with AI off. Nothing is asked of a model: the chat
-/// is filled as it would be.
+/// The chat's screenshots (`AGATE_SNAPSHOT_CHAT`): the card empty, a name
+/// being typed after “@”, a conversation with changes to review, each in
+/// light and dark and as a page, the AI pane of Settings and what it asks,
+/// and the window with AI off. Nothing is asked of a model: the chat is
+/// filled as it would be.
 extension SnapshotMode {
     static func captureChat(_ window: NSWindow, windowModel: WindowModel, model: AppModel, output: URL) async {
         let settings = AISettings.shared
         settings.isOn = true
-        settings.preview(providers: [], agents: [], models: [:], model: nil)
+        settings.preview(providers: [], apps: [], models: [:], model: nil)
         settings.isPreview = false
         model.selectedBaseID = "Reads"
         model.selectView("table")
         windowModel.isChatVisible = true
-        try? await Task.sleep(for: .seconds(2))
-        capture(window, to: output.appendingPathComponent("chat-1-empty.png"))
+        func shoot(_ name: String) async {
+            try? await Task.sleep(for: .seconds(1.5))
+            capture(window, to: output.appendingPathComponent(name + ".png"))
+        }
+        func sheet(_ name: String, _ view: some View) async {
+            await captureView(name, view, size: NSSize(width: 420, height: 340), model: model, output: output)
+        }
+        func settingsPage(_ name: String, page: AIPage? = nil) async {
+            await captureView(name, SettingsView(pane: .ai, aiPage: page), size: NSSize(width: 700, height: 560), model: model, output: output)
+        }
+        await shoot("chat-00-no-model")
+        await settingsPage("settings-0-nothing")
 
-        // Settings, the AI pane page by page, in a window as the app's.
-        await captureSettings("settings-4-ai-empty", SettingsView(pane: .ai), model: model, output: output)
         let reference = previewModels()
-        await captureSettings("settings-1-general", SettingsView(), model: model, output: output)
-        await captureSettings("settings-5-ai", SettingsView(pane: .ai), model: model, output: output)
-        await captureSettings("settings-7-ai-add", SettingsView(pane: .ai, aiPage: .add), model: model, output: output)
-        await captureSettings("settings-8-ai-key", SettingsView(pane: .ai, aiPage: .form("openai")), model: model, output: output)
-        await captureSettings("settings-9-ai-source", SettingsView(pane: .ai, aiPage: .source("anthropic")), model: model, output: output)
-        await captureSettings("settings-10-ai-other-apps", SettingsView(pane: .ai, aiPage: .otherApps), model: model, output: output)
-        settings.isOn = false
-        await captureSettings("settings-6-ai-off", SettingsView(pane: .ai), model: model, output: output)
-        settings.isOn = true
-
-        try? await Task.sleep(for: .seconds(1))
-        capture(window, to: output.appendingPathComponent("chat-5-suggestions.png"))
-        NSApp.appearance = NSAppearance(named: .darkAqua)
-        await captureSettings("settings-11-ai-dark", SettingsView(pane: .ai), model: model, output: output)
-        await captureSettings("settings-12-ai-add-dark", SettingsView(pane: .ai, aiPage: .add), model: model, output: output)
-        capture(window, to: output.appendingPathComponent("chat-12-suggestions-dark.png"))
-        windowModel.isChatWide = true
-        try? await Task.sleep(for: .seconds(2))
-        capture(window, to: output.appendingPathComponent("chat-13-empty-page-dark.png"))
-        windowModel.isChatWide = false
-        NSApp.appearance = NSAppearance(named: .aqua)
-        try? await Task.sleep(for: .seconds(1))
-
         let (conversation, changes) = sampleChat(model: reference)
-        windowModel.chat.preview(conversation, pending: changes)
         model.chats?.save(conversation)
-        try? await Task.sleep(for: .seconds(2))
-        capture(window, to: output.appendingPathComponent("chat-6-changes.png"))
-        NSApp.appearance = NSAppearance(named: .darkAqua)
-        try? await Task.sleep(for: .seconds(2))
-        capture(window, to: output.appendingPathComponent("chat-7-changes-dark.png"))
-        windowModel.isChatWide = true
-        try? await Task.sleep(for: .seconds(2))
-        capture(window, to: output.appendingPathComponent("chat-11-page-dark.png"))
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            await settingsPage("settings-1-\(mode)")
+            await settingsPage("settings-2-add-key-\(mode)", page: .addKey)
+            await sheet("settings-3-find-\(mode)", FindAppsSheet())
+            await sheet("settings-4-stop-\(mode)", StopFindingSheet())
+            await sheet("settings-5-add-app-\(mode)", AddAppSheet(app: .codex))
+
+            windowModel.chat.startNew()
+            await shoot("chat-1-empty-\(mode)")
+            windowModel.isChatWide = true
+            await shoot("chat-2-empty-page-\(mode)")
+            windowModel.isChatWide = false
+            try? await Task.sleep(for: .seconds(1))
+            typeText("Compare @", in: window)
+            await shoot("chat-3-mention-\(mode)")
+            typeText("Compare @du", in: window)
+            await shoot("chat-4-mention-typed-\(mode)")
+            typeText("", in: window)
+
+            windowModel.chat.preview(conversation, pending: changes)
+            await shoot("chat-5-changes-\(mode)")
+            windowModel.isChatWide = true
+            await shoot("chat-6-changes-page-\(mode)")
+            windowModel.isChatWide = false
+            var answered = conversation
+            answered.messages.append(ChatMessage(role: .assistant, blocks: [.text(
+                "Done: **Dune** and **Foundation** are now Reading, next to [[Project Hail Mary]] and [[The Three-Body Problem]].")]))
+            windowModel.chat.preview(answered, draft: ChatDraft(text: "Which of them is the shortest?"))
+            await shoot("chat-7-answered-\(mode)")
+        }
         NSApp.appearance = NSAppearance(named: .aqua)
-        try? await Task.sleep(for: .seconds(2))
-        capture(window, to: output.appendingPathComponent("chat-10-page.png"))
-        windowModel.isChatWide = false
-
-        var answered = conversation
-        answered.messages.append(ChatMessage(role: .assistant, blocks: [.text(
-            "Done: **Dune** and **Foundation** are now Reading, next to [[Project Hail Mary]] and [[The Three-Body Problem]].")]))
-        windowModel.chat.preview(answered, draft: "Which of them is the shortest?")
-        try? await Task.sleep(for: .seconds(2))
-        capture(window, to: output.appendingPathComponent("chat-8-answered.png"))
-
         settings.isOn = false
-        try? await Task.sleep(for: .seconds(2))
-        capture(window, to: output.appendingPathComponent("chat-9-ai-off.png"))
+        await settingsPage("settings-6-off")
+        await shoot("chat-8-ai-off")
         settings.isOn = true
         model.chats?.delete(conversation.id)
     }
 
-    /// Providers and an agent, as if the person had added them; the model
-    /// picked among theirs.
+    /// Types `text` in the chat's field, in place of what it holds.
+    private static func typeText(_ text: String, in window: NSWindow) {
+        func find(_ view: NSView) -> NSTextView? {
+            if let field = view as? NSTextView, field.delegate is ChatField.Coordinator { return field }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        guard let field = window.contentView.flatMap(find) else {
+            print("snapshot: the chat's field was not found")
+            return
+        }
+        field.insertText(text, replacementRange: NSRange(location: 0, length: (field.string as NSString).length))
+    }
+
+    /// Providers and the apps, as if the person had added and allowed them;
+    /// the model picked among theirs.
     static func previewModels() -> ChatModelRef {
         let anthropic = ChatProvider.presets[0]
         let ollama = ChatProvider(id: "custom-preview", name: "Ollama", format: .openAI,
@@ -84,7 +94,7 @@ extension SnapshotMode {
         let opus = ChatModelInfo(id: "claude-opus-5-6", name: "Claude Opus 5.6")
         let reference = ChatModelRef(provider: anthropic.id, model: opus.id)
         AISettings.shared.preview(
-            providers: [anthropic, ollama], agents: [.claudeCode],
+            providers: [anthropic, ollama], apps: [.claudeCode, .codex],
             models: [anthropic.id: [opus, ChatModelInfo(id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6"),
                                     ChatModelInfo(id: "claude-haiku-5-5", name: "Claude Haiku 5.5")],
                      ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")]],
@@ -92,9 +102,9 @@ extension SnapshotMode {
         return reference
     }
 
-    private static func captureSettings(_ name: String, _ view: SettingsView, model: AppModel, output: URL) async {
+    private static func captureView(_ name: String, _ view: some View, size: NSSize, model: AppModel, output: URL) async {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 700, height: 560),
+            contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
@@ -112,8 +122,8 @@ extension SnapshotMode {
         let dune = ChatToolCall(id: "call-2", name: "update_note", arguments: ["path": "Reads/Dune.md", "properties": ["status": "Reading"]])
         let foundation = ChatToolCall(id: "call-3", name: "update_note", arguments: ["path": "Reads/Foundation.md", "properties": ["status": "Reading"]])
         let conversation = ChatConversation(model: model, messages: [
-            ChatMessage(role: .user, blocks: [.text("I'm reading Dune and Foundation again. Which books am I reading now? Put those two in Reading too.")],
-                        context: "The person is looking at the base “Reads”, in its view “Table”."),
+            ChatMessage(role: .user, blocks: [.text("@Reads I'm reading Dune and Foundation again. Which books am I reading now? Put those two in Reading too.")],
+                        mentions: [ChatMention(id: "Reads", name: "Reads", isBase: true)]),
             ChatMessage(role: .assistant, blocks: [.toolCall(list)]),
             ChatMessage(role: .user, blocks: [.toolResult(ChatToolResult(callID: list.id, content: "{}"))]),
             ChatMessage(role: .assistant, blocks: [
