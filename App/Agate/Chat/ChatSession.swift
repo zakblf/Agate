@@ -69,6 +69,8 @@ final class ChatSession {
     let picker = MentionPicker()
     /// The shortcuts “/” proposes in it.
     let shortcuts = ShortcutPicker()
+    /// The models the robot lists.
+    let models = ModelPicker()
     /// The shortcut being made or changed, in the field's place.
     var editing: ChatShortcut?
     /// What the window shows, which a new question begins with.

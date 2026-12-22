@@ -58,6 +58,9 @@ extension SnapshotMode {
             windowModel.chat.shortcuts.isArranging = true
             await shoot("chat-12-arrange-\(mode)")
             windowModel.chat.shortcuts.isArranging = false
+            windowModel.chat.models.toggle()
+            await shoot("chat-15-models-\(mode)")
+            windowModel.chat.models.close()
             let fiveStars = ChatShortcut(
                 title: "Five Stars", question: "Which books of @This did I rate five stars, and why did I like them?")
             windowModel.chat.edit(fiveStars)

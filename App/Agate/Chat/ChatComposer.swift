@@ -4,7 +4,8 @@ import VaultKit
 
 /// Where the question is written: the model's button, then the field in a
 /// capsule of glass, with Send once there is something to ask and Stop
-/// while the answer comes. What “@” and “/” propose shows over the field.
+/// while the answer comes. What “@” and “/” propose shows over the field,
+/// the models over their button.
 struct ChatComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -14,16 +15,18 @@ struct ChatComposer: View {
     @State private var field = ChatField.Handle()
 
     private var picker: MentionPicker { chat.picker }
+    private var models: ModelPicker { chat.models }
 
     var body: some View {
         let height: CGFloat = isLarge ? 44 : 36
         let shape = RoundedRectangle(cornerRadius: height / 2, style: .continuous)
         HStack(alignment: .bottom, spacing: Self.spacing) {
-            ModelButton(size: height)
+            ModelButton(picker: models, size: height)
             HStack(alignment: .bottom, spacing: 4) {
                 ChatField(
                     draft: $chat.draft, inset: (height - ChatField.lineHeight) / 2, handle: field,
                     moved: { caret in
+                        models.close()
                         picker.update(chat.draft, caret: caret, model: model, window: window)
                         chat.shortcuts.update(chat.draft, caret: caret, window: window)
                     },
@@ -58,7 +61,12 @@ struct ChatComposer: View {
             Color.clear
                 .frame(height: 0)
                 .overlay(alignment: .bottomLeading) {
-                    if picker.isShown {
+                    if models.isShown {
+                        ModelList(picker: models, button: height)
+                            .fixedSize()
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
+                    } else if picker.isShown {
                         MentionList(picker: picker, pick: pick)
                             .fixedSize()
                             .padding(.leading, height + Self.spacing)
@@ -74,10 +82,13 @@ struct ChatComposer: View {
                     }
                 }
         }
+        .animation(Theme.quick, value: models.isShown)
         .animation(Theme.quick, value: picker.isShown)
         .animation(Theme.quick, value: chat.shortcuts.isShown)
         .onChange(of: window.chatMention, initial: true) { _, mention in chat.follow(mention) }
         .onChange(of: chat.conversation.id) { field.focus() }
+        // Its search had the keys.
+        .onChange(of: models.isShown) { if !models.isShown { field.focus() } }
     }
 
     static let spacing: CGFloat = 8
@@ -104,7 +115,9 @@ struct ChatComposer: View {
         let shortcuts = chat.shortcuts
         switch key {
         case .up, .down:
-            if picker.isShown {
+            if models.isShown {
+                models.move(key == .up ? -1 : 1)
+            } else if picker.isShown {
                 picker.move(key == .up ? -1 : 1)
             } else if shortcuts.isShown {
                 shortcuts.move(key == .up ? -1 : 1)
@@ -120,7 +133,9 @@ struct ChatComposer: View {
                 return false
             }
         case .escape:
-            if picker.isShown {
+            if models.isShown {
+                models.close()
+            } else if picker.isShown {
                 picker.dismiss()
             } else if shortcuts.isShown {
                 shortcuts.dismiss()
@@ -130,7 +145,9 @@ struct ChatComposer: View {
                 return false
             }
         case .enter:
-            if let option = picker.selected {
+            if models.isShown {
+                models.pick()
+            } else if let option = picker.selected {
                 pick(option)
             } else if let shortcut = shortcuts.selected {
                 use(shortcut)
@@ -168,38 +185,21 @@ struct SendButton: View {
 
 // MARK: Model
 
-/// A robot in a circle of glass: the models the chat can answer with, each
-/// with its logo, the one in use checked, then AI Settings….
+/// A robot in a circle of glass: the models the chat can answer with, on a
+/// panel over it; with none yet, Settings › AI.
 private struct ModelButton: View {
     @Environment(\.openSettings) private var openSettings
+    let picker: ModelPicker
     let size: CGFloat
-
-    /// Past this many, each app and provider has a menu of its own.
-    private static let flatLimit = 12
 
     var body: some View {
         let settings = AISettings.shared
-        let sources = settings.sources
-        let count = sources.reduce(0) { $0 + (settings.models[$1.id]?.count ?? 0) }
-        Menu {
-            ForEach(sources) { source in
-                if count <= Self.flatLimit {
-                    models(of: source)
-                } else {
-                    Menu {
-                        models(of: source)
-                    } label: {
-                        Label { Text(source.name) } icon: { ModelLogo.menuImage(of: source) }
-                    }
-                }
-                if let error = settings.modelErrors[source.id] {
-                    Text("\(source.name): \(error)")
-                }
-            }
-            if !sources.isEmpty { Divider() }
-            Button(String(localized: "AI Settings…")) {
+        Button {
+            if settings.sources.isEmpty {
                 SettingsRoute.shared.pane = .ai
                 openSettings()
+            } else {
+                picker.toggle()
             }
         } label: {
             Image("robot")
@@ -210,23 +210,11 @@ private struct ModelButton: View {
                 .frame(width: size, height: size)
                 .contentShape(.circle)
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.hidden)
         .glassEffect(.regular.interactive(), in: .circle)
         .help(settings.modelName.map { String(localized: "Model: \($0)") } ?? String(localized: "Model"))
         .accessibilityLabel(String(localized: "Model"))
         .accessibilityValue(settings.modelName ?? "")
-    }
-
-    private func models(of source: ModelSource) -> some View {
-        let settings = AISettings.shared
-        return ForEach(settings.models[source.id] ?? []) { info in
-            let ref = ChatModelRef(provider: source.id, model: info.id)
-            Toggle(isOn: Binding(get: { settings.model == ref }, set: { if $0 { settings.model = ref } })) {
-                Label { Text(info.name) } icon: { ModelLogo.menuImage(of: source) }
-            }
-        }
     }
 }
 

@@ -11,7 +11,8 @@ import VaultKit
 /// (the cards arriving, the card under the pointer rising, a sort, a note
 /// opening) and writes what the window shows every 1/30 s as PNGs, from
 /// the layers as they are on screen at that moment, then quits. With
-/// `AGATE_MOTION_CHAT`, only the chat's.
+/// `AGATE_MOTION_CHAT`, only the chat's, then `AGATE_MOTION_LOOPS` times
+/// between its card and the page.
 @MainActor
 enum MotionMode {
     static let isActive = ProcessInfo.processInfo.environment["AGATE_MOTION_DIR"] != nil
@@ -71,6 +72,11 @@ enum MotionMode {
                                    ("back", { windowModel.isChatWide = false })] as [(String, () -> Void)] {
                 change()
                 await pace(name)
+            }
+            // Again and again, while a profiler looks.
+            for _ in 0..<(Int(env["AGATE_MOTION_LOOPS"] ?? "") ?? 0) {
+                windowModel.isChatWide.toggle()
+                await pace("again")
             }
             print("motion: done")
             NSApp.terminate(nil)

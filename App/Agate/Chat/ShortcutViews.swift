@@ -40,7 +40,7 @@ struct ShortcutPills: View {
     }
 
     private var isAside: Bool {
-        chat.draft.hasQuestion || chat.picker.isShown || chat.shortcuts.isShown || chat.editing != nil
+        chat.draft.hasQuestion || chat.picker.isShown || chat.shortcuts.isShown || chat.models.isShown || chat.editing != nil
     }
 
     @ViewBuilder

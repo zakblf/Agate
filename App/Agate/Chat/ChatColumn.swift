@@ -34,19 +34,24 @@ struct ChatBeside: ViewModifier {
 }
 
 /// The chat, in its card or over the whole page. Going from one to the
-/// other, nothing is laid out again on the way: the page's color fades in
-/// as the card's glass fades out, the conversation as the page shows it
-/// takes the place of the card's, and only the buttons and the field
-/// travel.
+/// other is one move: a sheet of the page's color grows out of the card to
+/// the window's edges, and the conversation and the field slide with it to
+/// the middle. Nothing is laid out again on the way but the field, whose
+/// width follows; the conversation as the page shows it takes the place of
+/// the card's as they slide together.
 struct ChatPanel: View {
     @Environment(WindowModel.self) private var window
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Of the page, the card's margin included.
     let fullWidth: CGFloat
     @State private var dragStart: CGFloat?
+    /// The toolbar's height, which the page goes under and the card doesn't.
+    @State private var toolbar: CGFloat = 0
 
     /// From the window's edges.
     static let margin: CGFloat = 10
+    /// From the toolbar.
+    static let top: CGFloat = 4
     static let radius: CGFloat = 24
     /// The conversation's column, as a page.
     static let pageWidth: CGFloat = 640
@@ -58,29 +63,32 @@ struct ChatPanel: View {
         let room = max(fullWidth - Self.margin, card)
         let isEmpty = chat.isEmpty && !chat.isRunning
         ZStack(alignment: .topTrailing) {
-            if isWide {
-                Theme.page
-                    .ignoresSafeArea()
-                    .contentShape(.rect)
-                    .transition(.opacity)
-            }
-            ZStack(alignment: .topTrailing) {
-                Color.clear
-                    .frame(width: card)
-                    .glassEffect(.regular, in: .rect(cornerRadius: Self.radius, style: .continuous))
-                    .overlay(alignment: .leading) { if !isWide { edge } }
-                    .opacity(isWide ? 0 : 1)
-                VStack(alignment: .trailing, spacing: 0) {
-                    ChatHeader(chat: chat, leading: isWide ? room - card : 0)
-                        .frame(width: card)
-                        .zIndex(1)
-                    ChatContent(chat: chat, isWide: isWide, isEmpty: isEmpty, card: card, room: room)
+            // The glass stays under the page's color: seen again, as it was,
+            // once the page is back to the card.
+            Color.clear
+                .frame(width: card)
+                .glassEffect(.regular, in: .rect(cornerRadius: Self.radius, style: .continuous))
+                .overlay(alignment: .leading) { if !isWide { edge } }
+                .padding(.top, Self.top)
+                .padding([.trailing, .bottom], Self.margin)
+            GrowingPage(progress: isWide ? 1 : 0, card: card, top: toolbar + Self.top)
+                .fill(Theme.page)
+                .animation(isWide ? Theme.quick : Theme.quick.delay(Theme.motionResponse / 2)) {
+                    $0.opacity(isWide ? 1 : 0)
                 }
+                .allowsHitTesting(isWide)
+                .ignoresSafeArea()
+            VStack(spacing: 0) {
+                ChatHeader(chat: chat, leading: isWide ? room - card : 0)
+                    .frame(width: card)
+                    .zIndex(1)
+                ChatContent(chat: chat, isWide: isWide, isEmpty: isEmpty, card: card, room: room)
             }
             .frame(width: room, alignment: .trailing)
-            .padding(.top, 4)
+            .padding(.top, Self.top)
             .padding([.trailing, .bottom], Self.margin)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { toolbar = $0 }
         .animation(reduceMotion ? nil : Theme.motion, value: isWide)
         .animation(reduceMotion ? nil : Theme.motion, value: isEmpty)
         // Another base, view or note, from the sidebar or a link of the
@@ -127,39 +135,39 @@ private struct ChatContent: View {
         let isCentered = isWide && isEmpty && isReady
         // The conversation steps back while a shortcut is written.
         let isEditing = chat.editing != nil
-        VStack(alignment: .trailing, spacing: 0) {
-            ZStack(alignment: .bottomTrailing) {
+        // All of it is centered on the card, past its sides as a page, and
+        // slides at once to the page's middle.
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
                 Color.clear
                 if !isEmpty {
-                    // Each at its own place from the start: one fades out
-                    // as the other fades in.
-                    if isWide {
-                        ChatMessages(chat: chat)
-                            .frame(width: column)
-                            .frame(width: room)
-                            .opacity(isEditing ? 0.3 : 1)
-                            .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
-                            .transition(Self.relay)
-                    } else {
-                        ChatMessages(chat: chat)
-                            .frame(width: card)
-                            .opacity(isEditing ? 0.3 : 1)
-                            .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
-                            .transition(Self.relay)
+                    // One fades out as the other fades in, over it.
+                    Group {
+                        if isWide {
+                            ChatMessages(chat: chat)
+                                .frame(width: column)
+                                .transition(Self.relay)
+                        } else {
+                            ChatMessages(chat: chat)
+                                .frame(width: card)
+                                .transition(Self.relay)
+                        }
                     }
+                    .opacity(isEditing ? 0.3 : 1)
+                    .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
                 } else if !isReady {
                     ConnectModel()
+                        .frame(width: card)
                         .frame(maxHeight: .infinity)
-                        .frame(width: isWide ? room : card)
                         .transition(Self.relay)
                 } else if !isWide {
                     ShortcutPills(chat: chat, isRow: false)
                         .frame(width: card - 24, alignment: .leading)
-                        .padding(.horizontal, 12)
                         .padding(.bottom, 10)
                         .transition(Self.relay)
                 }
             }
+            .frame(width: card)
             ZStack(alignment: .bottom) {
                 if let shortcut = chat.editing {
                     ShortcutEditor(shortcut: shortcut, isLarge: isCentered) { chat.editing = nil }
@@ -171,19 +179,22 @@ private struct ChatContent: View {
                 }
             }
             .frame(width: (isWide ? column : card) - 24)
-            .padding(.trailing, (isWide ? (room - column) / 2 : 0) + 12)
+            .frame(width: card)
             .padding(.bottom, 12)
             if isCentered {
                 ZStack(alignment: .top) {
                     Color.clear
                     ShortcutPills(chat: chat, isRow: true)
+                        .frame(width: room)
                 }
-                .frame(width: room)
+                .frame(width: card)
                 // The field a little above the middle.
                 .padding(.bottom, 80)
                 .transition(Self.relay)
             }
         }
+        .frame(width: card)
+        .offset(x: isWide ? (card - room) / 2 : 0)
         .animation(Theme.quick, value: chat.editing?.id)
     }
 
@@ -191,6 +202,29 @@ private struct ChatContent: View {
     private static let relay = AnyTransition.asymmetric(
         insertion: .opacity.animation(Theme.quick.delay(Theme.quickDuration / 2)),
         removal: .opacity.animation(Theme.quick))
+}
+
+/// The page's color as it grows out of the card to the window's edges.
+private struct GrowingPage: Shape {
+    var progress: CGFloat
+    let card: CGFloat
+    /// From the window's top to the card's.
+    let top: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        // Not past either end, where the spring goes a little.
+        let left = 1 - min(max(progress, 0), 1)
+        let margin = ChatPanel.margin * left
+        let x = rect.minX + (rect.width - card - ChatPanel.margin) * left
+        let y = rect.minY + top * left
+        let sheet = CGRect(x: x, y: y, width: max(rect.maxX - margin - x, 0), height: max(rect.maxY - margin - y, 0))
+        return Path(roundedRect: sheet, cornerRadius: ChatPanel.radius * left, style: .continuous)
+    }
 }
 
 // MARK: Header
