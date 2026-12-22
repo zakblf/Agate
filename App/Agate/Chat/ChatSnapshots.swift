@@ -103,7 +103,7 @@ extension SnapshotMode {
     }
 
     private static func captureView(_ name: String, _ view: some View, size: NSSize, model: AppModel, output: URL) async {
-        let window = NSWindow(
+        let window = KeyWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -137,5 +137,12 @@ extension SnapshotMode {
         }
         return (conversation, changes)
     }
+}
+
+/// A window drawn as the one in use, its switches and buttons in the
+/// accent, without taking the keys from the person's.
+private final class KeyWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
 }
 #endif

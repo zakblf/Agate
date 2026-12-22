@@ -559,9 +559,12 @@ extension NSScrollView {
         }
     }
 
-    /// Back to the top left of what the view shows, below its insets.
+    /// Back to the top left of what the view shows, below its insets and,
+    /// in a table, its header: the clip view knows both.
     func scrollToTop() {
-        contentView.scroll(to: NSPoint(x: -contentInsets.left, y: -contentInsets.top))
+        let far = NSPoint(x: -contentInsets.left, y: -(contentInsets.top + 1000))
+        let top = contentView.constrainBoundsRect(NSRect(origin: far, size: contentView.bounds.size)).origin
+        contentView.scroll(to: NSPoint(x: -contentInsets.left, y: top.y))
         reflectScrolledClipView(contentView)
     }
 }

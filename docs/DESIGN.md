@@ -73,7 +73,6 @@ All are semantic colors: they follow light or dark mode, increased contrast and 
 | Token | Role |
 | --- | --- |
 | `Theme.page` | The background of the page and of notes. White in light mode, **black** in dark mode, on both devices. Out of Boring Mode, tinted with the accent (`PageTint`): 10% into white or black for the eight colors, or 4% soft paper `#F5F5F5` in light mode and 8% matte charcoal `#141414` in dark mode for Ink. |
-| `Theme.inset` | Mac only: a field or a list set into a card of glass, as the chat's: the page in light mode, white at 8% in dark mode. |
 | `Theme.card` | Cards, groups, tiles: a soft gray, darker than the page in light mode, lighter in dark mode. |
 | `Theme.fill` | Quiet fills: fields, icon wells, small pills, kanban columns. |
 | `Theme.chosen` | The chosen option of a segmented choice, the tab in front and the open view: pure white in light mode (in and out of Boring Mode, `PageTint.chosenAmount = 0`), light gray in dark mode (translucent, taking the tint on its own). |

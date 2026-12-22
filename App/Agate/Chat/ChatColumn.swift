@@ -14,23 +14,22 @@ struct ChatBeside: ViewModifier {
 
     func body(content: Content) -> some View {
         let room = window.chatWidth + ChatPanel.margin
-        HStack(spacing: 0) {
-            content
-            if isShown {
-                Color.clear
-                    .frame(width: room)
-                    .transition(.move(edge: .trailing))
+        content
+            // At once, and the card slides over the room made: laid out
+            // again at each frame, the page held the card up.
+            .padding(.trailing, isShown ? room : 0)
+            .animation(nil, value: isShown)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .overlay(alignment: .topTrailing) {
+                ZStack(alignment: .topTrailing) {
+                    if isShown {
+                        ChatPanel(fullWidth: width)
+                            // By the card's width, not by all it can cover.
+                            .transition(.offset(x: room).combined(with: .opacity))
+                    }
+                }
+                .animation(Theme.slide, value: isShown)
             }
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .overlay(alignment: .topTrailing) {
-            if isShown {
-                ChatPanel(fullWidth: width)
-                    // By the card's width, not by that of all it can cover.
-                    .transition(.offset(x: room).combined(with: .opacity))
-            }
-        }
-        .animation(Theme.slide, value: isShown)
     }
 }
 
@@ -361,7 +360,14 @@ private struct Suggestions: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
+        // Out of the way of a question being written.
+        .opacity(isAside ? 0 : 1)
+        .allowsHitTesting(!isAside)
+        .accessibilityHidden(isAside)
+        .animation(Theme.quick, value: isAside)
     }
+
+    private var isAside: Bool { chat.draft.hasQuestion || chat.picker.isShown }
 }
 
 /// With no model set, the way to Settings › AI.

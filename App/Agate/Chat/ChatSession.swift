@@ -65,6 +65,8 @@ final class ChatSession {
     private(set) var agentEdits: AgentEdits?
     /// What the person is writing, with the bases and notes it names.
     var draft = ChatDraft()
+    /// What “@” proposes in it.
+    let picker = MentionPicker()
     /// What the window shows, which a new question begins with.
     private(set) var shown: ChatMention?
 

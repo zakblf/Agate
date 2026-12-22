@@ -11,8 +11,9 @@ struct ChatComposer: View {
     @Bindable var chat: ChatSession
     /// A little taller in the middle of the page.
     var isLarge = false
-    @State private var picker = MentionPicker()
     @State private var field = ChatField.Handle()
+
+    private var picker: MentionPicker { chat.picker }
 
     var body: some View {
         let height: CGFloat = isLarge ? 44 : 36
@@ -49,13 +50,19 @@ struct ChatComposer: View {
             .onTapGesture { field.focus() }
             .animation(Theme.quick, value: chat.draft.hasQuestion)
         }
-        .overlay(alignment: .topLeading) {
-            if picker.isShown {
-                MentionList(picker: picker, pick: pick)
-                    .padding(.leading, height + Self.spacing)
-                    .alignmentGuide(.top) { $0[.bottom] + 8 }
-                    .transition(.opacity)
-            }
+        .overlay(alignment: .top) {
+            // From the top of the field up, however tall the list is.
+            Color.clear
+                .frame(height: 0)
+                .overlay(alignment: .bottomLeading) {
+                    if picker.isShown {
+                        MentionList(picker: picker, pick: pick)
+                            .fixedSize()
+                            .padding(.leading, height + Self.spacing)
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
+                    }
+                }
         }
         .animation(Theme.quick, value: picker.isShown)
         .onChange(of: window.chatMention, initial: true) { _, mention in chat.follow(mention) }
