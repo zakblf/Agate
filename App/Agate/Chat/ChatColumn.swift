@@ -338,7 +338,7 @@ private struct ChatMessages: View {
     /// with text or a decision, each with the steps taken since the last
     /// one shown, in one line. The answers that only called tools, and the
     /// tools' results, show only in those steps.
-    static func shown(_ messages: [ChatMessage], decisions: [String: Bool])
+    static func shown(_ messages: [ChatMessage], decisions: [ChatMessage.ID: Bool])
         -> (rows: [(message: ChatMessage, steps: [String])], trailingSteps: [String]) {
         var rows: [(message: ChatMessage, steps: [String])] = []
         var steps: [String] = []
