@@ -10,9 +10,10 @@
 A simple notes app for Mac and iPhone. Notes are Markdown files in folders you own, grouped in bases with views you shape (list, table, cards, kanban, checklist). Agate syncs reliably through iCloud Drive, encrypts what you choose, and sends nothing anywhere.
 
 - Interface rules, to read before touching the design: [docs/DESIGN.md](docs/DESIGN.md)
+- The documentation site, for people and for AIs: [zakblf.github.io/Agate](https://zakblf.github.io/Agate/), with [llms.txt](https://zakblf.github.io/Agate/llms.txt). It is built from the pages below (`site/`).
 - The file format, for anyone (person, script or AI) who reads or changes a vault without the app: [docs/format](docs/format/README.md)
 - Connecting an AI to a vault over MCP: [docs/mcp.md](docs/mcp.md)
-- For an AI working on the files: the [agate-vault skill](skills/agate-vault/SKILL.md) and [docs/llms.txt](docs/llms.txt)
+- For an AI working on the files: the [agate-vault skill](skills/agate-vault/SKILL.md)
 - Brand (icon, logo, colors, type): [docs/BRAND.md](docs/BRAND.md)
 - Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md) ([en français](docs/PRIVACY.fr.md))
 - Targets macOS 26 and iOS 26 (Liquid Glass), in Swift and SwiftUI
@@ -40,7 +41,9 @@ The Xcode project isn't checked in: it is generated from `project.yml`. Run `xco
 | `App/AgateMobile` | The iPhone app, in SwiftUI and UIKit. |
 | `App/AgateShare` | The iPhone Share extension, to save a web page or some text as a note in a base. |
 | `App/Shared` | What both apps share: Markdown rendering, tables, colors and icons, translations. |
-| `docs` | The design system, the brand, the privacy policy and the speed measurements (`docs/perf`). |
+| `docs` | The design system, the brand, the file format, agate-mcp, the privacy policy and the speed measurements (`docs/perf`). |
+| `site` | The documentation site, in [Starlight](https://starlight.astro.build): it copies in the pages of `docs` and the skill, and makes `llms.txt`. `npm run dev` in it shows it. |
+| `skills` | The agate-vault skill, for an AI that works on a vault's files. |
 | `scripts` | Demo and benchmark vaults, the speed measurements of both apps, and the CI build script. |
 
 ## Tests
