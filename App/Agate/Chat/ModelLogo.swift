@@ -86,13 +86,18 @@ private struct KindDisc: View {
     }
 }
 
-/// Drawn for eight points, where a system symbol's lines are too fine.
-private struct KindSymbol: Shape {
+/// The symbol of where a model comes from, the same in the disc on a logo
+/// and in the list's filter. Drawn: at the disc's eight points a system
+/// symbol's lines are too fine. `isLight` thins them for the filter, beside
+/// the system's star.
+struct KindSymbol: Shape {
     let kind: ModelSource.Kind
+    var isLight = false
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
         // On a grid of twenty.
+        let line = StrokeStyle(lineWidth: isLight ? 1.6 : 2.7, lineCap: .round, lineJoin: .round)
         switch kind {
         case .app:
             path.move(to: CGPoint(x: 4.5, y: 5.5))
@@ -100,14 +105,14 @@ private struct KindSymbol: Shape {
             path.addLine(to: CGPoint(x: 4.5, y: 14.5))
             path.move(to: CGPoint(x: 10.5, y: 15))
             path.addLine(to: CGPoint(x: 16, y: 15))
-            path = path.strokedPath(StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
+            path = path.strokedPath(line)
         case .api:
             path.addEllipse(in: CGRect(x: 3.2, y: 9.4, width: 7.4, height: 7.4))
             path.move(to: CGPoint(x: 9.6, y: 10.4))
             path.addLine(to: CGPoint(x: 16, y: 4))
             path.move(to: CGPoint(x: 13, y: 7))
             path.addLine(to: CGPoint(x: 15.9, y: 9.9))
-            path = path.strokedPath(StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
+            path = path.strokedPath(line)
         case .local:
             for pin in [7.6, 12.4] {
                 path.move(to: CGPoint(x: pin, y: 2.6))
@@ -116,8 +121,10 @@ private struct KindSymbol: Shape {
                 path.addLine(to: CGPoint(x: 17.4, y: pin))
             }
             let body = Path(roundedRect: CGRect(x: 4.6, y: 4.6, width: 10.8, height: 10.8), cornerRadius: 2.5)
-            let core = Path(roundedRect: CGRect(x: 7.9, y: 7.9, width: 4.2, height: 4.2), cornerRadius: 1.1)
-            path = path.strokedPath(StrokeStyle(lineWidth: 1.9, lineCap: .round)).union(body).subtracting(core)
+            let core = isLight
+                ? Path(roundedRect: CGRect(x: 6.2, y: 6.2, width: 7.6, height: 7.6), cornerRadius: 1.3)
+                : Path(roundedRect: CGRect(x: 7.9, y: 7.9, width: 4.2, height: 4.2), cornerRadius: 1.1)
+            path = path.strokedPath(StrokeStyle(lineWidth: isLight ? 1.5 : 1.9, lineCap: .round)).union(body).subtracting(core)
         }
         return path.applying(CGAffineTransform(scaleX: rect.width / 20, y: rect.height / 20).translatedBy(x: rect.minX, y: rect.minY))
     }

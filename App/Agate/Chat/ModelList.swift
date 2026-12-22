@@ -292,8 +292,11 @@ private struct FilterButton: View {
     var body: some View {
         Button(action: action) {
             Group {
-                if let symbol {
-                    Image(systemName: symbol)
+                if let kind = filter.kind {
+                    KindSymbol(kind: kind, isLight: true)
+                        .frame(width: 19, height: 19)
+                } else if filter == .favorites {
+                    Image(systemName: "star")
                         .font(.system(size: 13.5))
                 } else {
                     Text(title)
@@ -318,16 +321,6 @@ private struct FilterButton: View {
         .help(title)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-
-    private var symbol: String? {
-        switch filter {
-        case .all: nil
-        case .favorites: "star"
-        case .app: "apple.terminal"
-        case .api: "key"
-        case .local: "cpu"
-        }
     }
 
     private var title: String {
