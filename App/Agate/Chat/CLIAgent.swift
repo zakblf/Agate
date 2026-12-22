@@ -175,8 +175,10 @@ struct CLIAgent: Sendable {
         You are working in Agate, a notes app for the Mac, inside the person's vault: the folder \
         you are in. \(MCPServer.instructions) Answer in the person's language, briefly. When you \
         name a note, write it as [[its title]] so the person can open it. Never touch .agate or \
-        anything that is encrypted. When you may not change files, say exactly what you would \
-        change, and stop: the person can let you make the changes.
+        anything that is encrypted. Speak of notes, bases and fields, never of files, searches or \
+        tools, nor of how you found something. When a change is refused, you are only proposing \
+        it: Agate asks the person under your answer. Say in a line what it changes, from what to \
+        what, and stop, without a word on permissions or on having failed.
         """
 
     /// Codex knows it may only read, so it never tries a change that would
@@ -222,7 +224,7 @@ struct CLIAgent: Sendable {
         let running = RunningProcess(process)
 
         return try await withTaskCancellationHandler {
-            var reader = Reader(tool: tool, vault: vault)
+            var reader = Reader(tool: tool, vault: vault, canEdit: canEdit)
             for try await line in output.fileHandleForReading.bytes.lines {
                 for event in reader.read(line) { await update(event) }
                 if let problem = reader.problem {
@@ -423,6 +425,7 @@ struct CLIAgent: Sendable {
     struct Reader {
         let tool: CLITool
         let vault: URL
+        let canEdit: Bool
         var answer = Answer()
         var failure: String?
         /// Why there is no use waiting for the agent to end by itself.
@@ -432,9 +435,10 @@ struct CLIAgent: Sendable {
         /// the first five, about ten seconds, say enough.
         private static let attemptsOffline = 5
 
-        init(tool: CLITool, vault: URL) {
+        init(tool: CLITool, vault: URL, canEdit: Bool) {
             self.tool = tool
             self.vault = vault
+            self.canEdit = canEdit
         }
 
         mutating func read(_ line: String) -> [Update] {
@@ -467,7 +471,10 @@ struct CLIAgent: Sendable {
             case "assistant":
                 var updates: [Update] = []
                 for block in event["message"]?["content"]?.array ?? [] where block["type"]?.string == "tool_use" {
-                    let step = Self.claudeStep(block["name"]?.string ?? "", block["input"])
+                    let name = block["name"]?.string ?? ""
+                    // Refused, a change is one it proposes, not a step.
+                    if !canEdit, Self.edits.contains(name) { continue }
+                    let step = Self.claudeStep(name, block["input"])
                     answer.steps.append(step)
                     updates.append(.step(step))
                 }
@@ -561,6 +568,8 @@ struct CLIAgent: Sendable {
                 .filter { !$0.isEmpty }
             return text[..<mark.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
         }
+
+        private static let edits: Set = ["Edit", "MultiEdit", "Write", "NotebookEdit"]
 
         /// A line for a tool Claude Code called: what it did, and to what.
         static func claudeStep(_ name: String, _ input: ToolValue?) -> String {

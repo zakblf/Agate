@@ -18,6 +18,8 @@ extension SnapshotMode {
         model.selectedBaseID = "Reads"
         model.selectView("table")
         windowModel.isChatVisible = true
+        // The field names the base first, as it opens.
+        try? await Task.sleep(for: .seconds(1))
         let chat = windowModel.chat
         let reads = ChatMention(id: "Reads", name: "Reads", isBase: true)
 
