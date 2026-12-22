@@ -336,27 +336,55 @@ private struct ChatIcon: View {
 
 // MARK: Empty
 
-/// With no model set, the way to Settings › AI.
+/// With no model yet: whose it can be. The button to connect one is where
+/// the field will be.
 private struct ConnectModel: View {
-    @Environment(\.openSettings) private var openSettings
-
     var body: some View {
-        VStack(spacing: 4) {
-            Text("Connect a Model to Start")
-                .font(.system(size: 15, weight: .semibold))
-            Text("Your Claude or ChatGPT account, an API key, or a server such as Ollama.")
+        VStack(spacing: 6) {
+            LogoFan()
+                .padding(.bottom, 18)
+            Text("Bring Your Own AI")
+                .font(.system(size: 16, weight: .semibold))
+            Text("An app you have, an API key or a local model.")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center)
-            Button(String(localized: "Open AI Settings")) {
-                SettingsRoute.shared.pane = .ai
-                openSettings()
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .accentTint()
-            .padding(.top, 14)
         }
         .padding(.horizontal, 24)
+    }
+}
+
+/// A few logos held as cards, each cut out of the one before it.
+private struct LogoFan: View {
+    private static let cards: [(logo: String, angle: Double, drop: CGFloat)] = [
+        ("claude-code", -10, 5), ("codex", -3, 0), ("google", 4, 0), ("ollama", 11, 6),
+    ]
+    private static let size: CGFloat = 44
+    private static let gap: CGFloat = 3
+
+    var body: some View {
+        HStack(spacing: -8) {
+            ForEach(Self.cards, id: \.logo) { card in
+                ZStack {
+                    RoundedRectangle(cornerRadius: Self.size * 0.27 + Self.gap, style: .continuous)
+                        .frame(width: Self.size + Self.gap * 2, height: Self.size + Self.gap * 2)
+                        .rotationEffect(.degrees(card.angle))
+                        .offset(y: card.drop)
+                        .blendMode(.destinationOut)
+                    Image("model-" + card.logo)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: Self.size, height: Self.size)
+                        .rotationEffect(.degrees(card.angle))
+                        .offset(y: card.drop)
+                }
+                .frame(width: Self.size, height: Self.size)
+            }
+        }
+        // Room for what the angles take past the frames.
+        .padding(12)
+        .compositingGroup()
+        .padding(-12)
+        .accessibilityHidden(true)
     }
 }

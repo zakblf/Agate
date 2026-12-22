@@ -5,7 +5,8 @@ import VaultKit
 /// Where the question is written: the model's button, then the field in a
 /// capsule of glass, with Send once there is something to ask and Stop
 /// while the answer comes. What “@” and “/” propose shows over the field,
-/// the models over their button.
+/// the models over their button. With no model, a button to connect one is
+/// in the field's place.
 struct ChatComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -17,42 +18,48 @@ struct ChatComposer: View {
 
     var body: some View {
         let height = Self.height
+        let isReady = AISettings.shared.isReady
         let shape = RoundedRectangle(cornerRadius: height / 2, style: .continuous)
         HStack(alignment: .bottom, spacing: Self.spacing) {
             ModelButton(picker: models, size: height)
-            HStack(alignment: .bottom, spacing: 4) {
-                ChatField(
-                    draft: $chat.draft, inset: (height - ChatField.lineHeight) / 2, handle: field,
-                    moved: { caret in
-                        models.close()
-                        picker.update(chat.draft, caret: caret, model: model, window: window)
-                        chat.shortcuts.update(chat.draft, caret: caret, window: window)
-                    },
-                    pressed: press)
-                    .overlay(alignment: .topLeading) {
-                        if chat.draft.isEmpty {
-                            Text(chat.isEmpty ? String(localized: "Ask anything") : String(localized: "Ask a follow-up"))
-                                .font(.system(size: ChatField.fontSize))
-                                .foregroundStyle(Theme.tertiaryText)
-                                .frame(height: height)
-                                .allowsHitTesting(false)
+            // An answer on its way can still be stopped.
+            if isReady || chat.isRunning {
+                HStack(alignment: .bottom, spacing: 4) {
+                    ChatField(
+                        draft: $chat.draft, inset: (height - ChatField.lineHeight) / 2, handle: field,
+                        moved: { caret in
+                            models.close()
+                            picker.update(chat.draft, caret: caret, model: model, window: window)
+                            chat.shortcuts.update(chat.draft, caret: caret, window: window)
+                        },
+                        pressed: press)
+                        .overlay(alignment: .topLeading) {
+                            if chat.draft.isEmpty {
+                                Text(chat.isEmpty ? String(localized: "Ask anything") : String(localized: "Ask a follow-up"))
+                                    .font(.system(size: ChatField.fontSize))
+                                    .foregroundStyle(Theme.tertiaryText)
+                                    .frame(height: height)
+                                    .allowsHitTesting(false)
+                            }
                         }
+                    if chat.isRunning {
+                        SendButton(symbol: "stop.fill", help: String(localized: "Stop"), action: chat.stop)
+                            .padding(.bottom, (height - SendButton.size) / 2)
+                    } else if chat.draft.hasQuestion && !chat.shortcuts.isShown && isReady {
+                        SendButton(symbol: "arrow.up", help: String(localized: "Send"), action: send)
+                            .padding(.bottom, (height - SendButton.size) / 2)
+                            .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
-                if chat.isRunning {
-                    SendButton(symbol: "stop.fill", help: String(localized: "Stop"), action: chat.stop)
-                        .padding(.bottom, (height - SendButton.size) / 2)
-                } else if chat.draft.hasQuestion && !chat.shortcuts.isShown && AISettings.shared.isReady {
-                    SendButton(symbol: "arrow.up", help: String(localized: "Send"), action: send)
-                        .padding(.bottom, (height - SendButton.size) / 2)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
+                .padding(.leading, 15)
+                .padding(.trailing, (height - SendButton.size) / 2)
+                .glassEffect(.regular, in: shape)
+                .contentShape(shape)
+                .onTapGesture { field.focus() }
+                .animation(Theme.quick, value: chat.draft.hasQuestion)
+            } else {
+                ConnectButton(picker: models, height: height)
             }
-            .padding(.leading, 15)
-            .padding(.trailing, (height - SendButton.size) / 2)
-            .glassEffect(.regular, in: shape)
-            .contentShape(shape)
-            .onTapGesture { field.focus() }
-            .animation(Theme.quick, value: chat.draft.hasQuestion)
         }
         .overlay(alignment: .top) {
             // From the top of the field up, however tall the list is.
@@ -187,22 +194,14 @@ struct SendButton: View {
 // MARK: Model
 
 /// A robot in a circle of glass: the models the chat can answer with, on a
-/// panel over it; with none yet, Settings › AI.
+/// panel over it.
 private struct ModelButton: View {
-    @Environment(\.openSettings) private var openSettings
     let picker: ModelPicker
     let size: CGFloat
 
     var body: some View {
         let settings = AISettings.shared
-        Button {
-            if settings.sources.isEmpty {
-                SettingsRoute.shared.pane = .ai
-                openSettings()
-            } else {
-                picker.toggle()
-            }
-        } label: {
+        Button(action: picker.toggle) {
             Image("robot")
                 .resizable()
                 .scaledToFit()
@@ -212,10 +211,47 @@ private struct ModelButton: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .opacity(settings.sources.isEmpty ? 0.35 : 1)
+        .glassEffect(.regular.interactive(!settings.sources.isEmpty), in: .circle)
+        .disabled(settings.sources.isEmpty)
         .help(settings.modelTitle.map { String(localized: "Model: \($0)") } ?? String(localized: "Model"))
         .accessibilityLabel(String(localized: "Model"))
         .accessibilityValue(settings.modelTitle ?? "")
+    }
+}
+
+/// In the field's place and shape while the chat has no model: Settings ›
+/// AI, or the models when there are some to pick from.
+private struct ConnectButton: View {
+    @Environment(\.openSettings) private var openSettings
+    let picker: ModelPicker
+    let height: CGFloat
+
+    var body: some View {
+        let hasSources = !AISettings.shared.sources.isEmpty
+        Button {
+            if hasSources {
+                picker.toggle()
+            } else {
+                SettingsRoute.shared.pane = .ai
+                openSettings()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(hasSources ? String(localized: "Choose a Model…") : String(localized: "Connect a Model…"))
+                    .font(.system(size: ChatField.fontSize))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.tertiaryText)
+            }
+            .padding(.leading, 15)
+            .padding(.trailing, 14)
+            .frame(height: height)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
 

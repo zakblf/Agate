@@ -78,7 +78,7 @@ final class SettingsRoute {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, appearance, security, importing, ai, shortcuts, webExtension
+    case general, appearance, security, ai, importing, shortcuts, webExtension
 
     var id: Self { self }
 

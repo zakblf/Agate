@@ -27,7 +27,14 @@ extension SnapshotMode {
         func settingsPage(_ name: String, adding entry: SourceEntry? = nil, menu: String? = nil) async {
             await captureView(name, SettingsView(pane: .ai, aiEntry: entry, aiMenu: menu), size: NSSize(width: 700, height: 560), model: model, output: output)
         }
-        await shoot("chat-00-no-model")
+        for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            await shoot("chat-00-no-model-\(mode)")
+            windowModel.isChatWide = true
+            await shoot("chat-00-no-model-page-\(mode)")
+            windowModel.isChatWide = false
+            try? await Task.sleep(for: .seconds(1))
+        }
         await settingsPage("settings-0-nothing")
 
         let reference = previewModels()
