@@ -49,12 +49,14 @@ struct ChatPanel: View {
     @State private var toolbar: CGFloat = 0
 
     /// From the window's edges.
-    static let margin: CGFloat = 10
+    nonisolated static let margin: CGFloat = 10
     /// From the toolbar.
     static let top: CGFloat = 4
-    static let radius: CGFloat = 24
+    nonisolated static let radius: CGFloat = 24
     /// The conversation's column, as a page.
     static let pageWidth: CGFloat = 640
+    /// The list of every chat, on the left of the page.
+    static let listWidth: CGFloat = 280
 
     var body: some View {
         let chat = window.chat
@@ -62,6 +64,7 @@ struct ChatPanel: View {
         let card = window.chatWidth
         let room = max(fullWidth - Self.margin, card)
         let isEmpty = chat.isEmpty && !chat.isRunning
+        let isListing = chat.history.isShown
         ZStack(alignment: .topTrailing) {
             // The glass stays under the page's color: seen again, as it was,
             // once the page is back to the card.
@@ -79,18 +82,26 @@ struct ChatPanel: View {
                 .allowsHitTesting(isWide)
                 .ignoresSafeArea()
             VStack(spacing: 0) {
-                ChatHeader(chat: chat, leading: isWide ? room - card : 0)
+                ChatHeader(chat: chat, leading: isWide ? room - card - (isListing ? Self.listWidth : 0) : 0)
                     .frame(width: card)
                     .zIndex(1)
                 ChatContent(chat: chat, isWide: isWide, isEmpty: isEmpty, card: card, room: room)
             }
             .frame(width: room, alignment: .trailing)
+            .overlay(alignment: .leading) {
+                if isWide && isListing {
+                    ChatHistoryView(chat: chat, closesOnOpen: false)
+                        .frame(width: Self.listWidth)
+                        .transition(.offset(x: -Self.listWidth / 4).combined(with: .opacity))
+                }
+            }
             .padding(.top, Self.top)
             .padding([.trailing, .bottom], Self.margin)
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { toolbar = $0 }
         .animation(reduceMotion ? nil : Theme.motion, value: isWide)
         .animation(reduceMotion ? nil : Theme.motion, value: isEmpty)
+        .animation(reduceMotion ? nil : Theme.motion, value: isListing)
         // Another base, view or note, from the sidebar or a link of the
         // answer: the page shows it, the chat back beside it.
         .onChange(of: window.place) { window.isChatWide = false }
@@ -119,9 +130,9 @@ struct ChatPanel: View {
     }
 }
 
-/// The conversation, and where to write. Before the first question, a few
-/// to start from: over the field in the card; as a page, the field in the
-/// middle and the questions in a row under it.
+/// The conversation, and where to write. Before the first question, the
+/// shortcuts over the field, and as a page Agate's stone in the middle. In
+/// the card, the list of every chat takes the place of it all.
 private struct ChatContent: View {
     let chat: ChatSession
     let isWide: Bool
@@ -131,70 +142,78 @@ private struct ChatContent: View {
 
     var body: some View {
         let isReady = AISettings.shared.isReady
-        let column = min(room, ChatPanel.pageWidth)
-        let isCentered = isWide && isEmpty && isReady
+        let isListing = chat.history.isShown
+        // As a page, the list has a column of its own on the left.
+        let page = isListing ? max(room - ChatPanel.listWidth, card) : room
+        let column = min(page, ChatPanel.pageWidth)
         // The conversation steps back while a shortcut is written.
         let isEditing = chat.editing != nil
         // All of it is centered on the card, past its sides as a page, and
         // slides at once to the page's middle.
-        VStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
-                Color.clear
-                if !isEmpty {
-                    // One fades out as the other fades in, over it.
-                    Group {
-                        if isWide {
-                            ChatMessages(chat: chat)
+        ZStack {
+            if isListing && !isWide {
+                ChatHistoryView(chat: chat, closesOnOpen: true)
+                    .transition(Self.relay)
+            } else {
+                VStack(spacing: 0) {
+                    ZStack(alignment: .bottom) {
+                        Color.clear
+                        if !isEmpty {
+                            // One fades out as the other fades in, over it.
+                            Group {
+                                if isWide {
+                                    ChatMessages(chat: chat)
+                                        .frame(width: column)
+                                        .transition(Self.relay)
+                                } else {
+                                    ChatMessages(chat: chat)
+                                        .frame(width: card)
+                                        .transition(Self.relay)
+                                }
+                            }
+                            .opacity(isEditing ? 0.3 : 1)
+                            .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
+                        } else if !isReady {
+                            ConnectModel()
+                                .frame(width: card)
+                                .frame(maxHeight: .infinity)
+                                .transition(Self.relay)
+                        } else if isWide {
+                            Stone(size: 88)
+                                .opacity(isEditing ? 0.3 : 1)
+                                .frame(maxHeight: .infinity)
+                                .transition(Self.relay)
+                            ShortcutPills(chat: chat, isRow: true)
                                 .frame(width: column)
+                                .padding(.bottom, 12)
                                 .transition(Self.relay)
                         } else {
-                            ChatMessages(chat: chat)
-                                .frame(width: card)
+                            ShortcutPills(chat: chat, isRow: false)
+                                .frame(width: card - 24, alignment: .leading)
+                                .padding(.bottom, 10)
                                 .transition(Self.relay)
                         }
                     }
-                    .opacity(isEditing ? 0.3 : 1)
-                    .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
-                } else if !isReady {
-                    ConnectModel()
-                        .frame(width: card)
-                        .frame(maxHeight: .infinity)
-                        .transition(Self.relay)
-                } else if !isWide {
-                    ShortcutPills(chat: chat, isRow: false)
-                        .frame(width: card - 24, alignment: .leading)
-                        .padding(.bottom, 10)
-                        .transition(Self.relay)
+                    .frame(width: card)
+                    ZStack(alignment: .bottom) {
+                        if let shortcut = chat.editing {
+                            ShortcutEditor(shortcut: shortcut) { chat.editing = nil }
+                                .id(shortcut.id)
+                                .transition(.opacity)
+                        } else {
+                            ChatComposer(chat: chat)
+                                .transition(.opacity)
+                        }
+                    }
+                    .frame(width: (isWide ? column : card) - 24)
+                    .frame(width: card)
+                    .padding(.bottom, 12)
                 }
-            }
-            .frame(width: card)
-            ZStack(alignment: .bottom) {
-                if let shortcut = chat.editing {
-                    ShortcutEditor(shortcut: shortcut, isLarge: isCentered) { chat.editing = nil }
-                        .id(shortcut.id)
-                        .transition(.opacity)
-                } else {
-                    ChatComposer(chat: chat, isLarge: isCentered)
-                        .transition(.opacity)
-                }
-            }
-            .frame(width: (isWide ? column : card) - 24)
-            .frame(width: card)
-            .padding(.bottom, 12)
-            if isCentered {
-                ZStack(alignment: .top) {
-                    Color.clear
-                    ShortcutPills(chat: chat, isRow: true)
-                        .frame(width: room)
-                }
-                .frame(width: card)
-                // The field a little above the middle.
-                .padding(.bottom, 80)
                 .transition(Self.relay)
             }
         }
         .frame(width: card)
-        .offset(x: isWide ? (card - room) / 2 : 0)
+        .offset(x: isWide ? (card - page) / 2 : 0)
         .animation(Theme.quick, value: chat.editing?.id)
     }
 
@@ -229,19 +248,24 @@ private struct GrowingPage: Shape {
 
 // MARK: Header
 
-/// Hide on the left; New Chat, Recent Chats and Open as Page, or back to
-/// the card, in one capsule on the right. All of glass, over what scrolls.
+/// Hide on the left, or back to the chat from the list of them all; New
+/// Chat, All Chats and Open as Page, or back to the card, in one capsule on
+/// the right. All of glass, over what scrolls.
 private struct ChatHeader: View {
-    @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     let chat: ChatSession
     /// How far left of the card Hide goes, as a page.
     let leading: CGFloat
 
     var body: some View {
+        // As a page, the list is beside the chat, not in its place.
+        let isBack = chat.history.isShown && !window.isChatWide
         HStack(spacing: 0) {
-            ChatIconButton(symbol: "xmark", help: String(localized: "Hide Chat")) {
-                window.isChatVisible = false
+            ChatIconButton(
+                symbol: isBack ? "chevron.left" : "xmark",
+                help: isBack ? String(localized: "Back to Chat") : String(localized: "Hide Chat")
+            ) {
+                if isBack { chat.history.close() } else { window.isChatVisible = false }
             }
             .glassEffect(.regular.interactive(), in: .circle)
             .offset(x: -leading)
@@ -249,9 +273,13 @@ private struct ChatHeader: View {
             HStack(spacing: 0) {
                 ChatIconButton(symbol: "square.and.pencil", help: String(localized: "New Chat")) {
                     chat.startNew()
+                    if !window.isChatWide { chat.history.close() }
                 }
-                .disabled(chat.isEmpty)
-                recents
+                .disabled(chat.isEmpty && !isBack)
+                ChatIconButton(symbol: "clock", help: String(localized: "All Chats"), isOn: chat.history.isShown) {
+                    chat.editing = nil
+                    chat.history.toggle()
+                }
                 // One button for both ways, so it keeps its place.
                 ChatIconButton(
                     symbol: window.isChatWide ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
@@ -266,56 +294,28 @@ private struct ChatHeader: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 12)
     }
-
-    /// The chats kept, then what is done with the one shown.
-    private var recents: some View {
-        Menu {
-            let chats = model.chats?.conversations ?? []
-            if chats.isEmpty {
-                Text("No Recent Chats")
-            }
-            ForEach(chats.prefix(20)) { conversation in
-                Toggle(conversation.displayTitle, isOn: Binding(
-                    get: { chat.conversation.id == conversation.id },
-                    set: { if $0 { chat.open(conversation) } }))
-            }
-            if !chat.isEmpty {
-                Divider()
-                Button(String(localized: "Save as Note")) { chat.saveAsNote(in: model) }
-                    .disabled(chat.isRunning)
-                Button(String(localized: "Delete Chat"), role: .destructive) {
-                    let id = chat.conversation.id
-                    chat.startNew()
-                    model.chats?.delete(id)
-                }
-            }
-        } label: {
-            ChatIcon(symbol: "clock")
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .help(String(localized: "Recent Chats"))
-        .accessibilityLabel(String(localized: "Recent Chats"))
-    }
 }
 
 /// A header button: its symbol alone, a light fill under the pointer.
 private struct ChatIconButton: View {
     let symbol: String
     let help: String
+    /// Whether what it shows is shown.
+    var isOn = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { ChatIcon(symbol: symbol) }
+        Button(action: action) { ChatIcon(symbol: symbol, isOn: isOn) }
             .buttonStyle(.plain)
             .help(help)
             .accessibilityLabel(help)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
 private struct ChatIcon: View {
     let symbol: String
+    let isOn: Bool
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
@@ -324,7 +324,7 @@ private struct ChatIcon: View {
             .contentTransition(.symbolEffect(.replace))
             .font(.system(size: 13.5, weight: .medium))
             .frame(width: 34, height: 34)
-            .background(isHovered && isEnabled ? Theme.hover : .clear, in: Circle().inset(by: 3))
+            .background(isOn ? Theme.fill : isHovered && isEnabled ? Theme.hover : .clear, in: Circle().inset(by: 3))
             .contentShape(.circle)
             .opacity(isEnabled ? 1 : 0.35)
             .onHover { isHovered = $0 }

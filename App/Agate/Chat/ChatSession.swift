@@ -25,7 +25,9 @@ final class ChatLibrary {
     func save(_ conversation: ChatConversation) {
         guard !conversation.messages.isEmpty else { return }
         conversations.removeAll { $0.id == conversation.id }
-        conversations.insert(conversation, at: 0)
+        // Where it was, when only looked at again.
+        let place = conversations.firstIndex { $0.updated <= conversation.updated } ?? conversations.endIndex
+        conversations.insert(conversation, at: place)
         let file = folder.appending(path: conversation.id.uuidString + ".json")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -71,6 +73,8 @@ final class ChatSession {
     let shortcuts = ShortcutPicker()
     /// The models the robot lists.
     let models = ModelPicker()
+    /// The list of every chat, and its search.
+    let history = ChatHistory()
     /// The shortcut being made or changed, in the field's place.
     var editing: ChatShortcut?
     /// What the window shows, which a new question begins with.
@@ -279,11 +283,10 @@ extension WindowModel {
 // MARK: Save as Note
 
 extension ChatSession {
-    /// The chat as a note in the base “Chats”, made the first time, then
+    /// A chat as a note in the base “Chats”, made the first time, then
     /// opened.
-    func saveAsNote(in model: AppModel) {
-        guard !isEmpty, let store = model.store, let index = model.index else { return }
-        let conversation = conversation
+    func saveAsNote(_ conversation: ChatConversation, in model: AppModel) {
+        guard !conversation.messages.isEmpty, let store = model.store, let index = model.index else { return }
         let modelName = conversation.model.map { AISettings.shared.name(of: $0) } ?? ""
         Task {
             do {

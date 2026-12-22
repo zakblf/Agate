@@ -637,6 +637,7 @@ struct ListTuner: NSViewRepresentable {
 /// The chats kept for this vault, newest first: the last five, then all of
 /// them once asked. A click opens one in the chat column.
 private struct ChatRows: View {
+    @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     let chats: ChatLibrary
     @State private var showsAll = false
@@ -656,10 +657,7 @@ private struct ChatRows: View {
             .buttonStyle(.plain)
             .listRowBackground(SelectionPill(isOn: window.isChatVisible && window.chat.conversation.id == conversation.id))
             .contextMenu {
-                Button("Delete Chat", role: .destructive) {
-                    if window.chat.conversation.id == conversation.id { window.chat.startNew() }
-                    chats.delete(conversation.id)
-                }
+                Button("Delete Chat", role: .destructive) { model.deleteChat(conversation, shownIn: window.chat) }
             }
         }
         if all.count > 5 {

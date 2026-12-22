@@ -33,6 +33,8 @@ extension SnapshotMode {
         let reference = previewModels()
         let (conversation, changes) = sampleChat(model: reference)
         model.chats?.save(conversation)
+        let others = sampleChats()
+        others.forEach { model.chats?.save($0) }
         for (mode, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             NSApp.appearance = NSAppearance(named: appearance)
             await settingsPage("settings-1-\(mode)")
@@ -61,6 +63,15 @@ extension SnapshotMode {
             windowModel.chat.models.toggle()
             await shoot("chat-15-models-\(mode)")
             windowModel.chat.models.close()
+            windowModel.chat.history.toggle()
+            await shoot("chat-16-history-\(mode)")
+            windowModel.chat.history.query = "cover"
+            await shoot("chat-17-history-search-\(mode)")
+            windowModel.chat.history.query = ""
+            windowModel.isChatWide = true
+            await shoot("chat-18-history-page-\(mode)")
+            windowModel.isChatWide = false
+            windowModel.chat.history.close()
             let fiveStars = ChatShortcut(
                 title: "Five Stars", question: "Which books of @This did I rate five stars, and why did I like them?")
             windowModel.chat.edit(fiveStars)
@@ -92,7 +103,7 @@ extension SnapshotMode {
         await settingsPage("settings-6-off")
         await shoot("chat-8-ai-off")
         settings.isOn = true
-        model.chats?.delete(conversation.id)
+        ([conversation] + others).forEach { model.chats?.delete($0.id) }
     }
 
     /// Types `text` in the chat's field, in place of what it holds.
@@ -136,6 +147,17 @@ extension SnapshotMode {
         try? await Task.sleep(for: .seconds(1.5))
         capture(window, to: output.appendingPathComponent(name + ".png"))
         window.orderOut(nil)
+    }
+
+    /// Chats of the last days, for the list of them all.
+    private static func sampleChats() -> [ChatConversation] {
+        [(2, "Notes to file this week"), (12, "Compare Dune and Foundation"), (26, "Missing covers in Shows"),
+         (31, "Fix spelling in Paris trip"), (80, "Budget by month"), (100, "Docker cheat sheet"),
+         (290, "What to watch tonight")].map { hours, title in
+            var chat = ChatConversation(title: title, messages: [ChatMessage(role: .user, blocks: [.text(title)])])
+            chat.updated = Date(timeIntervalSinceNow: -Double(hours) * 3600)
+            return chat
+        }
     }
 
     /// A question about the Reads table, the tools the answer used, and two

@@ -267,8 +267,6 @@ private struct NewShortcutRow: View {
 struct ShortcutEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
-    /// As tall as the field it takes the place of.
-    let isLarge: Bool
     let close: () -> Void
 
     @State private var shortcut: ChatShortcut
@@ -278,8 +276,7 @@ struct ShortcutEditor: View {
     @State private var isPickingIcon = false
     @FocusState private var isNaming: Bool
 
-    init(shortcut: ChatShortcut, isLarge: Bool, close: @escaping () -> Void) {
-        self.isLarge = isLarge
+    init(shortcut: ChatShortcut, close: @escaping () -> Void) {
         self.close = close
         _shortcut = State(initialValue: shortcut)
         _question = State(initialValue: shortcut.draft)
@@ -289,7 +286,7 @@ struct ShortcutEditor: View {
     static let pillRoom: CGFloat = 44
 
     var body: some View {
-        let height: CGFloat = isLarge ? 44 : 36
+        let height = ChatComposer.height
         let shape = RoundedRectangle(cornerRadius: height / 2, style: .continuous)
         HStack(alignment: .bottom, spacing: ChatComposer.spacing) {
             Button(action: close) {

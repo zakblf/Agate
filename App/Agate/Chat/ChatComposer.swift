@@ -10,15 +10,13 @@ struct ChatComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     @Bindable var chat: ChatSession
-    /// A little taller in the middle of the page.
-    var isLarge = false
     @State private var field = ChatField.Handle()
 
     private var picker: MentionPicker { chat.picker }
     private var models: ModelPicker { chat.models }
 
     var body: some View {
-        let height: CGFloat = isLarge ? 44 : 36
+        let height = Self.height
         let shape = RoundedRectangle(cornerRadius: height / 2, style: .continuous)
         HStack(alignment: .bottom, spacing: Self.spacing) {
             ModelButton(picker: models, size: height)
@@ -92,6 +90,8 @@ struct ChatComposer: View {
     }
 
     static let spacing: CGFloat = 8
+    /// Of one line of text.
+    static let height: CGFloat = 36
 
     private func send() {
         picker.clear()
