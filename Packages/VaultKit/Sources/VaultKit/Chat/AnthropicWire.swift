@@ -125,10 +125,12 @@ enum AnthropicWire {
                 switch delta["type"]?.string {
                 case "text_delta":
                     let text = delta["text"]?.string ?? ""
-                    blocks[index]?["text"] = .string((blocks[index]?["text"]?.string ?? "") + text)
+                    let before = blocks[index]?["text"]?.string ?? ""
+                    blocks[index]?["text"] = .string(before + text)
                     return text.isEmpty ? [] : [.text(text)]
                 case "thinking_delta":
-                    blocks[index]?["thinking"] = .string((blocks[index]?["thinking"]?.string ?? "") + (delta["thinking"]?.string ?? ""))
+                    let before = blocks[index]?["thinking"]?.string ?? ""
+                    blocks[index]?["thinking"] = .string(before + (delta["thinking"]?.string ?? ""))
                 case "signature_delta":
                     blocks[index]?["signature"] = delta["signature"]
                 case "input_json_delta":
