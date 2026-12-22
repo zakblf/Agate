@@ -267,7 +267,7 @@ extension ChatSession {
         ]
         if !modelName.isEmpty { arguments["properties"] = ["model": .string(modelName)] }
         let result = try tools.call("create_note", arguments: .object(arguments))
-        guard let path = result["path"]?.string else { throw ChatError.badResponse }
+        guard let path = result["path"]?.string else { throw ChatError.badResponse("The note was not made.") }
         return path
     }
 
