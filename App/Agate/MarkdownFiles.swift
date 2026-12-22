@@ -73,7 +73,12 @@ struct MarkdownDefaultRow: View {
                 }
             }
         } label: {
-            Text("Open Markdown Files in Agate")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Open Markdown Files in Agate")
+                Text("A note of one of your vaults opens in it, from the Finder or Quick Look.")
+                    .font(Theme.small)
+                    .foregroundStyle(Theme.secondaryText)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             isDefault = MarkdownFiles.isDefault

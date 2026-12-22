@@ -26,10 +26,6 @@ struct AppCommands: Commands {
             SidebarCommand()
             ChatCommand()
         }
-        CommandGroup(replacing: .help) {
-            Button("Keyboard Shortcuts") { openWindow(id: ShortcutsView.windowID) }
-                .keyboardShortcut("/")
-        }
         CommandMenu("Go") {
             GoCommands()
         }

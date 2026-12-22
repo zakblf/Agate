@@ -19,22 +19,31 @@ extension SnapshotMode {
         try? await Task.sleep(for: .seconds(2))
         capture(window, to: output.appendingPathComponent("chat-1-empty.png"))
 
-        // Settings, pane by pane, in a window as the app's.
+        // Settings, the AI pane page by page, in a window as the app's.
         await captureSettings("settings-4-ai-empty", SettingsView(pane: .ai), model: model, output: output)
         let reference = previewModels()
         await captureSettings("settings-1-general", SettingsView(), model: model, output: output)
-        await captureSettings("settings-2-appearance", SettingsView(pane: .appearance), model: model, output: output)
-        await captureSettings("settings-3-security", SettingsView(pane: .security), model: model, output: output)
         await captureSettings("settings-5-ai", SettingsView(pane: .ai), model: model, output: output)
-        await captureSettings("settings-7-connections", SettingsView(pane: .connections), model: model, output: output)
-        await captureSettings("settings-8-claude-codex", SettingsView(pane: .connections, connection: .otherAI), model: model, output: output)
-        await captureSettings("settings-9-extension", SettingsView(pane: .connections, connection: .webExtension), model: model, output: output)
+        await captureSettings("settings-7-ai-add", SettingsView(pane: .ai, aiPage: .add), model: model, output: output)
+        await captureSettings("settings-8-ai-key", SettingsView(pane: .ai, aiPage: .form("openai")), model: model, output: output)
+        await captureSettings("settings-9-ai-source", SettingsView(pane: .ai, aiPage: .source("anthropic")), model: model, output: output)
+        await captureSettings("settings-10-ai-other-apps", SettingsView(pane: .ai, aiPage: .otherApps), model: model, output: output)
         settings.isOn = false
         await captureSettings("settings-6-ai-off", SettingsView(pane: .ai), model: model, output: output)
         settings.isOn = true
 
         try? await Task.sleep(for: .seconds(1))
         capture(window, to: output.appendingPathComponent("chat-5-suggestions.png"))
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        await captureSettings("settings-11-ai-dark", SettingsView(pane: .ai), model: model, output: output)
+        await captureSettings("settings-12-ai-add-dark", SettingsView(pane: .ai, aiPage: .add), model: model, output: output)
+        capture(window, to: output.appendingPathComponent("chat-12-suggestions-dark.png"))
+        windowModel.isChatWide = true
+        try? await Task.sleep(for: .seconds(2))
+        capture(window, to: output.appendingPathComponent("chat-13-empty-page-dark.png"))
+        windowModel.isChatWide = false
+        NSApp.appearance = NSAppearance(named: .aqua)
+        try? await Task.sleep(for: .seconds(1))
 
         let (conversation, changes) = sampleChat(model: reference)
         windowModel.chat.preview(conversation, pending: changes)

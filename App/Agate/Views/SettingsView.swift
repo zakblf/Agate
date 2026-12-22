@@ -1,31 +1,28 @@
 import SwiftUI
 import VaultKit
 
-/// Agate › Settings (⌘,), laid out as System Settings: a sidebar of five
+/// Agate › Settings (⌘,), laid out as System Settings: a sidebar of
 /// panes, each a list of groups in Apple's plain style, as Home: gray
-/// containers on the page's own color. General (the vaults, what opens at
-/// launch, Markdown files, the language), Appearance (the theme, the accent
-/// color, the text's size, the app's icon), Security (encryption, the app
-/// lock, privacy), AI (the chat and its models) and Connections (the
-/// browser extension, Claude and Codex), each connection on its own page.
-/// Only what is set is here: importing notes is in the File menu, the
-/// keyboard shortcuts in the Help menu. As the main window, the
+/// containers on the page's own color. General (the vaults with their
+/// iCloud state, what opens at launch, the language), Appearance (the
+/// theme, the accent color, the app's icon), the security of the open
+/// vault and the app lock, importing notes, the chat and its models, and the
+/// keyboard shortcuts. As the main window, the
 /// sidebar and the pane are one surface of the page's color, under a bar
 /// that is only that color too: no split view panel, no bar of its own.
 struct SettingsView: View {
     /// Not remembered: Settings always opens on General.
     @State private var pane: SettingsPane?
-    /// The connection whose page shows, over their list.
-    @State private var connection: Connection?
+    /// The page of the AI pane shown first, for screenshots.
+    private let aiPage: AIPage?
 
-    init(pane: SettingsPane = .general, connection: Connection? = nil) {
+    init(pane: SettingsPane = .general, aiPage: AIPage? = nil) {
         _pane = State(initialValue: pane)
-        _connection = State(initialValue: connection)
+        self.aiPage = aiPage
     }
 
     var body: some View {
         let shown = pane ?? .general
-        let isExtension = shown == .connections && connection == .webExtension
         HStack(spacing: 0) {
             // The selected pane on a pill of glass, as in the main sidebar.
             List(SettingsPane.allCases, selection: $pane) { option in
@@ -42,8 +39,10 @@ struct SettingsView: View {
                 case .general: GeneralPane()
                 case .appearance: AppearancePane()
                 case .security: SecurityPane()
-                case .ai: AIPane()
-                case .connections: ConnectionsPane(shown: $connection)
+                case .importing: ImportPane()
+                case .ai: AIPane(page: aiPage)
+                case .shortcuts: ShortcutsPane()
+                case .webExtension: WebExtensionPane()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -52,16 +51,12 @@ struct SettingsView: View {
         .background(Theme.page.ignoresSafeArea())
         .containerBackground(Theme.page, for: .window)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        // The extension's page holds its bases and the configuration side
+        // The extension's pane holds its bases and the configuration side
         // by side.
-        .frame(width: isExtension ? 920 : 700, height: isExtension ? 600 : 560)
-        .onChange(of: pane) { connection = nil }
+        .frame(width: shown == .webExtension ? 920 : 700, height: shown == .webExtension ? 600 : 560)
         // The window is kept when closed, so its state too: back to
         // General each time it closes, to open on it again.
-        .onDisappear {
-            pane = .general
-            connection = nil
-        }
+        .onDisappear { pane = .general }
         .onChange(of: SettingsRoute.shared.pane, initial: true) { _, asked in
             guard let asked else { return }
             pane = asked
@@ -80,7 +75,7 @@ final class SettingsRoute {
 }
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, appearance, security, ai, connections
+    case general, appearance, security, importing, ai, shortcuts, webExtension
 
     var id: Self { self }
 
@@ -89,8 +84,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general: String(localized: "General")
         case .appearance: String(localized: "Appearance")
         case .security: String(localized: "Security")
+        case .importing: String(localized: "Import")
         case .ai: String(localized: "AI")
-        case .connections: String(localized: "Connections")
+        case .shortcuts: String(localized: "Shortcuts")
+        case .webExtension: String(localized: "Web Extension")
         }
     }
 
@@ -99,8 +96,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .appearance: "paintpalette"
         case .security: "lock.shield"
+        case .importing: "square.and.arrow.down"
         case .ai: "sparkles"
-        case .connections: "puzzlepiece.extension"
+        case .shortcuts: "keyboard"
+        case .webExtension: "puzzlepiece.extension"
         }
     }
 }
@@ -183,10 +182,22 @@ private struct SettingsRowStyle: LabeledContentStyle {
     }
 }
 
+/// The symbol at the head of a pane's first group, in the text's color.
+private struct SettingsSymbol: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.title)
+            .foregroundStyle(Theme.secondaryText)
+            .frame(width: 36, height: 36)
+    }
+}
+
 // MARK: General
 
-/// The vaults in the list, each opening its own page; then what opens at
-/// launch, Markdown files and the language.
+/// The vaults in the list, each opening its own page, then what opens at
+/// launch, then the language.
 private struct GeneralPane: View {
     @Environment(AppModel.self) private var model
     /// The vault whose page shows, over the list.
@@ -199,19 +210,23 @@ private struct GeneralPane: View {
         } else {
             SettingsPage {
                 VaultList { shown = $0 }
-                SettingsGroup {
-                    if model.store != nil {
-                        LabeledContent("Reopen Last Session's Tabs") {
+                if model.store != nil {
+                    SettingsGroup(title: String(localized: "At Launch")) {
+                        LabeledContent {
                             Toggle("Reopen Last Session's Tabs", isOn: Binding(
                                 get: { model.restoresTabs }, set: { model.setRestoresTabs($0) }))
                                 .toggleStyle(.switch)
                                 .switchTint()
                                 .labelsHidden()
+                        } label: {
+                            Text("Reopen Last Session's Tabs")
                         }
                     }
-                    MarkdownDefaultRow()
-                    LanguageRow()
                 }
+                SettingsGroup(title: String(localized: "Markdown Files")) {
+                    MarkdownDefaultRow()
+                }
+                LanguageGroup()
             }
         }
     }
@@ -219,19 +234,23 @@ private struct GeneralPane: View {
 
 /// The language Agate shows. A new one takes effect at the next launch:
 /// Restart Now quits, saving everything, and opens Agate again.
-private struct LanguageRow: View {
+private struct LanguageGroup: View {
     @State private var language = AppLanguage.saved
     @State private var asksRestart = false
 
     var body: some View {
-        LabeledContent("Language") {
-            Picker(String(localized: "Language"), selection: $language) {
-                ForEach(AppLanguage.allCases) { option in
-                    Text(verbatim: option.name).tag(option)
+        SettingsGroup {
+            LabeledContent {
+                Picker(String(localized: "Language"), selection: $language) {
+                    ForEach(AppLanguage.allCases) { option in
+                        Text(verbatim: option.name).tag(option)
+                    }
                 }
+                .labelsHidden()
+                .fixedSize()
+            } label: {
+                Text("Language")
             }
-            .labelsHidden()
-            .fixedSize()
         }
         .onChange(of: language) { _, new in
             new.save()
@@ -245,7 +264,7 @@ private struct LanguageRow: View {
 }
 
 /// Every vault in one group, the open one checked, each a row that opens
-/// its page; then a menu to add one: new, opened, or made from notes.
+/// its page; then New Vault… and Open Vault….
 private struct VaultList: View {
     @Environment(AppModel.self) private var model
     let show: (UUID) -> Void
@@ -283,19 +302,22 @@ private struct VaultList: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOpen ? .isSelected : [])
             }
-            Menu {
-                Button("New Vault…") { VaultPanels.create(model) }
-                Button("Open Vault…") { VaultPanels.open(model) }
-                Button("Import Notes…") { model.leaveSettings { $0.showImportAssistant() } }
-                    .disabled(!model.isVaultOpen)
+            Button {
+                VaultPanels.create(model)
             } label: {
-                Label("Add Vault…", systemImage: "plus")
+                Label("New Vault…", systemImage: "plus")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(.rect)
             }
-            .menuStyle(.button)
             .buttonStyle(.plain)
-            .menuIndicator(.hidden)
+            Button {
+                VaultPanels.open(model)
+            } label: {
+                Label("Open Vault…", systemImage: "folder")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
         }
         .labelStyle(SettingsActionLabelStyle())
     }
@@ -435,22 +457,22 @@ private struct VaultPage: View {
 
 // MARK: Appearance
 
-/// The colors and the text's size, then the app's icon.
+/// The theme, the accent color and Boring Mode, then the app's icon.
 private struct AppearancePane: View {
     var body: some View {
         SettingsPage {
-            LookGroup()
+            ThemeGroup()
+            EditorGroup()
             AppIconGroup()
         }
     }
 }
 
-/// The theme, the accent color, Boring Mode and the size of the text.
-private struct LookGroup: View {
+private struct ThemeGroup: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        SettingsGroup {
+        SettingsGroup(title: String(localized: "Colors")) {
             @Bindable var model = model
             LabeledContent("Theme") {
                 CapsulePicker(
@@ -477,7 +499,6 @@ private struct LookGroup: View {
             } label: {
                 Text("Boring Mode")
             }
-            TextSizeRow()
         }
     }
 }
@@ -485,52 +506,53 @@ private struct LookGroup: View {
 /// The size of the notes' text, also set with ⌘+, ⌘− and ⌘0: a slider
 /// between a small and a large A, as in the system's own text size
 /// setting, its size in points, and a button back to 15 points.
-private struct TextSizeRow: View {
+private struct EditorGroup: View {
     var body: some View {
         let textSize = EditorTextSize.shared
-        LabeledContent {
-            HStack(spacing: 10) {
-                // Without a step, macOS draws no tick under the track;
-                // the size rounds itself to whole points.
-                Slider(
-                    value: Binding(
-                        get: { Double(textSize.size) },
-                        set: { textSize.size = CGFloat($0) }),
-                    in: Double(EditorTextSize.range.lowerBound)...Double(EditorTextSize.range.upperBound)
-                ) {
-                    Text("Text Size")
-                } minimumValueLabel: {
-                    Text(verbatim: "A").font(.system(size: 11))
-                } maximumValueLabel: {
-                    Text(verbatim: "A").font(.system(size: 17))
-                }
-                .labelsHidden()
-                .controlSize(.small)
-                .accentTint()
-                .frame(width: 200)
-                Text("\(Int(textSize.size)) pt")
-                    .monospacedDigit()
+        SettingsGroup(title: String(localized: "Editor")) {
+            LabeledContent {
+                HStack(spacing: 10) {
+                    // Without a step, macOS draws no tick under the track;
+                    // the size rounds itself to whole points.
+                    Slider(
+                        value: Binding(
+                            get: { Double(textSize.size) },
+                            set: { textSize.size = CGFloat($0) }),
+                        in: Double(EditorTextSize.range.lowerBound)...Double(EditorTextSize.range.upperBound)
+                    ) {
+                        Text("Text Size")
+                    } minimumValueLabel: {
+                        Text(verbatim: "A").font(.system(size: 11))
+                    } maximumValueLabel: {
+                        Text(verbatim: "A").font(.system(size: 17))
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .accentTint()
+                    .frame(width: 200)
+                    Text("\(Int(textSize.size)) pt")
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(minWidth: 40, alignment: .trailing)
+                    Button {
+                        textSize.reset()
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                    }
+                    .buttonStyle(.borderless)
                     .foregroundStyle(Theme.secondaryText)
-                    .frame(minWidth: 40, alignment: .trailing)
-                Button {
-                    textSize.reset()
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
+                    .help(String(localized: "Actual Size"))
+                    .accessibilityLabel(String(localized: "Actual Size"))
+                    .disabled(textSize.size == EditorTextSize.standard)
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(Theme.secondaryText)
-                .help(String(localized: "Actual Size"))
-                .accessibilityLabel(String(localized: "Actual Size"))
-                .disabled(textSize.size == EditorTextSize.standard)
+            } label: {
+                Text("Text Size")
             }
-        } label: {
-            Text("Text Size")
         }
     }
 }
 
-/// The Dock's icon: the accent's pebble, or one picked in the gallery,
-/// which shows only then.
+/// The Dock's icon: the accent's pebble, or one picked in the gallery.
 private struct AppIconGroup: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var colorScheme
@@ -542,12 +564,10 @@ private struct AppIconGroup: View {
                 set: { model.appIcon = $0 ? .matchingAccent : .pebble(AppIconOption.accent(model.accent).galleryTile(dark: colorScheme == .dark)) }))
                 .toggleStyle(.switch)
                 .switchTint()
-            if model.appIcon != .matchingAccent {
-                PebbleGallery(chosen: model.appIcon.icon(for: model.accent)) { option in
-                    model.appIcon = .pebble(option)
-                }
-                .frame(maxWidth: .infinity)
+            PebbleGallery(chosen: model.appIcon.icon(for: model.accent)) { option in
+                model.appIcon = .pebble(option)
             }
+            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -642,27 +662,42 @@ private struct SecurityPane: View {
     var body: some View {
         @Bindable var model = model
         SettingsPage {
-            SettingsGroup {
-                LabeledContent {
-                    if !model.isVaultOpen {
-                        EmptyView()
-                    } else if !model.isEncryptionSetUp {
+            SettingsGroup(title: String(localized: "Encryption")) {
+                HStack(spacing: 12) {
+                    SettingsSymbol(symbol: isOn ? "lock.shield.fill" : "lock.open.fill")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(Theme.bodySemibold)
+                        if !detail.isEmpty {
+                            Text(detail)
+                                .font(Theme.small)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if !model.isVaultOpen {
+                    EmptyView()
+                } else if !model.isEncryptionSetUp {
+                    LabeledContent {
                         Button("Turn On…") { model.leaveSettings { $0.sheet = .encryptionSetUp } }
-                    } else if !model.keyring.isEmpty {
-                        Button("Lock Everything Now") { model.lockNow() }
-                    } else {
-                        Text("On")
-                            .foregroundStyle(Theme.secondaryText)
+                    } label: {
+                        Text("Lock Notes and Bases")
                     }
-                } label: {
-                    Text("Encryption")
-                    Text(detail)
-                }
-                if model.isVaultOpen, model.isEncryptionSetUp {
-                    LabeledContent("Unlock on Another Device") {
+                } else {
+                    if !model.keyring.isEmpty {
+                        LabeledContent("Some locked notes are open") {
+                            Button("Lock Everything Now") { model.lockNow() }
+                        }
+                    }
+                    LabeledContent {
                         Button("Recovery Key…") { model.leaveSettings { $0.sheet = .recoveryEntry } }
+                    } label: {
+                        Text("Unlock on Another Device")
                     }
                 }
+            }
+
+            SettingsGroup(title: String(localized: "App Lock")) {
                 LabeledContent("Require Touch ID to Open Agate") {
                     Toggle("Require Touch ID to Open Agate", isOn: $model.requiresAppUnlock)
                         .toggleStyle(.switch)
@@ -688,9 +723,16 @@ private struct SecurityPane: View {
 
     private static let webImagesNote = String(localized: "A note from someone else can then see when you open it.")
 
+    private var isOn: Bool { model.isVaultOpen && model.isEncryptionSetUp }
+
+    private var title: String {
+        guard model.isVaultOpen else { return String(localized: "No vault open") }
+        return model.isEncryptionSetUp ? String(localized: "Encryption is on") : String(localized: "Encryption is off")
+    }
+
     private var detail: String {
         guard model.isVaultOpen else { return String(localized: "Open a vault to lock its notes.") }
-        guard model.isEncryptionSetUp else { return String(localized: "Locks the notes and bases you choose.") }
+        guard model.isEncryptionSetUp else { return "" }
         return model.keyring.isEmpty ? String(localized: "Locked notes open with Touch ID.") : String(localized: "Some locked notes are open.")
     }
 }
@@ -721,14 +763,93 @@ struct SyncLabel: View {
     }
 }
 
+// MARK: Import
+
+private struct ImportPane: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        SettingsPage {
+            SettingsGroup(title: String(localized: "Import")) {
+                LabeledContent {
+                    Button("Import Notes…") { model.leaveSettings { $0.showImportAssistant() } }
+                } label: {
+                    Text("Import Notes")
+                    Text("From Obsidian or a folder of notes. The original stays as it is.")
+                }
+                LabeledContent {
+                    Button("Convert…") { model.leaveSettings { $0.offerImport() } }
+                } label: {
+                    Text("Folders of This Vault")
+                    Text("Each one becomes a base.")
+                }
+            }
+            .disabled(!model.isVaultOpen)
+            if !model.isVaultOpen {
+                SettingsGroup {
+                    Text("Open a vault to import notes into it.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
 // MARK: AI
 
-/// The chat: whether there is one, the models it answers with, and whether
-/// its changes wait for the person. Off, the switch is alone.
+/// A page of the AI pane, opened over its list.
+enum AIPage: Equatable {
+    /// What can be added.
+    case add
+    /// Adding a provider: a preset's id, or `AddProviderForm.custom`.
+    case form(String)
+    /// What was added, by its id: an agent or a provider.
+    case source(String)
+    /// agate-mcp, for Claude and Codex in their own apps.
+    case otherApps
+}
+
+/// The chat: whether there is one, whether its changes wait for the person,
+/// and what it answers with, listed as the vaults are: the one in use
+/// checked, each opening its page, then Add Model…. Off, the switch is
+/// alone.
 private struct AIPane: View {
+    @State private var page: AIPage?
+
+    init(page: AIPage? = nil) {
+        _page = State(initialValue: page)
+    }
+
     var body: some View {
+        switch page {
+        case nil:
+            list
+        case .add:
+            SettingsPage {
+                back(to: nil)
+                AddModelGroups { page = $0 }
+            }
+        case .form(let choice):
+            SettingsPage {
+                back(to: .add)
+                SettingsGroup { AddProviderForm(choice: choice) { page = nil } }
+            }
+        case .source(let id):
+            SettingsPage {
+                back(to: nil)
+                ModelSourceGroups(id: id) { page = $0 }
+            }
+        case .otherApps:
+            SettingsPage {
+                back(to: nil)
+                OtherAppsGroups()
+            }
+        }
+    }
+
+    private var list: some View {
         @Bindable var settings = AISettings.shared
-        SettingsPage {
+        return SettingsPage {
             SettingsGroup {
                 LabeledContent {
                     Toggle("Use AI", isOn: $settings.isOn)
@@ -753,107 +874,229 @@ private struct AIPane: View {
                     }
                 }
             }
-            if settings.isOn { ModelsGroup() }
+            if settings.isOn {
+                SettingsGroup(title: String(localized: "Models")) {
+                    ForEach(settings.sources) { source in
+                        let isUsed = settings.model?.provider == source.id
+                        SettingsLinkRow(title: source.name, detail: isUsed ? settings.modelName ?? source.detail : source.detail,
+                                        isChecked: isUsed) { page = .source(source.id) }
+                    }
+                    Button {
+                        page = .add
+                    } label: {
+                        Label("Add Model…", systemImage: "plus")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .labelStyle(SettingsActionLabelStyle())
+                }
+                SettingsGroup {
+                    SettingsLinkRow(title: String(localized: "Use Agate from Claude or Codex")) { page = .otherApps }
+                }
+            }
         }
         .animation(Theme.quick, value: settings.isOn)
+        .task { await settings.loadModels() }
+    }
+
+    private func back(to previous: AIPage?) -> some View {
+        Button {
+            page = previous
+        } label: {
+            Label(previous == .add ? String(localized: "Add Model") : String(localized: "AI"), systemImage: "chevron.left")
+        }
+        .buttonBorderShape(.capsule)
     }
 }
 
-/// What the chat can answer with, in one list: the agents of this Mac and
-/// the providers added, then a menu to add another.
-private struct ModelsGroup: View {
-    /// The provider being added: a preset's id, or `AddProviderForm.custom`.
-    @State private var adding: String?
+/// A row that opens a page: its title, a second line in gray, a chevron.
+/// In a list with one in use, that one is checked, as the open vault is.
+private struct SettingsLinkRow: View {
+    let title: String
+    var detail: String?
+    /// Nil in a list where nothing is checked.
+    var isChecked: Bool?
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 10) {
+                if let isChecked {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .opacity(isChecked ? 1 : 0)
+                        .accessibilityHidden(!isChecked)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(isChecked == true ? Theme.bodySemibold : Theme.body)
+                    if let detail {
+                        Text(detail)
+                            .font(Theme.small)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.tertiaryText)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isChecked == true ? .isSelected : [])
+    }
+}
+
+/// What the chat can answer with once added: an agent of this Mac or a
+/// provider.
+private struct ModelSource: Identifiable {
+    let id: String
+    let name: String
+    let detail: String
+}
+
+private extension AISettings {
+    var sources: [ModelSource] {
+        agents.map { ModelSource(id: $0.id, name: $0.name, detail: $0.account) }
+            + providers.map { ModelSource(id: $0.id, name: $0.name, detail: detail(of: $0)) }
+    }
+
+    private func detail(of provider: ChatProvider) -> String {
+        if let error = modelErrors[provider.id] { return error }
+        guard let count = models[provider.id]?.count else { return provider.baseURL.host() ?? provider.baseURL.absoluteString }
+        return count == 1 ? String(localized: "1 model") : String(localized: "\(count) models")
+    }
+}
+
+private extension CLITool {
+    var account: String {
+        switch self {
+        case .claudeCode: String(localized: "Your Claude account")
+        case .codex: String(localized: "Your ChatGPT account")
+        }
+    }
+}
+
+/// What is not added yet, by how it is reached.
+private struct AddModelGroups: View {
+    let open: (AIPage?) -> Void
     /// The agent being looked for on this Mac.
     @State private var lookingFor: CLITool?
+    @State private var failed: CLITool?
     @State private var error: String?
 
     var body: some View {
         let settings = AISettings.shared
-        SettingsGroup(title: String(localized: "Models")) {
-            ForEach(settings.agents) { agent in
-                LabeledContent {
-                    Button("Remove") { settings.remove(agent) }
-                } label: {
-                    Text(verbatim: agent.name)
-                    Text(agent == .claudeCode ? "With your Claude account" : "With your ChatGPT account")
-                }
-            }
-            ForEach(settings.providers) { provider in
-                LabeledContent {
-                    Button("Remove") { settings.remove(provider) }
-                } label: {
-                    Text(verbatim: provider.name)
-                    Text(detail(of: provider))
-                }
-            }
-            if let adding {
-                AddProviderForm(choice: adding) { self.adding = nil }
-                    .id(adding)
-            } else {
-                LabeledContent {
-                    if lookingFor != nil {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        addMenu
-                    }
-                } label: {
-                    Text(isEmpty ? String(localized: "Connect a Model") : String(localized: "Another Model"))
-                    if let error {
-                        Text(error)
-                    } else if isEmpty {
-                        Text("Your Claude or ChatGPT account, an API key, or a server such as Ollama.")
-                    }
+        let agents = CLITool.allCases.filter { !settings.agents.contains($0) }
+        let presets = ChatProvider.presets.filter { settings.provider(id: $0.id) == nil }
+        if !agents.isEmpty {
+            SettingsGroup(title: String(localized: "With Your Account")) {
+                ForEach(agents) { agent in
+                    SettingsLinkRow(title: agent.name, detail: failed == agent ? error : agent.account) { add(agent) }
+                        .disabled(lookingFor != nil)
+                        .opacity(lookingFor == agent ? 0.5 : 1)
                 }
             }
         }
-    }
-
-    private var isEmpty: Bool {
-        AISettings.shared.agents.isEmpty && AISettings.shared.providers.isEmpty
-    }
-
-    private var addMenu: some View {
-        let settings = AISettings.shared
-        return Menu("Add") {
-            Section("With Your Account") {
-                ForEach(CLITool.allCases.filter { !settings.agents.contains($0) }) { agent in
-                    Button(agent.name) { add(agent) }
+        if !presets.isEmpty {
+            SettingsGroup(title: String(localized: "With an API Key")) {
+                ForEach(presets) { preset in
+                    SettingsLinkRow(title: preset.name) { open(.form(preset.id)) }
                 }
             }
-            Section("With an API Key") {
-                ForEach(ChatProvider.presets.filter { settings.provider(id: $0.id) == nil }) { preset in
-                    Button(preset.name) { startAdding(preset.id) }
-                }
-            }
-            Divider()
-            Button("Other Server…") { startAdding(AddProviderForm.custom) }
         }
-        .fixedSize()
-    }
-
-    private func startAdding(_ choice: String) {
-        error = nil
-        adding = choice
+        SettingsGroup {
+            SettingsLinkRow(title: String(localized: "Other Server…"),
+                            detail: String(localized: "Ollama, LM Studio or any server with OpenAI's API")) {
+                open(.form(AddProviderForm.custom))
+            }
+        }
     }
 
     /// Turns the agent on once it is found on this Mac.
     private func add(_ agent: CLITool) {
-        error = nil
+        failed = nil
         lookingFor = agent
         Task {
-            do { try await AISettings.shared.add(agent) } catch {
+            do {
+                try await AISettings.shared.add(agent)
+                open(nil)
+            } catch {
                 self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                failed = agent
             }
             lookingFor = nil
         }
     }
+}
 
-    private func detail(of provider: ChatProvider) -> String {
+/// The page of what was added: the model the chat takes from it, its key,
+/// and Remove.
+private struct ModelSourceGroups: View {
+    let id: String
+    let open: (AIPage?) -> Void
+
+    var body: some View {
         let settings = AISettings.shared
-        if let error = settings.modelErrors[provider.id] { return error }
-        guard let models = settings.models[provider.id] else { return provider.baseURL.host() ?? provider.baseURL.absoluteString }
-        return models.count == 1 ? String(localized: "1 model") : String(localized: "\(models.count) models")
+        if let source = settings.sources.first(where: { $0.id == id }) {
+            let models = settings.models[id] ?? []
+            let provider = settings.provider(id: id)
+            SettingsGroup(title: source.name) {
+                if models.isEmpty {
+                    Text(source.detail)
+                        .foregroundStyle(Theme.secondaryText)
+                } else {
+                    LabeledContent("Model") {
+                        Picker("Model", selection: model) {
+                            if model.wrappedValue == nil {
+                                Text("Not Used").tag(String?.none)
+                            }
+                            ForEach(models, id: \.id) { info in
+                                Text(verbatim: info.name).tag(String?.some(info.id))
+                            }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                }
+                if let provider, provider.needsKey, ChatProvider.presets.contains(where: { $0.id == id }) {
+                    LabeledContent("API Key") {
+                        Button("Change…") { open(.form(id)) }
+                    }
+                }
+            }
+            SettingsGroup {
+                LabeledContent {
+                    Button("Remove", role: .destructive) {
+                        if let provider {
+                            settings.remove(provider)
+                        } else if let agent = settings.agent(id: id) {
+                            settings.remove(agent)
+                        }
+                        open(nil)
+                    }
+                } label: {
+                    Text("Remove \(source.name)")
+                    if provider?.needsKey == true {
+                        Text("Its key is deleted from this Mac.")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The model the chat uses, when it is one of these.
+    private var model: Binding<String?> {
+        Binding {
+            let used = AISettings.shared.model
+            return used?.provider == id ? used?.model : nil
+        } set: { picked in
+            guard let picked else { return }
+            AISettings.shared.model = ChatModelRef(provider: id, model: picked)
+        }
     }
 }
 
@@ -949,96 +1192,6 @@ private struct AddProviderForm: View {
     ]
 }
 
-// MARK: Connections
-
-/// What works with Agate from outside it.
-enum Connection: Hashable, CaseIterable, Identifiable {
-    case webExtension, otherAI
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .webExtension: String(localized: "Web Extension")
-        case .otherAI: String(localized: "Claude and Codex")
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .webExtension: String(localized: "Save pages from your browser to a base.")
-        case .otherAI: String(localized: "Work on your notes from their own app.")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .webExtension: "safari"
-        case .otherAI: "sparkles"
-        }
-    }
-}
-
-/// The connections, one row each; a row opens its page. With AI off, that
-/// of the other AI apps is not there.
-private struct ConnectionsPane: View {
-    @Binding var shown: Connection?
-
-    var body: some View {
-        switch shown {
-        case .webExtension:
-            VStack(alignment: .leading, spacing: 0) {
-                back
-                    .padding(.horizontal, 20)
-                    .padding(.top, 20)
-                WebExtensionPane()
-            }
-        case .otherAI:
-            SettingsPage {
-                back
-                OtherAppsGroups()
-            }
-        case nil:
-            SettingsPage {
-                SettingsGroup {
-                    ForEach(Connection.allCases.filter { $0 != .otherAI || AISettings.shared.isOn }) { connection in
-                        Button {
-                            shown = connection
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: connection.symbol)
-                                    .foregroundStyle(Theme.secondaryText)
-                                    .frame(width: 20)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(connection.title)
-                                    Text(connection.detail)
-                                        .font(Theme.small)
-                                        .foregroundStyle(Theme.secondaryText)
-                                }
-                                Spacer(minLength: 8)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.tertiaryText)
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-    }
-
-    private var back: some View {
-        Button {
-            shown = nil
-        } label: {
-            Label("Connections", systemImage: "chevron.left")
-        }
-        .buttonBorderShape(.capsule)
-    }
-}
-
 /// agate-mcp, for an AI in another app (Claude, Codex) to work on the
 /// vault with Agate's tools (docs/mcp.md): installed once, then added to
 /// each app.
@@ -1053,7 +1206,7 @@ private struct OtherAppsGroups: View {
     static let install = "brew tap zakblf/agate https://github.com/zakblf/Agate\nbrew install --HEAD zakblf/agate/agate-mcp\n"
 
     var body: some View {
-        SettingsGroup(title: Connection.otherAI.title) {
+        SettingsGroup(title: String(localized: "Use Agate from Claude or Codex")) {
             LabeledContent {
                 HStack(spacing: 8) {
                     Button("Instructions") { NSWorkspace.shared.open(Self.instructions) }
@@ -1165,21 +1318,16 @@ private enum AIClient: String, CaseIterable, Identifiable {
 
 /// Every key Agate answers, by what it acts on. The keys are set where
 /// each command is made (`AppCommands`, `Tabs`, `MarkdownEditor`, the
-/// table and list views): a new one is added here too. In a window of its
-/// own, from the Help menu.
-struct ShortcutsView: View {
-    static let windowID = "shortcuts"
-
+/// table and list views): a new one is added here too.
+private struct ShortcutsPane: View {
     private static let groups: [(title: String, keys: [(String, String)])] = [
         (String(localized: "General"), [
             (String(localized: "Search notes and commands"), "⌘K"),
             (String(localized: "Settings"), "⌘,"),
-            (String(localized: "Keyboard Shortcuts"), "⌘/"),
             (String(localized: "Open Vault"), "⌘O"),
             (String(localized: "New Vault"), "⌥⌘N"),
             (String(localized: "Switch to vault 1 to 9"), "⌃1 … ⌃9"),
             (String(localized: "Show or hide the sidebar"), "⌃⌘S"),
-            (String(localized: "Show or hide the chat"), "⌘J"),
         ]),
         (String(localized: "Notes and Bases"), [
             (String(localized: "New Note"), "⌘N"),

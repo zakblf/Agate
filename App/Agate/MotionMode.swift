@@ -56,8 +56,15 @@ enum MotionMode {
             await film(window, "16-chat-page", seconds: 0.8, to: output)
             windowModel.isChatWide = false
             await film(window, "17-chat-back", seconds: 0.8, to: output)
+            windowModel.chat.startNew()
+            try? await Task.sleep(for: .milliseconds(500))
+            windowModel.isChatWide = true
+            await film(window, "19-chat-empty-page", seconds: 0.8, to: output)
+            windowModel.isChatWide = false
+            try? await Task.sleep(for: .milliseconds(500))
             windowModel.isChatVisible = false
             await film(window, "18-chat-close", seconds: 0.6, to: output)
+            windowModel.chat.preview(conversation, pending: changes)
             // The same without the filming, which slows them.
             for (name, change) in [("open", { windowModel.isChatVisible = true }),
                                    ("page", { windowModel.isChatWide = true }),

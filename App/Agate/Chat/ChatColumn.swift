@@ -41,9 +41,9 @@ private struct ChatRoom: View {
 
 /// The chat's card. Open as Page widens it over the whole page, from its
 /// left edge: its buttons stay under the pointer and its glass fades into
-/// the page's color. The conversation is laid out once for each width, each
-/// in its own place that never moves: one fades out, then the other fades
-/// in, so no line wraps again or shows twice on the way.
+/// the page's color. The field glides with it to the middle of the page,
+/// and the conversation with the field: laid out once for each width, one
+/// fades into the other, so no line wraps again on the way.
 private struct ChatPanel: View {
     @Environment(WindowModel.self) private var window
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,6 +55,7 @@ private struct ChatPanel: View {
         let isWide = window.isChatWide
         let room = max(fullWidth, window.chatWidth)
         let width = isWide ? room : window.chatWidth
+        let column = isWide ? min(room, ChatPanel.pageWidth) : window.chatWidth
         let shape = RoundedRectangle(cornerRadius: ChatPanel.radius, style: .continuous)
         ZStack(alignment: .topTrailing) {
             if isWide {
@@ -70,19 +71,8 @@ private struct ChatPanel: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     ChatHeader(chat: chat)
                         .frame(width: width)
-                    ZStack(alignment: .trailing) {
-                        if isWide {
-                            ChatContent(chat: chat)
-                                .frame(maxWidth: ChatPanel.pageWidth)
-                                .frame(width: room)
-                                .transition(ChatPanel.relay)
-                        } else {
-                            ChatContent(chat: chat)
-                                .frame(width: window.chatWidth)
-                                .transition(ChatPanel.relay)
-                        }
-                    }
-                    .frame(width: room, alignment: .trailing)
+                    ChatContent(chat: chat, isWide: isWide, width: column)
+                        .padding(.trailing, (width - column) / 2)
                 }
                 .mask(alignment: .trailing) { shape.frame(width: width) }
                 if !isWide {
@@ -126,10 +116,6 @@ private struct ChatPanel: View {
             .offset(x: -4)
     }
 
-    /// One conversation out, then the other in.
-    private static let relay = AnyTransition.asymmetric(
-        insertion: .opacity.animation(Theme.quick.delay(Theme.quickDuration)),
-        removal: .opacity.animation(Theme.quick))
     static let radius: CGFloat = 20
     /// From the window's edges.
     static let margin: CGFloat = 10
@@ -137,51 +123,89 @@ private struct ChatPanel: View {
     static let pageWidth: CGFloat = 640
 }
 
-/// The conversation, and where to write.
+/// The conversation, and where to write. Before the first question: beside
+/// the page, a few questions to start from right over the field; as the
+/// page, the field in its middle under a title, the questions under it.
 private struct ChatContent: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let chat: ChatSession
+    let isWide: Bool
+    let width: CGFloat
 
     var body: some View {
+        let isEmpty = chat.isEmpty && !chat.isRunning
+        let isReady = AISettings.shared.isReady
         VStack(spacing: 0) {
-            ChatBody(chat: chat)
+            ZStack(alignment: .bottom) {
+                Color.clear
+                if !isEmpty {
+                    ChatMessages(chat: chat)
+                        .frame(width: width)
+                        .id(isWide)
+                        .transition(Self.relay)
+                } else if !isReady {
+                    ConnectModel()
+                        .frame(maxHeight: .infinity)
+                        .transition(Self.relay)
+                } else if isWide {
+                    ChatTitle()
+                        .padding(.bottom, 20)
+                        .transition(Self.relay)
+                } else {
+                    Suggestions(chat: chat)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 8)
+                        .transition(Self.relay)
+                }
+            }
             ChatComposer(chat: chat)
                 .padding(.horizontal, 12)
                 .padding(.bottom, 12)
+            if isEmpty && isReady && isWide {
+                ZStack(alignment: .top) {
+                    Color.clear
+                    Suggestions(chat: chat)
+                        .padding(.horizontal, 12)
+                }
+                // The field a little above the middle.
+                .padding(.bottom, 80)
+                .transition(Self.relay)
+            }
         }
+        .frame(width: width)
+        .animation(reduceMotion ? nil : Theme.motion, value: isEmpty)
     }
-}
 
-/// The conversation, or before the first question what to start from.
-private struct ChatBody: View {
-    let chat: ChatSession
-
-    var body: some View {
-        if chat.isEmpty && !chat.isRunning {
-            ChatEmptyState(chat: chat)
-        } else {
-            ChatMessages(chat: chat)
-        }
-    }
+    /// One out, the other in while the field is on its way.
+    private static let relay = AnyTransition.asymmetric(
+        insertion: .opacity.animation(Theme.quick.delay(Theme.quickDuration / 2)),
+        removal: .opacity.animation(Theme.quick))
 }
 
 // MARK: Header
 
-/// The chat's name, a menu with the chats kept, Save as Note and Delete;
-/// then New Chat, Open as Page or back to the card, and Hide.
+/// The chat's name over the model that answers, a menu with that model,
+/// whether the AI reads what the window shows, the chats kept, Save as Note
+/// and Delete; then New Chat, Open as Page or back to the card, and Hide.
 private struct ChatHeader: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
-    let chat: ChatSession
+    @Bindable var chat: ChatSession
 
     var body: some View {
         HStack(spacing: 2) {
             Menu {
-                let chats = model.chats?.conversations ?? []
-                if chats.isEmpty {
-                    Text("No Chats Yet")
+                ModelMenu()
+                if let label = ChatSession.label(of: window) {
+                    Toggle(String(localized: "Include “\(label)”"), isOn: $chat.attachesContext)
                 }
-                ForEach(chats.prefix(20)) { conversation in
-                    Button(conversation.displayTitle) { chat.open(conversation) }
+                let chats = model.chats?.conversations ?? []
+                if !chats.isEmpty {
+                    Section(String(localized: "Chats")) {
+                        ForEach(chats.prefix(20)) { conversation in
+                            Button(conversation.displayTitle) { chat.open(conversation) }
+                        }
+                    }
                 }
                 Divider()
                 Button(String(localized: "Save as Note")) { chat.saveAsNote(in: model) }
@@ -192,20 +216,28 @@ private struct ChatHeader: View {
                 }
                 .disabled(chat.isEmpty)
             } label: {
-                HStack(spacing: 5) {
-                    Text(chat.isEmpty ? String(localized: "New Chat") : chat.conversation.displayTitle)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Theme.tertiaryText)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(chat.isEmpty ? String(localized: "New Chat") : chat.conversation.displayTitle)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Theme.tertiaryText)
+                    }
+                    if let name = AISettings.shared.modelName {
+                        Text(name)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                    }
                 }
                 .contentShape(.rect)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
-            .help(String(localized: "Chats"))
+            .help(String(localized: "Model and Chats"))
             .frame(maxWidth: .infinity, alignment: .leading)
             ChatIconButton(symbol: "square.and.pencil", help: String(localized: "New Chat")) {
                 chat.startNew()
@@ -224,7 +256,38 @@ private struct ChatHeader: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
-        .frame(height: 44)
+        .frame(height: 52)
+    }
+}
+
+/// The model the chat answers with, by provider.
+private struct ModelMenu: View {
+    var body: some View {
+        let settings = AISettings.shared
+        Menu(String(localized: "Model")) {
+            ForEach(settings.agents) { agent in
+                Section(agent.name) { models(of: agent.id) }
+            }
+            ForEach(settings.providers) { provider in
+                Section(provider.name) {
+                    if let error = settings.modelErrors[provider.id] {
+                        Text(error)
+                    }
+                    models(of: provider.id)
+                }
+            }
+        }
+        .disabled(settings.providers.isEmpty && settings.agents.isEmpty)
+    }
+
+    private func models(of provider: String) -> some View {
+        let settings = AISettings.shared
+        return ForEach(settings.models[provider] ?? [], id: \.id) { info in
+            let ref = ChatModelRef(provider: provider, model: info.id)
+            Toggle(info.name, isOn: Binding(
+                get: { settings.model == ref },
+                set: { if $0 { settings.model = ref } }))
+        }
     }
 }
 
@@ -256,80 +319,109 @@ private struct ChatIconButton: View {
 
 // MARK: Empty
 
-/// Before the first question: a title, one line, and a few questions in a
-/// grouped list; or, with no model set, the way to Settings › AI.
-private struct ChatEmptyState: View {
+/// Over the field in the middle of the page.
+private struct ChatTitle: View {
+    @Environment(WindowModel.self) private var window
+
+    var body: some View {
+        Text(window.selectedItem != nil ? String(localized: "Ask About This Note")
+             : window.selectedBase.map { String(localized: "Ask About \($0.name)") } ?? String(localized: "Ask About Your Notes"))
+            .font(.system(size: 24, weight: .semibold))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 24)
+    }
+}
+
+/// A few questions to start from, one plain row each: a symbol in gray and
+/// the question, a light fill under the pointer.
+private struct Suggestions: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
-    @Environment(\.openSettings) private var openSettings
     let chat: ChatSession
 
     var body: some View {
-        let settings = AISettings.shared
-        VStack(spacing: 4) {
-            Spacer()
-            if settings.isReady {
-                Text(window.selectedBase.map { String(localized: "Ask About \($0.name)") } ?? String(localized: "Ask About Your Notes"))
-                    .font(.system(size: 15, weight: .semibold))
-                Text("Ask a question or for a change. You approve every change.")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Theme.secondaryText)
-                    .multilineTextAlignment(.center)
-                GroupedList(count: suggestions.count) { index in
-                    Button {
-                        chat.draft = suggestions[index]
-                        chat.send(in: model, window: window)
-                    } label: {
-                        Text(suggestions[index])
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
+        VStack(spacing: 0) {
+            ForEach(suggestions, id: \.question) { symbol, question in
+                Row(symbol: symbol, question: question) {
+                    chat.draft = question
+                    chat.send(in: model, window: window)
                 }
-                .padding(.top, 14)
-            } else {
-                Text("Connect a Model to Start")
-                    .font(.system(size: 15, weight: .semibold))
-                Text("Your Claude or ChatGPT account, an API key, or a server such as Ollama.")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Theme.secondaryText)
-                    .multilineTextAlignment(.center)
-                Button(String(localized: "Open AI Settings")) {
-                    SettingsRoute.shared.pane = .ai
-                    openSettings()
-                }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .accentTint()
-                .padding(.top, 14)
             }
-            Spacer()
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var suggestions: [String] {
-        if let item = window.selectedItem {
+    private struct Row: View {
+        let symbol: String
+        let question: String
+        let ask: () -> Void
+        @State private var isHovered = false
+
+        var body: some View {
+            Button(action: ask) {
+                HStack(spacing: 10) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.tertiaryText)
+                        .frame(width: 16)
+                    Text(question)
+                        .font(.system(size: 13))
+                        .foregroundStyle(isHovered ? Color.primary : Theme.secondaryText)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: 8, style: .continuous))
+                .contentShape(.rect)
+                .onHover { isHovered = $0 }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var suggestions: [(symbol: String, question: String)] {
+        if window.selectedItem != nil {
             return [
-                String(localized: "Summarize “\(item.title)”"),
-                String(localized: "Which notes are like this one?"),
+                ("text.alignleft", String(localized: "Summarize this note")),
+                ("square.on.square", String(localized: "Which notes are like this one?")),
             ]
         }
         if let base = window.selectedBase {
             return [
-                String(localized: "Summarize what is in “\(base.name)”"),
-                String(localized: "Which notes here are missing a value?"),
-                String(localized: "Add a field that would help sort these notes"),
+                ("text.alignleft", String(localized: "Summarize \(base.name)")),
+                ("magnifyingglass", String(localized: "Which notes are missing a value?")),
+                ("tag", String(localized: "Add a field to sort these notes")),
             ]
         }
         return [
-            String(localized: "What did I write about this week?"),
-            String(localized: "Find notes I haven't touched in a month"),
+            ("calendar", String(localized: "What did I write about this week?")),
+            ("clock", String(localized: "Find notes I haven't touched in a month")),
         ]
+    }
+}
+
+/// With no model set, the way to Settings › AI.
+private struct ConnectModel: View {
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("Connect a Model to Start")
+                .font(.system(size: 15, weight: .semibold))
+            Text("Your Claude or ChatGPT account, an API key, or a server such as Ollama.")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+            Button(String(localized: "Open AI Settings")) {
+                SettingsRoute.shared.pane = .ai
+                openSettings()
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .accentTint()
+            .padding(.top, 14)
+        }
+        .padding(.horizontal, 24)
     }
 }
 
@@ -699,9 +791,9 @@ private struct ChangeLine: View {
 
 // MARK: Composer
 
-/// Where the question is written: one rounded field, the text on top; at
-/// its foot, what the window shows, sent with the question, then the model
-/// and Send, or Stop while the answer comes.
+/// Where the question is written: the text and Send, or Stop while the
+/// answer comes, in one rounded field. What the AI reads is in its
+/// placeholder; that and the model are set from the header's menu.
 private struct ChatComposer: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -709,33 +801,26 @@ private struct ChatComposer: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        VStack(spacing: 8) {
-            TextField(String(localized: "Ask anything"), text: $chat.draft, axis: .vertical)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(placeholder, text: $chat.draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13.5))
                 .lineLimit(1...8)
                 .focused($isFocused)
                 .onSubmit(send)
-                .padding(.horizontal, 6)
-            HStack(spacing: 8) {
-                if let label = ChatSession.label(of: window) {
-                    ContextChip(label: label, base: window.selectedItem == nil ? window.selectedBase : nil,
-                                isOn: $chat.attachesContext)
-                }
-                Spacer(minLength: 0)
-                ModelPicker()
-                if chat.isRunning {
-                    SendButton(symbol: "stop.fill", help: String(localized: "Stop"), isEnabled: true, action: chat.stop)
-                } else {
-                    SendButton(symbol: "arrow.up", help: String(localized: "Send"),
-                               isEnabled: AISettings.shared.isReady && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                               action: send)
-                }
+                .frame(minHeight: 26)
+            if chat.isRunning {
+                SendButton(symbol: "stop.fill", help: String(localized: "Stop"), isEnabled: true, action: chat.stop)
+            } else {
+                SendButton(symbol: "arrow.up", help: String(localized: "Send"),
+                           isEnabled: AISettings.shared.isReady && !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                           action: send)
             }
         }
-        .padding(.top, 10)
-        .padding([.horizontal, .bottom], 6)
+        .padding(.leading, 15)
+        .padding(.trailing, 7)
+        .padding(.vertical, 7)
         .background(Theme.inset, in: shape)
         .overlay(shape.strokeBorder(Theme.border, lineWidth: 0.5))
         .contentShape(.rect)
@@ -743,100 +828,15 @@ private struct ChatComposer: View {
         .onAppear { isFocused = true }
     }
 
+    /// What the AI reads with the question.
+    private var placeholder: String {
+        guard chat.attachesContext else { return String(localized: "Ask anything") }
+        if window.selectedItem != nil { return String(localized: "Ask about this note") }
+        return window.selectedBase.map { String(localized: "Ask about \($0.name)") } ?? String(localized: "Ask anything")
+    }
+
     private func send() {
         chat.send(in: model, window: window)
-    }
-}
-
-/// What the window shows, the base and its view or the note, sent with the
-/// question: a click leaves it out, another puts it back.
-private struct ContextChip: View {
-    let label: String
-    /// The base shown, for its icon; nil for a note.
-    let base: SidebarNode?
-    @Binding var isOn: Bool
-    @State private var isHovered = false
-
-    var body: some View {
-        Button {
-            isOn.toggle()
-        } label: {
-            HStack(spacing: 4) {
-                if !isOn {
-                    Image(systemName: "plus")
-                } else if let base {
-                    BaseIcon(base: base, size: 12)
-                } else {
-                    Image(systemName: "doc.text")
-                }
-                Text(label)
-                    .lineLimit(1)
-                if isOn {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(Theme.tertiaryText)
-                }
-            }
-            .font(.system(size: 11.5))
-            .foregroundStyle(isOn ? Theme.secondaryText : Theme.tertiaryText)
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(isHovered ? Theme.hover : isOn ? Theme.fill : .clear, in: .capsule)
-            .contentShape(.capsule)
-            .onHover { isHovered = $0 }
-        }
-        .buttonStyle(.plain)
-        .help(isOn ? String(localized: "The AI reads what this window shows. Click to leave it out.")
-                   : String(localized: "Click to let the AI read what this window shows."))
-    }
-}
-
-/// The model the chat answers with, by provider.
-private struct ModelPicker: View {
-    var body: some View {
-        let settings = AISettings.shared
-        Menu {
-            ForEach(settings.agents) { agent in
-                Section(agent.name) {
-                    ForEach(agent.models, id: \.id) { info in
-                        let ref = ChatModelRef(provider: agent.id, model: info.id)
-                        Toggle(info.name, isOn: Binding(
-                            get: { settings.model == ref },
-                            set: { if $0 { settings.model = ref } }))
-                    }
-                }
-            }
-            ForEach(settings.providers) { provider in
-                Section(provider.name) {
-                    if let error = settings.modelErrors[provider.id] {
-                        Text(error)
-                    }
-                    ForEach(settings.models[provider.id] ?? [], id: \.id) { info in
-                        let ref = ChatModelRef(provider: provider.id, model: info.id)
-                        Toggle(info.name, isOn: Binding(
-                            get: { settings.model == ref },
-                            set: { if $0 { settings.model = ref } }))
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 3) {
-                Text(settings.modelName ?? String(localized: "Pick a Model"))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
-            }
-            .font(.system(size: 11.5))
-            .foregroundStyle(Theme.secondaryText)
-            .frame(height: 24)
-            .contentShape(.rect)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help(String(localized: "Model"))
-        .disabled(settings.providers.isEmpty && settings.agents.isEmpty)
     }
 }
 
