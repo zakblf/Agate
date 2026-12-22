@@ -136,8 +136,8 @@ struct ModelList: View {
                         move: picker.move, pick: picker.pick, close: picker.close)
             filters
             list(sections)
-            if let model = AISettings.shared.model, let info = AISettings.shared.info(of: model), !info.efforts.isEmpty {
-                EffortPicker(model: model, info: info)
+            if let model = AISettings.shared.model, let info = AISettings.shared.info(of: model), info.efforts.count > 1 {
+                EffortSlider(model: model, info: info)
             }
         }
         .glassMenuPanel(width: width, radius: Self.radius)
@@ -337,77 +337,6 @@ private struct FilterButton: View {
         case .app: String(localized: "Apps on This Mac")
         case .api: String(localized: "API Keys")
         case .local: String(localized: "Local Models")
-        }
-    }
-}
-
-/// How hard the model in use thinks, all its levels side by side. None is
-/// chosen until the person picks one, unless the model says its own; the
-/// one picked, clicked again, goes back to that.
-private struct EffortPicker: View {
-    let model: ChatModelRef
-    let info: ChatModelInfo
-    @Namespace private var namespace
-
-    var body: some View {
-        let settings = AISettings.shared
-        let picked = settings.effort(of: model)
-        let shown = picked ?? info.defaultEffort
-        SegmentLayout {
-            ForEach(info.efforts, id: \.self) { effort in
-                let isOn = effort == shown
-                Button {
-                    withAnimation(Theme.motion) { settings.setEffort(effort == picked ? nil : effort, of: model) }
-                } label: {
-                    Text(ModelList.title(ofEffort: effort))
-                        .font(.system(size: 12.5, weight: .medium))
-                        .lineLimit(1)
-                        .padding(.horizontal, 4)
-                        .foregroundStyle(isOn ? .primary : .secondary)
-                        .frame(minWidth: 0, maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background {
-                            if isOn { ChosenPill().matchedGeometryEffect(id: "effort", in: namespace) }
-                        }
-                        .contentShape(.capsule)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Theme.fill, in: .capsule)
-        .help(String(localized: "How hard \(info.name) thinks before it answers"))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(String(localized: "Effort"))
-        // Another model has its own levels: they don't slide to its.
-        .id(model)
-    }
-}
-
-/// Segments in a row, all as wide while their names fit; else each as wide
-/// as its name, with an equal share of what is left. Codex has up to six.
-private struct SegmentLayout: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let width = sizes.reduce(0) { $0 + $1.width }
-        return CGSize(width: proposal.width ?? width, height: sizes.map(\.height).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var widths = subviews.map { $0.sizeThatFits(.unspecified).width }
-        guard let widest = widths.max() else { return }
-        let share = bounds.width / CGFloat(widths.count)
-        if widest <= share {
-            widths = widths.map { _ in share }
-        } else {
-            let rest = (bounds.width - widths.reduce(0, +)) / CGFloat(widths.count)
-            widths = widths.map { max(0, $0 + rest) }
-        }
-        var x = bounds.minX
-        for (subview, width) in zip(subviews, widths) {
-            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
-            x += width
         }
     }
 }

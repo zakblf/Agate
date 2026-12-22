@@ -84,6 +84,14 @@ extension SnapshotMode {
             windowModel.chat.models.filter = .app
             AISettings.shared.model = ChatModelRef(provider: CLITool.codex.id, model: "gpt-6.3-astra")
             await shoot("chat-22-models-levels-\(mode)")
+            // As the name of the level changes.
+            AISettings.shared.setEffort("max", of: ChatModelRef(provider: CLITool.codex.id, model: "gpt-6.3-astra"))
+            try? await Task.sleep(for: .milliseconds(120))
+            capture(window, to: output.appendingPathComponent("chat-23-effort-changing-\(mode).png"))
+            AISettings.shared.setEffort(nil, of: ChatModelRef(provider: CLITool.codex.id, model: "gpt-6.3-astra"))
+            // Claude Code doesn't say its own.
+            AISettings.shared.model = ChatModelRef(provider: CLITool.claudeCode.id, model: "fable")
+            await shoot("chat-24-effort-auto-\(mode)")
             AISettings.shared.model = reference
             windowModel.chat.models.close()
             windowModel.chat.history.toggle()
