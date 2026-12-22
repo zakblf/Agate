@@ -276,6 +276,7 @@ struct ModelList: View {
         case "high": String(localized: "High")
         case "xhigh": String(localized: "Extra")
         case "max": String(localized: "Max")
+        case "ultra": String(localized: "Ultra")
         default: effort.capitalized
         }
     }
@@ -325,7 +326,7 @@ private struct FilterButton: View {
         case .favorites: "star"
         case .app: "apple.terminal"
         case .api: "key"
-        case .local: "laptopcomputer"
+        case .local: "cpu"
         }
     }
 
@@ -352,7 +353,7 @@ private struct EffortPicker: View {
         let settings = AISettings.shared
         let picked = settings.effort(of: model)
         let shown = picked ?? info.defaultEffort
-        HStack(spacing: 0) {
+        SegmentLayout {
             ForEach(info.efforts, id: \.self) { effort in
                 let isOn = effort == shown
                 Button {
@@ -361,9 +362,9 @@ private struct EffortPicker: View {
                     Text(ModelList.title(ofEffort: effort))
                         .font(.system(size: 12.5, weight: .medium))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 4)
                         .foregroundStyle(isOn ? .primary : .secondary)
-                        .frame(maxWidth: .infinity)
+                        .frame(minWidth: 0, maxWidth: .infinity)
                         .frame(height: 28)
                         .background {
                             if isOn { ChosenPill().matchedGeometryEffect(id: "effort", in: namespace) }
@@ -381,5 +382,32 @@ private struct EffortPicker: View {
         .accessibilityLabel(String(localized: "Effort"))
         // Another model has its own levels: they don't slide to its.
         .id(model)
+    }
+}
+
+/// Segments in a row, all as wide while their names fit; else each as wide
+/// as its name, with an equal share of what is left. Codex has up to seven.
+private struct SegmentLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let width = sizes.reduce(0) { $0 + $1.width }
+        return CGSize(width: proposal.width ?? width, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var widths = subviews.map { $0.sizeThatFits(.unspecified).width }
+        guard let widest = widths.max() else { return }
+        let share = bounds.width / CGFloat(widths.count)
+        if widest <= share {
+            widths = widths.map { _ in share }
+        } else {
+            let rest = (bounds.width - widths.reduce(0, +)) / CGFloat(widths.count)
+            widths = widths.map { max(0, $0 + rest) }
+        }
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths) {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width
+        }
     }
 }

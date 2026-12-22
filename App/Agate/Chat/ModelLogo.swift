@@ -58,7 +58,7 @@ struct ModelLogo: View {
 }
 
 /// Where a model's answers come from: a prompt for an app of this Mac, a
-/// key for a service, a Mac for a server of the person's. The one place
+/// key for a service, a chip for a server of the person's. The one place
 /// with several colors, as the logos it goes with: the soft and the deep
 /// tones of Agate's Lilac, Honey and Ash.
 private struct KindDisc: View {
@@ -109,8 +109,15 @@ private struct KindSymbol: Shape {
             path.addLine(to: CGPoint(x: 15.9, y: 9.9))
             path = path.strokedPath(StrokeStyle(lineWidth: 2.7, lineCap: .round, lineJoin: .round))
         case .local:
-            path.addRoundedRect(in: CGRect(x: 4, y: 4, width: 12, height: 8.8), cornerSize: CGSize(width: 1.9, height: 1.9))
-            path.addRoundedRect(in: CGRect(x: 1.5, y: 14.6, width: 17, height: 2.1), cornerSize: CGSize(width: 1.05, height: 1.05))
+            for pin in [7.6, 12.4] {
+                path.move(to: CGPoint(x: pin, y: 2.6))
+                path.addLine(to: CGPoint(x: pin, y: 17.4))
+                path.move(to: CGPoint(x: 2.6, y: pin))
+                path.addLine(to: CGPoint(x: 17.4, y: pin))
+            }
+            let body = Path(roundedRect: CGRect(x: 4.6, y: 4.6, width: 10.8, height: 10.8), cornerRadius: 2.5)
+            let core = Path(roundedRect: CGRect(x: 7.9, y: 7.9, width: 4.2, height: 4.2), cornerRadius: 1.1)
+            path = path.strokedPath(StrokeStyle(lineWidth: 1.9, lineCap: .round)).union(body).subtracting(core)
         }
         return path.applying(CGAffineTransform(scaleX: rect.width / 20, y: rect.height / 20).translatedBy(x: rect.minX, y: rect.minY))
     }

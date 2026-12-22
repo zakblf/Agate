@@ -70,6 +70,14 @@ extension SnapshotMode {
             await shoot("chat-19-models-api-\(mode)")
             windowModel.chat.models.query = "opus"
             await shoot("chat-20-models-search-\(mode)")
+            windowModel.chat.models.query = ""
+            windowModel.chat.models.filter = .local
+            await shoot("chat-21-models-local-\(mode)")
+            // Codex has the most levels.
+            windowModel.chat.models.filter = .app
+            AISettings.shared.model = ChatModelRef(provider: CLITool.codex.id, model: "gpt-6.3-astra")
+            await shoot("chat-22-models-levels-\(mode)")
+            AISettings.shared.model = reference
             windowModel.chat.models.close()
             windowModel.chat.history.toggle()
             await shoot("chat-16-history-\(mode)")
@@ -137,14 +145,16 @@ extension SnapshotMode {
         let ollama = ChatProvider(id: "custom-preview", name: "Ollama", format: .openAI,
                                   baseURL: URL(string: "http://localhost:11434/v1")!, needsKey: false)
         let levels = ["low", "medium", "high", "xhigh", "max"]
-        func model(_ id: String, _ name: String, isDefault: Bool = false) -> ChatModelInfo {
-            ChatModelInfo(id: id, name: name, efforts: levels, isDefault: isDefault)
+        func model(_ id: String, _ name: String, more: [String] = [], isDefault: Bool = false) -> ChatModelInfo {
+            ChatModelInfo(id: id, name: name, efforts: levels + more, defaultEffort: more.isEmpty ? nil : "low", isDefault: isDefault)
         }
         let reference = ChatModelRef(provider: CLITool.claudeCode.id, model: "opus")
         AISettings.shared.preview(
             providers: [anthropic, ollama], apps: [.claudeCode, .codex],
             models: [CLITool.claudeCode.id: [model("opus", "Opus 5.6", isDefault: true), model("fable", "Fable 5.2"),
                                              model("sonnet", "Sonnet 5.6"), model("haiku", "Haiku 5.5")],
+                     CLITool.codex.id: [model("gpt-6.3-astra", "GPT-6.3-Astra", more: ["ultra", "persistent"], isDefault: true),
+                                        model("gpt-6.2-sol", "GPT-6.2-Sol", more: ["ultra"])],
                      anthropic.id: [model("claude-opus-5-6", "Claude Opus 5.6"), model("claude-haiku-5-5", "Claude Haiku 5.5")],
                      ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")]],
             model: reference,
