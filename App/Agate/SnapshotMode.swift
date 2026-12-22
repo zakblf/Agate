@@ -113,6 +113,11 @@ enum SnapshotMode {
             model.selectedItemID = item.id
         }
         try? await Task.sleep(for: .seconds(2))
+        // The chat's set alone, when asked.
+        if env["AGATE_SNAPSHOT_CHAT"] != nil {
+            await captureChat(window, windowModel: windowModel, model: model, output: output)
+            exit(0)
+        }
         capture(window, to: output.appendingPathComponent("1-note-light.png"))
 
         NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -489,7 +494,7 @@ enum SnapshotMode {
 
     /// Asks the window server for the window as it is on screen, Liquid
     /// Glass included; falls back to drawing the views when that fails.
-    private static func capture(_ window: NSWindow, to url: URL) {
+    static func capture(_ window: NSWindow, to url: URL) {
         try? FileManager.default.removeItem(at: url)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")

@@ -78,9 +78,26 @@ final class AISettings {
         providers.first { $0.id == id }
     }
 
+    #if DEBUG || SCRIPTED_RUNS
+    /// For screenshots: providers and agents as if added, no key asked.
+    @ObservationIgnored var isPreview = false
+
+    func preview(providers: [ChatProvider], agents: [CLITool], models: [String: [ChatModelInfo]], model: ChatModelRef?) {
+        isPreview = true
+        self.providers = providers
+        self.agents = agents
+        self.models = models
+        for agent in agents { self.models[agent.id] = agent.models }
+        self.model = model
+    }
+    #endif
+
     /// Whether the chat has a model to answer with.
     var isReady: Bool {
         guard let model else { return false }
+        #if DEBUG || SCRIPTED_RUNS
+        if isPreview { return true }
+        #endif
         if agent(id: model.provider) != nil { return true }
         guard let provider = provider(id: model.provider) else { return false }
         return !provider.needsKey || ChatKeychain.hasKey(for: provider.id)

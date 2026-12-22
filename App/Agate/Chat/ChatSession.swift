@@ -138,6 +138,16 @@ final class ChatSession {
         }
     }
 
+    #if DEBUG || SCRIPTED_RUNS
+    /// For screenshots: a chat shown as if it had been had.
+    func preview(_ conversation: ChatConversation, pending: [ProposedChange] = [], draft: String = "") {
+        self.conversation = conversation
+        self.pending = pending
+        self.draft = draft
+        pendingMessage = conversation.messages.last?.id
+    }
+    #endif
+
     /// Stops the answer being written. What came already stays.
     func stop() {
         agentEdits = nil
