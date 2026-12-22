@@ -79,6 +79,8 @@ struct EffortSlider: View {
             }
             Capsule()
                 .fill(.white)
+                // Without it, the knob is lost on a light panel.
+                .strokeBorder(.black.opacity(0.1), lineWidth: 0.5)
                 .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
                 .frame(width: Self.knob.width, height: Self.knob.height)
                 .scaleEffect(held == nil ? 1 : 1.12)
