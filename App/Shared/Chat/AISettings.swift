@@ -192,6 +192,8 @@ final class AISettings {
     /// Asks each app and provider for its models, all at once, once since
     /// Agate opened: what they offer changes, and by account.
     func loadModels() async {
+        // Off, nothing is asked of anyone.
+        guard isOn else { return }
         #if DEBUG || SCRIPTED_RUNS
         if isPreview { return }
         #endif
@@ -303,7 +305,7 @@ final class AISettings {
     }
 
     func lookForApps() async {
-        guard findsApps, !isLooking else { return }
+        guard isOn, findsApps, !isLooking else { return }
         #if DEBUG || SCRIPTED_RUNS
         if isPreview { return }
         #endif

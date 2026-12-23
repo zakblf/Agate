@@ -890,9 +890,10 @@ private struct AIPane: View {
         .animation(Theme.quick, value: entry?.source.id)
         .glassMenu(menu)
         .onChange(of: settings.isOn) { close() }
-        .task { await settings.lookForApps() }
-        // Again when one is turned on: its models were not asked while off.
-        .task(id: settings.sources) { await settings.loadModels() }
+        // Again when AI, or one of them, is turned on: nothing was asked while
+        // it was off.
+        .task(id: settings.isOn) { await settings.lookForApps() }
+        .task(id: settings.isOn ? settings.sources : []) { await settings.loadModels() }
         .sheet(item: $asking) { asking in
             switch asking {
             case .find: FindAppsSheet()

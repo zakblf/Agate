@@ -19,8 +19,9 @@ struct AISettingsSections: View {
         .listRowBackground(Theme.card)
         .onChange(of: settings.isOn) { close() }
         .onDisappear(perform: close)
-        // Again when one is turned on: its models were not asked while off.
-        .task(id: settings.sources) { await settings.loadModels() }
+        // Again when AI, or one of them, is turned on: nothing was asked while
+        // it was off.
+        .task(id: settings.isOn ? settings.sources : []) { await settings.loadModels() }
         .alert(
             "Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
             presenting: removing
