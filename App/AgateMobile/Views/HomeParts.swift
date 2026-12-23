@@ -132,7 +132,7 @@ struct HomeSkeleton: View {
                 }
                 .padding(.leading, HomeLook.inset)
                 // The last one leaves the screen, as the notes do.
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
             } else {
                 HStack(alignment: .top, spacing: 12) {

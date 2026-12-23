@@ -39,6 +39,8 @@ struct TabsPage: View {
             .onAppear { reader.scrollTo(pages.activeID) }
         }
         .background(Theme.page)
+        // The page's own width, not the cards', which follow it.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 

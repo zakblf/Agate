@@ -99,6 +99,8 @@ private struct HomePage: View {
             }
         }
         .background(Theme.page)
+        // The page's own width, not the folders', which follow it.
+        .frame(minWidth: 0, maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
