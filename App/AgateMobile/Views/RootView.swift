@@ -5,16 +5,17 @@ import VaultKit
 enum AppTab: Hashable {
     case home
     case bases
+    case chat
     case search
 }
 
 /// The welcome screen until a vault is open, then the tab bar: Home,
-/// Bases and Search. A note is made in its base, from the base's +.
+/// Bases, Chat and Search. A note is made in its base, from the base's +.
 struct RootView: View {
     @Environment(MobileModel.self) private var model
     @State private var tab = SnapshotMode.tab
     /// The tab search was opened from, shown blurred behind it.
-    @State private var lastPage = SnapshotMode.tab == .bases ? AppTab.bases : .home
+    @State private var lastPage = SnapshotMode.basesPath.isEmpty ? AppTab.home : .bases
 
     var body: some View {
         let promptTitle = model.encryptionPrompt == .enterRecoveryKey ? String(localized: "Recovery Key Needed") : String(localized: "Encryption Is Off")
@@ -47,14 +48,13 @@ struct RootView: View {
             if locked {
                 model.showsSettings = false
                 model.showsRecoveryEntry = false
-                model.showsChat = false
             }
         }
         .overlay(alignment: .top) {
             ConflictBanner()
         }
         // Over the tab bar.
-        .modifier(ToastOverlay())
+        .modifier(ToastOverlay(isOverChat: tab == .chat))
         .modifier(ErrorAlert())
         .modifier(BasePrompts())
         .alert(
@@ -82,9 +82,6 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { model.showsSettings }, set: { model.showsSettings = $0 })) {
             SettingsScreen()
         }
-        .sheet(isPresented: Binding(get: { model.showsChat }, set: { model.showsChat = $0 })) {
-            ChatSheet()
-        }
         .sheet(isPresented: Binding(get: { model.showsRecoveryEntry }, set: { model.showsRecoveryEntry = $0 })) {
             RecoveryKeyEntry()
         }
@@ -97,7 +94,7 @@ struct RootView: View {
     }
 }
 
-/// The tabs of the open vault, and the way to the chat over their bar.
+/// The tabs of the open vault; the chat's while AI is on.
 private struct MainTabs: View {
     @Environment(MobileModel.self) private var model
     @Binding var tab: AppTab
@@ -105,11 +102,10 @@ private struct MainTabs: View {
     @Binding var lastPage: AppTab
     @State private var home = Router()
     @State private var bases = Router(path: SnapshotMode.basesPath)
+    @State private var chat = Router()
     @State private var search = Router()
 
     var body: some View {
-        // Search has its own row in the bar's place.
-        let showsChatBar = AISettings.shared.isOn && !(tab == .search && search.path.isEmpty)
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house", value: AppTab.home) {
                 HomeTab(router: home)
@@ -117,20 +113,29 @@ private struct MainTabs: View {
             Tab("Bases", systemImage: "square.stack.3d.up", value: AppTab.bases) {
                 BasesTab(router: bases)
             }
+            if AISettings.shared.isOn {
+                Tab("Chat", systemImage: "sparkles", value: AppTab.chat) {
+                    ChatTab(router: chat)
+                }
+            }
             Tab(value: AppTab.search, role: .search) {
                 SearchTab(behind: lastPage, router: search) { tab = lastPage }
             }
         }
         .tabViewSearchActivation(.searchTabSelection)
-        .tabBarMinimizeBehavior(showsChatBar ? .onScrollDown : .automatic)
-        .modifier(ChatAccessory(isShown: showsChatBar))
         .onChange(of: tab, initial: true) { _, tab in
             model.router = switch tab {
             case .home: home
             case .bases: bases
+            // About what the tab before it shows.
+            case .chat: model.router ?? (lastPage == .bases ? bases : home)
             case .search: search
             }
+            model.chatRouter = chat
             if tab != .search { lastPage = tab }
+        }
+        .onChange(of: AISettings.shared.isOn) { _, isOn in
+            if !isOn, tab == .chat { tab = .home }
         }
         // A note "Agate" in Share saved opens on Home.
         .onChange(of: model.openRequest) { _, path in

@@ -29,8 +29,7 @@ enum ScriptedRun {
 /// icon), `lock`, `import` (an import's report), `conflict` (the banner),
 /// `welcome`, and the chat over Reads: `chat` (empty), `chat-none` (no
 /// model), `chat-answer`, `chat-mention`, `chat-shortcuts`, `chat-models`,
-/// `chat-history`, `chat-edit`, `chat-bar` (the way to it) and
-/// `settings-ai`.
+/// `chat-history`, `chat-edit` and `settings-ai`.
 enum SnapshotMode {
     /// The screen asked for; nil in a normal launch.
     static let screen: String? = {
@@ -73,8 +72,9 @@ enum SnapshotMode {
             Scene(tab: .bases, path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
         case "options":
             Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [])
-        case let name where name.hasPrefix("chat"):
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "table"))
+        case let name where name.hasPrefix("chat") || name == "settings-ai":
+            // Its tab, about what Bases shows.
+            Scene(tab: .chat, path: [.base("Reads")], view: (base: "Reads", id: "table"))
         case "options-fields":
             Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [.fields])
         default:
@@ -163,11 +163,9 @@ enum SnapshotMode {
             ] : [:],
             model: hasModels ? opus : nil, favorites: hasModels ? [opus] : [], efforts: hasModels ? [opus: "high"] : [:])
         if screen.hasPrefix("settings") {
-            model.showsChat = true
             model.showsAISettings = true
             return
         }
-        model.showsChat = screen != "chat-bar"
         try? await Task.sleep(for: .seconds(2))
         switch screen {
         case "chat-answer":
@@ -184,7 +182,7 @@ enum SnapshotMode {
             model.chats?.conversations.forEach { model.chats?.delete($0.id) }
             ChatSamples.chats().forEach { model.chats?.save($0) }
             if let first = model.chats?.conversations.first { chat.open(first) }
-            chat.showAll()
+            model.chatRouter?.open(.chats)
         case "chat-edit":
             chat.edit(ChatShortcut(title: "Five Stars", question: "Which books of @This did I rate five stars?"))
         default:

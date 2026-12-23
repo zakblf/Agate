@@ -10,8 +10,8 @@ extension MobileModel {
     /// and for what is locked, which no AI reads.
     var chatMention: ChatMention? { chatPages.last?.mention }
 
-    /// The bases and notes the tab in front went through, the last one
-    /// shown.
+    /// The bases and notes the page the chat is about went through, the
+    /// last one shown.
     private var chatPages: [MentionPicker.Option] {
         guard let store else { return [] }
         return (router?.path ?? []).compactMap { route in
@@ -26,6 +26,8 @@ extension MobileModel {
                       node(id: (path as NSString).deletingLastPathComponent)?.kind == .base else { return nil }
                 return MentionPicker.Option(
                     mention: ChatMention(id: path, name: store.title(of: url), isBase: false), icon: .symbol(kind.symbol))
+            case .chats:
+                return nil
             }
         }
     }
@@ -53,10 +55,9 @@ extension MobileModel {
         }
     }
 
-    /// Shows a note in the tab in front, the chat out of its way.
+    /// Shows a note over the chat, which Back returns to.
     private func openFromChat(_ path: String) {
-        showsChat = false
-        if router?.path.last != .note(path) { router?.open(.note(path)) }
+        if chatRouter?.path.last != .note(path) { chatRouter?.open(.note(path)) }
     }
 
     /// Deletes a chat, a new one in its place where it showed; Undo puts it

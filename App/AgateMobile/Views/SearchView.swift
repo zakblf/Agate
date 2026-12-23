@@ -67,10 +67,10 @@ struct SearchTab: View {
         ZStack {
             Theme.page
             Group {
-                if behind == .bases {
-                    BasesPage()
-                } else {
-                    HomePage()
+                switch behind {
+                case .bases: BasesPage()
+                case .chat: EmptyView()
+                default: HomePage()
                 }
             }
             .environment(Router())

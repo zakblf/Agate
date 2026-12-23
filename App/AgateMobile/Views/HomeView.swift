@@ -5,6 +5,8 @@ import VaultKit
 enum Route: Hashable {
     case base(String)
     case note(String)
+    /// Every chat, from the Chat tab.
+    case chats
 }
 
 /// The navigation path of one tab, shared with the rows that push.
@@ -29,6 +31,7 @@ extension View {
             switch route {
             case .base(let id): BaseScreen(baseID: id)
             case .note(let path): NoteScreen(path: path)
+            case .chats: ChatHistoryScreen()
             }
         }
     }

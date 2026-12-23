@@ -71,14 +71,16 @@ final class MobileModel {
         didSet { VaultList.save(vaults) }
     }
     var currentVaultID: UUID?
-    /// The chat, the vault's chats, and whether they show over the page.
+    /// The chat, and the vault's chats.
     let chat = ChatSession()
     private(set) var chats: ChatLibrary?
-    var showsChat = false
     /// Settings › AI, opened from the chat to connect a model.
     var showsAISettings = false
-    /// Where the tab in front is.
+    /// Where the page the chat is about is: the tab in front, or the one
+    /// before the chat's.
     var router: Router?
+    /// Where the chat's own tab is.
+    var chatRouter: Router?
     /// The bases and notes renamed or moved since the vault opened.
     var moves: [(old: String, new: String)] = []
     /// A note to show on Home, by its path: one "Agate" in Share saved
@@ -246,7 +248,7 @@ final class MobileModel {
         store = nil
         session = nil
         // The vault's chats go with it.
-        showsChat = false
+        router = nil
         chat.startNew()
         chats = nil
         moves = []

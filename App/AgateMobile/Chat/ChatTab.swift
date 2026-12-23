@@ -1,88 +1,44 @@
 import SwiftUI
 import VaultKit
 
-/// The way to the chat, over the tab bar while AI is on: it names what is
-/// open, and shrinks beside the tabs as the page scrolls.
-struct ChatAccessory: ViewModifier {
-    let isShown: Bool
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.1, *) {
-            content.tabViewBottomAccessory(isEnabled: isShown) { ChatBar() }
-        } else if isShown {
-            content.tabViewBottomAccessory { ChatBar() }
-        } else {
-            content
-        }
-    }
-}
-
-private struct ChatBar: View {
+/// The chat, a page of its own beside Home and Bases: what was asked and
+/// answered, then where to write. Before the first question, Agate's stone
+/// and the shortcuts. It is about what the tab before it shows; a note
+/// opened from an answer, and the list of every chat, are pushed over it.
+struct ChatTab: View {
     @Environment(MobileModel.self) private var model
-
-    var body: some View {
-        Button { model.showsChat = true } label: {
-            HStack(spacing: 10) {
-                Image("robot")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 20)
-                Text(model.chatMention.map { String(localized: "Ask about \($0.name)") } ?? String(localized: "Ask anything"))
-                    .font(Theme.chatControl)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(Theme.secondaryText)
-            .padding(.horizontal, 16)
-            .frame(maxHeight: .infinity)
-            // What scrolls under the glass would be read through the words.
-            .background(Theme.page.opacity(0.6), in: .capsule)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .dynamicTypeSize(...Theme.controlTypeLimit)
-    }
-}
-
-/// The chat, over the page it is about: what was asked and answered, then
-/// where to write. Before the first question, Agate's stone and the
-/// shortcuts. The list of every chat is a page of it.
-struct ChatSheet: View {
-    @Environment(MobileModel.self) private var model
+    @Bindable var router: Router
     /// What the lists over the field can take: the keyboard leaves less.
     @State private var room = CGSize.zero
 
     var body: some View {
         @Bindable var model = model
         let chat = model.chat
-        NavigationStack {
+        NavigationStack(path: $router.path) {
             conversation(chat)
+                .safeAreaInset(edge: .top, spacing: 0) { header(chat) }
                 .safeAreaInset(edge: .bottom, spacing: 0) { writing(chat) }
                 .background(Theme.page)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        CloseButton { model.showsChat = false }
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        NewChatButton(chat: chat)
-                            .disabled(chat.isEmpty)
-                        Button(action: chat.showAll) { Image(systemName: "clock") }
-                            .accessibilityLabel("All Chats")
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-                .navigationDestination(isPresented: Binding(
-                    get: { chat.history.isShown }, set: { if !$0 { chat.history.close() } })) {
-                    ChatHistoryScreen(chat: chat)
-                }
+                .toolbar(.hidden, for: .navigationBar)
+                .agateDestinations()
         }
-        .tint(Color.primary)
-        .presentationDragIndicator(.visible)
-        .modifier(ToastOverlay())
-        .modifier(ErrorAlert())
+        .environment(router)
         .sheet(isPresented: $model.showsAISettings) { SettingsScreen(opensOn: .ai) }
         .task { await AISettings.shared.loadModels() }
+    }
+
+    private func header(_ chat: ChatSession) -> some View {
+        PageHeader(title: String(localized: "Chat")) {
+            RoundButton(systemImage: "clock", label: String(localized: "All Chats")) {
+                chat.editing = nil
+                router.open(.chats)
+            }
+            RoundButton(systemImage: "square.and.pencil", label: String(localized: "New Chat"), action: chat.startNew)
+                .disabled(chat.isEmpty)
+                .opacity(chat.isEmpty ? 0.4 : 1)
+        }
+        .padding(.bottom, 8)
+        .background(Theme.page)
     }
 
     private func conversation(_ chat: ChatSession) -> some View {
@@ -146,27 +102,15 @@ struct ChatSheet: View {
     }
 }
 
-private struct NewChatButton: View {
-    let chat: ChatSession
-
-    var body: some View {
-        Button {
-            chat.startNew()
-            chat.history.close()
-        } label: {
-            Image(systemName: "square.and.pencil")
-        }
-        .accessibilityLabel("New Chat")
-    }
-}
-
 // MARK: All Chats
 
 /// Every chat, newest first, under the day they were had. The search is at
-/// the bottom, where iOS puts it, near the thumb.
-private struct ChatHistoryScreen: View {
+/// the bottom, near the thumb, in the tab bar's place.
+struct ChatHistoryScreen: View {
     @Environment(MobileModel.self) private var model
-    let chat: ChatSession
+    @Environment(Router.self) private var router
+
+    private var chat: ChatSession { model.chat }
 
     var body: some View {
         @Bindable var history = chat.history
@@ -195,16 +139,22 @@ private struct ChatHistoryScreen: View {
         .navigationTitle("All Chats")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { NewChatButton(chat: chat) }
-                .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("New Chat", systemImage: "square.and.pencil") {
+                    chat.startNew()
+                    router.path = []
+                }
+            }
         }
+        .toolbar(.hidden, for: .tabBar)
+        .onDisappear { history.query = "" }
     }
 
     private func row(_ conversation: ChatConversation) -> some View {
         let isOpen = chat.conversation.id == conversation.id
         return Button {
             chat.open(conversation)
-            chat.history.close()
+            router.path = []
         } label: {
             HStack(spacing: 10) {
                 Text(conversation.displayTitle)
