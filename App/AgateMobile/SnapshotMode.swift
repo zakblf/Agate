@@ -24,7 +24,8 @@ enum ScriptedRun {
 /// The screens: `home`, `bases`, `search`, Reads as a `list`, `table`,
 /// `cards` or `kanban`, Reminders as a `checklist` or a
 /// `table-checkboxes`, `empty` (Cryptocurrency, once the script has
-/// emptied its folder), `note` (Dune), `note-checkbox` (a reminder),
+/// emptied its folder), `note` (Dune), `note-edit` (Dune, its last line
+/// written in, the keyboard up), `note-checkbox` (a reminder),
 /// `options` and `options-fields` over Reads, `settings`, `icon` (Reads'
 /// icon), `lock`, `import` (an import's report), `conflict` (the banner),
 /// `welcome`, and the chat over Reads: `chat` (empty), `chat-none` (no
@@ -67,7 +68,7 @@ enum SnapshotMode {
             Scene(tab: .bases, path: [.base("Reminders")], view: (base: "Reminders", id: "table"))
         case "empty":
             Scene(tab: .bases, path: [.base("Cryptocurrency")], view: (base: "Cryptocurrency", id: "list"))
-        case "note":
+        case "note", "note-edit":
             Scene(tab: .bases, path: [.base("Reads"), .note("Reads/Dune.md")])
         case "note-checkbox":
             Scene(tab: .bases, path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
@@ -134,6 +135,14 @@ enum SnapshotMode {
         case "conflict":
             model.conflictNotice = ["Reads/Dune (conflict iPhone 2026-10-04).md"]
         #if DEBUG
+        case "note-edit":
+            // Once the note is on screen.
+            try? await Task.sleep(for: .seconds(1.5))
+            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            if let editor = windows.lazy.compactMap(editor(in:)).first {
+                editor.becomeFirstResponder()
+                editor.selectedRange = NSRange(location: editor.textStorage.length, length: 0)
+            }
         case "motion":
             await showChat("chat", model)
             for _ in 0..<2 {
@@ -152,6 +161,11 @@ enum SnapshotMode {
     }
 
     #if DEBUG
+    @MainActor
+    private static func editor(in view: UIView) -> PastingTextView? {
+        view as? PastingTextView ?? view.subviews.lazy.compactMap(editor(in:)).first
+    }
+
     /// The chat filled as it would be: nothing is asked of a model.
     @MainActor
     private static func showChat(_ screen: String, _ model: MobileModel) async {
