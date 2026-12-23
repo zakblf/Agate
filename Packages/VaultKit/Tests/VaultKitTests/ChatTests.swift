@@ -113,7 +113,7 @@ import Testing
         #expect(message.text == "Let me look.")
         #expect(message.toolCalls == [ChatToolCall(id: "toolu_1", name: "search_notes", arguments: ["query": "dune"])])
         // The thinking goes back as it came, signature included.
-        let native = try #require(message.native?.array)
+        let native = try #require(message.native(for: .anthropic)?.array)
         #expect(native.first?["type"] == "thinking")
         #expect(native.first?["signature"] == "sig")
         #expect(native.last?["input"] == ["query": "dune"])
@@ -129,17 +129,19 @@ import Testing
         let answer = try #require(message)
         #expect(answer.toolCalls.first?.arguments == .string(#"{"path": "Books/"#))
         // The API gets back an input it can read.
-        #expect(answer.native?.array?.last?["input"] == .object([:]))
+        #expect(answer.native(for: .anthropic)?.array?.last?["input"] == .object([:]))
     }
 
     @Test func anAnthropicRequestReplaysTheAnswerAndPutsResultsFirst() throws {
         let client = ChatClient(provider: Self.anthropic, key: "sk-ant-test")
         let native: ToolValue = [["type": "thinking", "thinking": "", "signature": "sig"], ["type": "tool_use", "id": "t1", "name": "vault_overview", "input": [:]]]
+        var answer = ChatMessage(role: .assistant, blocks: [.toolCall(ChatToolCall(id: "t1", name: "vault_overview", arguments: [:]))])
+        answer.setNative(native, for: .anthropic)
         let request = try AnthropicWire.request(ChatRequest(
             model: "claude-opus-5-6", system: "S",
             messages: [
                 ChatMessage(role: .user, blocks: [.text("Hi")], context: "the base Books"),
-                ChatMessage(role: .assistant, blocks: [.toolCall(ChatToolCall(id: "t1", name: "vault_overview", arguments: [:]))], native: native),
+                answer,
                 ChatMessage(role: .user, blocks: [.toolResult(ChatToolResult(callID: "t1", content: "{}"))]),
             ],
             tools: [AgateTools.definitions[0]]), client: client)
@@ -210,6 +212,84 @@ import Testing
         #expect(OpenAIWire.messages(assistant).first?["tool_calls"]?.array?.first?["function"]?["arguments"] == "{}")
         #expect(OpenAIWire.messages(assistant).first?["content"] == .null)
         #expect(OpenAIWire.messages(results) == [["role": "tool", "tool_call_id": "c", "content": "[]"]])
+    }
+
+    @Test func aResponsesStreamGivesTheTextAndTheCallsAndKeepsTheReasoning() throws {
+        var reader = OpenAIResponsesWire.Reader()
+        let reasoning = #"{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"gAAA"}"#
+        let call = #"{"type":"function_call","id":"fc_1","call_id":"call_a","name":"read_note","arguments":"{\"path\":\"Books/Dune\"}"}"#
+        let events = try [
+            #"{"type":"response.created","response":{"status":"in_progress"}}"#,
+            #"{"type":"response.output_item.done","output_index":0,"item":\#(reasoning)}"#,
+            #"{"type":"response.output_text.delta","output_index":1,"delta":"Look"}"#,
+            #"{"type":"response.output_text.delta","output_index":1,"delta":"ing."}"#,
+            #"{"type":"response.output_item.done","output_index":1,"item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Looking."}]}}"#,
+            #"{"type":"response.output_item.done","output_index":2,"item":\#(call)}"#,
+            #"{"type":"response.completed","response":{"status":"completed"}}"#,
+        ].flatMap { try reader.read($0) }
+        #expect(try reader.finish().isEmpty)
+        #expect(events.compactMap { if case .text(let text) = $0 { text } else { nil } } == ["Look", "ing."])
+        guard case .finished(let message, let stop)? = events.last else {
+            Issue.record("The answer did not finish")
+            return
+        }
+        #expect(stop == .toolUse)
+        #expect(message.text == "Looking.")
+        #expect(message.toolCalls == [ChatToolCall(id: "call_a", name: "read_note", arguments: ["path": "Books/Dune"])])
+        // It goes back as it came to OpenAI, and by its blocks to another.
+        #expect(OpenAIResponsesWire.items(message).first?["encrypted_content"] == "gAAA")
+        #expect(OpenAIResponsesWire.items(message).count == 3)
+        #expect(AnthropicWire.message(message)["content"]?.array?.compactMap { $0["type"]?.string } == ["text", "tool_use"])
+    }
+
+    @Test func anAnswerOpenAIStopsSaysWhy() throws {
+        var failed = OpenAIResponsesWire.Reader()
+        #expect(throws: ChatError.service(status: 0, message: "Too many requests")) {
+            try failed.read(#"{"type":"response.failed","response":{"error":{"code":"rate_limit_exceeded","message":"Too many requests"}}}"#)
+        }
+        #expect(throws: ChatError.service(status: 0, message: "Down")) { try failed.read(#"{"type":"error","code":"server_error","message":"Down"}"#) }
+        #expect(throws: ChatError.self) { try failed.finish() }
+
+        var cut = OpenAIResponsesWire.Reader()
+        _ = try cut.read(#"{"type":"response.output_item.done","item":{"type":"reasoning","encrypted_content":"g"}}"#)
+        let events = try cut.read(#"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#)
+        guard case .finished(let message, let stop)? = events.last else {
+            Issue.record("The answer did not finish")
+            return
+        }
+        #expect(stop == .maxTokens)
+        #expect(message.native(for: .openAIResponses) == nil)
+    }
+
+    @Test func aResponsesRequestTellsTheChatByItems() throws {
+        let request = try OpenAIResponsesWire.request(ChatRequest(
+            model: "gpt-6", effort: "low", system: "S",
+            messages: [
+                ChatMessage(role: .user, blocks: [.text("Hi")], context: "the base Books"),
+                ChatMessage(role: .assistant, blocks: [.toolCall(ChatToolCall(id: "c", name: "list_tags", arguments: [:]))]),
+                ChatMessage(role: .user, blocks: [.toolResult(ChatToolResult(callID: "c", content: "[]"))]),
+            ],
+            tools: [AgateTools.definitions[0]]), client: ChatClient(provider: Self.openAI, key: "sk-test"))
+        #expect(request.url?.absoluteString == "https://api.openai.com/v1/responses")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test")
+        let body = try ToolValue.parse(try #require(request.httpBody))
+        #expect(body["store"] == false)
+        #expect(body["instructions"] == "S")
+        #expect(body["reasoning"]?["effort"] == "low")
+        #expect(body["tools"]?.array?.first?["strict"] == false)
+        #expect(body["tools"]?.array?.first?["name"]?.string == AgateTools.definitions[0].name)
+        #expect(body["input"] == [
+            ["role": "user", "content": "<context>the base Books</context>\n\nHi"],
+            ["type": "function_call", "call_id": "c", "name": "list_tags", "arguments": "{}"],
+            ["type": "function_call_output", "call_id": "c", "output": "[]"],
+        ])
+    }
+
+    @Test func openAIsModelsThinkAsHardAsAskedFromGPT6() {
+        let list: ToolValue = ["data": [["id": "gpt-6.3-astra", "created": 3], ["id": "gpt-5", "created": 2], ["id": "davinci-002", "created": 1]]]
+        let models = OpenAIResponsesWire.models(from: list)
+        #expect(models.map(\.id) == ["gpt-6.3-astra", "gpt-5"])
+        #expect(models.map(\.efforts) == [["low", "medium", "high", "xhigh", "max"], []])
     }
 
     @Test func onlyTheModelsThatChatAreListed() {

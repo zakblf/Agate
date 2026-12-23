@@ -99,7 +99,10 @@ final class AISettings {
     private init() {
         isOn = defaults.object(forKey: "ai.isOn") as? Bool ?? true
         asksBeforeChanging = defaults.object(forKey: "ai.asksBeforeChanging") as? Bool ?? true
-        providers = Self.load([ChatProvider].self, "ai.providers") ?? []
+        // A service is as Agate knows it now, not as it was when added.
+        providers = (Self.load([ChatProvider].self, "ai.providers") ?? []).map { added in
+            ChatProvider.presets.first { $0.id == added.id } ?? added
+        }
         turnedOff = Self.load(Set<String>.self, "ai.turnedOff") ?? []
         model = Self.load(ChatModelRef.self, "ai.model")
         favorites = Self.load([ChatModelRef].self, "ai.favorites") ?? []

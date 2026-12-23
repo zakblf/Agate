@@ -57,7 +57,7 @@ struct ModelQueryTests {
         func body(_ provider: ChatProvider, effort: String?) throws -> ToolValue {
             let chat = ChatRequest(model: "m", effort: effort, system: "", messages: [], tools: [])
             let client = ChatClient(provider: provider, key: "k")
-            let request = try provider.format == .anthropic ? AnthropicWire.request(chat, client: client) : OpenAIWire.request(chat, client: client)
+            let request = try provider.format.wire.request(chat, client: client)
             return try ToolValue.parse(request.httpBody ?? Data())
         }
         let anthropic = ChatProvider.presets[0], router = ChatProvider.presets[4]

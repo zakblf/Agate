@@ -1,15 +1,24 @@
 import Foundation
 
 /// Who answers in Agate's chat: a service reached with the person's own
-/// key, or a server on their computer. Two wire formats cover them all:
-/// Anthropic's Messages API, and the Chat Completions API that OpenAI
-/// made and Google, Mistral, OpenRouter, Ollama and LM Studio also speak.
+/// key, or a server on their computer. Three wire formats cover them all:
+/// Anthropic's Messages API, OpenAI's Responses API, and the older Chat
+/// Completions API that Google, Mistral, OpenRouter, Ollama and LM Studio
+/// speak.
 ///
 /// The key is not kept here but in the keychain (`ChatKeychain`), under
 /// the provider's id.
 public struct ChatProvider: Codable, Sendable, Identifiable, Hashable {
     public enum Format: String, Codable, Sendable {
-        case anthropic, openAI
+        case anthropic, openAI, openAIResponses
+
+        var wire: any ChatWire.Type {
+            switch self {
+            case .anthropic: AnthropicWire.self
+            case .openAI: OpenAIWire.self
+            case .openAIResponses: OpenAIResponsesWire.self
+            }
+        }
     }
 
     /// `anthropic`, `openai`…, or `custom-` and a UUID for a server added
@@ -18,7 +27,7 @@ public struct ChatProvider: Codable, Sendable, Identifiable, Hashable {
     public var name: String
     public var format: Format
     /// The API's root: `https://api.openai.com/v1`, to which
-    /// `/chat/completions` is added. Anthropic's has no version, which its
+    /// `/responses` is added. Anthropic's has no version, which its
     /// paths carry.
     public var baseURL: URL
     /// A server on this computer, as Ollama, asks for no key.
@@ -35,7 +44,7 @@ public struct ChatProvider: Codable, Sendable, Identifiable, Hashable {
     /// The services offered when a provider is added, in that order.
     public static let presets: [ChatProvider] = [
         ChatProvider(id: "anthropic", name: "Anthropic", format: .anthropic, baseURL: URL(string: "https://api.anthropic.com")!),
-        ChatProvider(id: "openai", name: "OpenAI", format: .openAI, baseURL: URL(string: "https://api.openai.com/v1")!),
+        ChatProvider(id: "openai", name: "OpenAI", format: .openAIResponses, baseURL: URL(string: "https://api.openai.com/v1")!),
         ChatProvider(id: "google", name: "Google", format: .openAI, baseURL: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")!),
         ChatProvider(id: "mistral", name: "Mistral", format: .openAI, baseURL: URL(string: "https://api.mistral.ai/v1")!),
         ChatProvider(id: "openrouter", name: "OpenRouter", format: .openAI, baseURL: URL(string: "https://openrouter.ai/api/v1")!),
@@ -142,11 +151,10 @@ public struct ChatClient: Sendable {
     /// The models the provider offers this key, the newest first where it
     /// says when each came out.
     public func models() async throws -> [ChatModelInfo] {
-        let request = try provider.format == .anthropic ? AnthropicWire.modelsRequest(self) : OpenAIWire.modelsRequest(self)
-        let (data, response) = try await session.data(for: request)
+        let wire = provider.format.wire
+        let (data, response) = try await session.data(for: wire.modelsRequest(self))
         try Self.check(response, body: data)
-        let value = try ToolValue.parse(data)
-        let models = provider.format == .anthropic ? AnthropicWire.models(from: value) : OpenAIWire.models(from: value)
+        let models = try wire.models(from: ToolValue.parse(data))
         return provider.needsKey ? models : await withOllamaEfforts(models)
     }
 
@@ -175,10 +183,8 @@ public struct ChatClient: Sendable {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let urlRequest = try provider.format == .anthropic
-                        ? AnthropicWire.request(request, client: self)
-                        : OpenAIWire.request(request, client: self)
-                    let (bytes, response) = try await session.bytes(for: urlRequest)
+                    let wire = provider.format.wire
+                    let (bytes, response) = try await session.bytes(for: wire.request(request, client: self))
                     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                         var body = Data()
                         for try await byte in bytes {
@@ -187,7 +193,7 @@ public struct ChatClient: Sendable {
                         }
                         try Self.check(response, body: body)
                     }
-                    var reader: any ChatStreamReader = provider.format == .anthropic ? AnthropicWire.Reader() : OpenAIWire.Reader()
+                    var reader = wire.reader()
                     for try await line in bytes.lines {
                         try Task.checkCancellation()
                         guard let data = ServerSentEvents.data(in: line) else { continue }
@@ -225,6 +231,14 @@ public struct ChatClient: Sendable {
     }
 }
 
+/// One way to talk to a model: what is asked, and how the answer is read.
+protocol ChatWire {
+    static func modelsRequest(_ client: ChatClient) throws -> URLRequest
+    static func models(from value: ToolValue) -> [ChatModelInfo]
+    static func request(_ chat: ChatRequest, client: ChatClient) throws -> URLRequest
+    static func reader() -> any ChatStreamReader
+}
+
 /// Reads a provider's stream, one event's data at a time.
 protocol ChatStreamReader {
     mutating func read(_ data: String) throws -> [ChatStreamEvent]
@@ -232,7 +246,7 @@ protocol ChatStreamReader {
     mutating func finish() throws -> [ChatStreamEvent]
 }
 
-/// Server-sent events, as both formats stream them: a `data:` line per
+/// Server-sent events, as every format streams them: a `data:` line per
 /// event, each a whole JSON object, which is all the chat reads.
 enum ServerSentEvents {
     static func data(in line: String) -> String? {

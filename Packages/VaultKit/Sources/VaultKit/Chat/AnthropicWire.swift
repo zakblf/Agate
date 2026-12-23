@@ -1,7 +1,7 @@
 import Foundation
 
 /// The chat over Anthropic's Messages API, read as it streams.
-enum AnthropicWire {
+enum AnthropicWire: ChatWire {
     static let version = "2026-10-21"
     /// The models that may hand a declined request to another model,
     /// rather than stop: `fallbacks`, a beta.
@@ -76,7 +76,7 @@ enum AnthropicWire {
     static func message(_ message: ChatMessage) -> ToolValue {
         switch message.role {
         case .assistant:
-            if let native = message.native { return ["role": "assistant", "content": native] }
+            if let native = message.native(for: .anthropic) { return ["role": "assistant", "content": native] }
             let content: [ToolValue] = message.blocks.compactMap { block -> ToolValue? in
                 switch block {
                 case .text(let text): text.isEmpty ? nil : ["type": "text", "text": .string(text)]
@@ -102,6 +102,8 @@ enum AnthropicWire {
             return ["role": "user", "content": .array(content)]
         }
     }
+
+    static func reader() -> any ChatStreamReader { Reader() }
 
     /// Builds the answer from the stream's events: each content block as
     /// it starts, then its deltas.
@@ -200,7 +202,8 @@ enum AnthropicWire {
                     break
                 }
             }
-            let message = ChatMessage(role: .assistant, blocks: chat, native: .array(native.map(ToolValue.object)))
+            var message = ChatMessage(role: .assistant, blocks: chat)
+            message.setNative(.array(native.map(ToolValue.object)), for: .anthropic)
             return .finished(message, stop ?? .done)
         }
     }

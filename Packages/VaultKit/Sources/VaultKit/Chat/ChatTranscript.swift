@@ -4,7 +4,7 @@ import Foundation
 /// person asked, what the AI answered, and the tools it called on the way.
 ///
 /// It is the same whatever answers: each provider's wire format
-/// (`AnthropicWire`, `OpenAIWire`) is made from it and read back into it.
+/// (`ChatWire`) is made from it and read back into it.
 public struct ChatConversation: Codable, Sendable, Identifiable, Hashable {
     public var id: UUID
     public var title: String
@@ -54,11 +54,13 @@ public struct ChatMessage: Codable, Sendable, Identifiable, Hashable {
     public var id: UUID
     public var role: Role
     public var blocks: [ChatBlock]
-    /// The answer as Anthropic sent it, its thinking blocks and their
-    /// signatures included, to send back unchanged: the API checks that a
-    /// conversation's past turns are the ones it wrote. Nil for any other
-    /// provider, and for what the person wrote.
-    public var native: ToolValue?
+    /// The answer as the API sent it, its thinking included, to send back
+    /// unchanged: Anthropic checks that a conversation's past turns are the
+    /// ones it wrote, and OpenAI goes on from its reasoning. Nil for the
+    /// others, and for what the person wrote.
+    private var native: ToolValue?
+    /// The API `native` is for: another can't read it.
+    private var nativeFormat: ChatProvider.Format?
     /// What the person was looking at as they asked, said to the AI
     /// before the question and not shown in the chat: "the base Reads, in
     /// its Table view".
@@ -69,20 +71,35 @@ public struct ChatMessage: Codable, Sendable, Identifiable, Hashable {
     /// The bases and notes the question names with “@”.
     public var mentions: [ChatMention]?
 
-    public init(id: UUID = UUID(), role: Role, blocks: [ChatBlock], native: ToolValue? = nil, context: String? = nil,
+    public init(id: UUID = UUID(), role: Role, blocks: [ChatBlock], context: String? = nil,
                 steps: [String]? = nil, mentions: [ChatMention]? = nil) {
         self.id = id
         self.role = role
         self.blocks = blocks
-        self.native = native
         self.context = context
         self.steps = steps
         self.mentions = mentions
     }
 
+    /// The answer as the API of `format` sent it, if it did.
+    func native(for format: ChatProvider.Format) -> ToolValue? {
+        nativeFormat == format ? native : nil
+    }
+
+    mutating func setNative(_ value: ToolValue, for format: ChatProvider.Format) {
+        native = value
+        nativeFormat = format
+    }
+
     /// Its text, the tools aside.
     public var text: String {
         blocks.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined(separator: "\n\n")
+    }
+
+    /// Its text, after what the person was looking at.
+    var textWithContext: String {
+        guard let context, !context.isEmpty else { return text }
+        return "<context>\(context)</context>\n\n" + text
     }
 
     /// Its text for a title: without the “@” of what it names, nor what it

@@ -1,8 +1,8 @@
 import Foundation
 
-/// The chat over the Chat Completions API: OpenAI's, and that of every
-/// service and local server that speaks it.
-enum OpenAIWire {
+/// The chat over the Chat Completions API, which OpenAI made and most
+/// services and local servers speak.
+enum OpenAIWire: ChatWire {
     static func modelsRequest(_ client: ChatClient) throws -> URLRequest {
         var request = URLRequest(url: client.provider.baseURL.appending(path: "models"))
         try headers(&request, client)
@@ -37,10 +37,6 @@ enum OpenAIWire {
     }
 
     static func request(_ chat: ChatRequest, client: ChatClient) throws -> URLRequest {
-        var request = URLRequest(url: client.provider.baseURL.appending(path: "chat/completions"))
-        request.httpMethod = "POST"
-        request.timeoutInterval = 600
-        try headers(&request, client)
         var messages: [ToolValue] = [["role": "system", "content": .string(chat.system)]]
         for message in chat.messages { messages += Self.messages(message) }
         var body: [String: ToolValue] = [
@@ -61,7 +57,16 @@ enum OpenAIWire {
             })
         }
         if let effort = chat.effort { body["reasoning"] = ["effort": .string(effort)] }
-        request.httpBody = Data(ToolValue.object(body).json().utf8)
+        return try post(.object(body), to: "chat/completions", client)
+    }
+
+    /// The request that sends `body` to `path`, under the API's root.
+    static func post(_ body: ToolValue, to path: String, _ client: ChatClient) throws -> URLRequest {
+        var request = URLRequest(url: client.provider.baseURL.appending(path: path))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 600
+        try headers(&request, client)
+        request.httpBody = Data(body.json().utf8)
         return request
     }
 
@@ -93,14 +98,22 @@ enum OpenAIWire {
             var values: [ToolValue] = message.toolResults.map { result -> ToolValue in
                 ["role": "tool", "tool_call_id": .string(result.callID), "content": .string(result.content)]
             }
-            var text = message.text
-            if let context = message.context, !context.isEmpty {
-                text = "<context>\(context)</context>\n\n" + text
-            }
+            let text = message.textWithContext
             if !text.isEmpty { values.append(["role": "user", "content": .string(text)]) }
             return values
         }
     }
+
+    /// A call's arguments, written as text: as they are when they aren't a
+    /// JSON object, for the tool to say what is wrong.
+    static func arguments(_ text: String) -> ToolValue {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .object([:]) }
+        guard let value = try? ToolValue.parse(Data(trimmed.utf8)), value.object != nil else { return .string(trimmed) }
+        return value
+    }
+
+    static func reader() -> any ChatStreamReader { Reader() }
 
     /// Builds the answer from the stream's chunks: text as it comes, the
     /// tools' calls a piece at a time, by their index.
@@ -159,11 +172,8 @@ enum OpenAIWire {
             var blocks: [ChatBlock] = text.isEmpty ? [] : [.text(text)]
             for index in calls.keys.sorted() {
                 guard let call = calls[index] else { continue }
-                let trimmed = call.arguments.trimmingCharacters(in: .whitespacesAndNewlines)
-                let arguments: ToolValue = trimmed.isEmpty
-                    ? .object([:])
-                    : (try? ToolValue.parse(Data(trimmed.utf8))).flatMap { $0.object != nil ? $0 : nil } ?? .string(trimmed)
-                blocks.append(.toolCall(ChatToolCall(id: call.id.isEmpty ? "call_\(index)" : call.id, name: call.name, arguments: arguments)))
+                blocks.append(.toolCall(ChatToolCall(
+                    id: call.id.isEmpty ? "call_\(index)" : call.id, name: call.name, arguments: OpenAIWire.arguments(call.arguments))))
             }
             // Some servers say "stop" though they called tools.
             let stop = calls.isEmpty ? (stop ?? .done) : (stop == .done || stop == nil ? .toolUse : stop!)
