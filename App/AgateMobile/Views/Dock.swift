@@ -21,15 +21,15 @@ struct Dock: View {
     @State private var pull: CGFloat = 0
     @Namespace private var shapes
 
-    /// Lower than the system's bar, without its names, and as far from the
-    /// screen's edges.
-    private static let height: CGFloat = 54
+    /// The system's bar: its height, and its distance to the screen's edges.
+    private static let height: CGFloat = 60
     private static let inset: CGFloat = 21
-    /// Home and Bases on their own.
-    private static let pairWidth: CGFloat = 134
+    /// Home and Bases on their own, and Search by itself, as the system's.
+    private static let pairWidth: CGFloat = 188
+    private static let circle: CGFloat = 62
     /// What a page leaves it at the bottom, and what the results leave the
     /// search row.
-    static let room: CGFloat = 43
+    static let room: CGFloat = 49
     static let searchRoom: CGFloat = Theme.buttonSize + 8
     /// The panel, as a sheet of iOS at half its height.
     static let panelInset: CGFloat = 8
@@ -47,7 +47,7 @@ struct Dock: View {
             let half = (screen * 0.53).rounded()
             let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
             let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
-                : isSearching ? Theme.buttonSize : Self.height
+                : isSearching ? Theme.buttonSize : isSplit ? Self.circle : Self.height
             let glass = RoundedRectangle(cornerRadius: isChatting ? Self.panelRadius : height / 2, style: .continuous)
             // The whole screen: past the safe area, a taller panel would move
             // up by what it lacks there.
@@ -71,8 +71,8 @@ struct Dock: View {
                                     // From the circle, it is there at once.
                                     .transition(hasChat ? Self.relay : .opacity.animation(Theme.quick))
                             } else if isSplit {
-                                button("Search", "magnifyingglass", isOn: false) { pick(.search) }
-                                    .frame(width: Self.height, height: Self.height)
+                                item("Search", "magnifyingglass", tab: .search, isAlone: true)
+                                    .frame(width: Self.circle, height: Self.circle)
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                                     .transition(Self.relay)
                             } else {
@@ -91,7 +91,7 @@ struct Dock: View {
                         .contentShape(glass)
                         .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
                         // From the right alone to the whole width.
-                        .padding(.leading, isSplit ? proxy.size.width - Self.inset * 2 - Self.height : 0)
+                        .padding(.leading, isSplit ? proxy.size.width - Self.inset * 2 - Self.circle : 0)
                         if isSearching {
                             HStack(spacing: 8) {
                                 SearchKeys(search: search, close: closeSearch)
@@ -156,7 +156,7 @@ struct Dock: View {
     @ViewBuilder
     private func behind(isChatting: Bool) -> some View {
         if !isSearching {
-            // Almost gone behind the bar.
+            // Almost gone behind the names on the bar.
             LinearGradient(
                 stops: [.init(color: Theme.page.opacity(0), location: 0), .init(color: Theme.page.opacity(0.85), location: 0.5),
                         .init(color: Theme.page.opacity(0.95), location: 1)],
@@ -199,14 +199,15 @@ struct Dock: View {
 
     /// The bar's left, while AI is off.
     private var pages: some View {
-        bar {
+        // Closer to each other, as the system's.
+        bar(spacing: -8) {
             item("Home", "house.fill", tab: .home)
             item("Bases", "square.stack.3d.up.fill", tab: .bases)
         }
     }
 
-    private func bar(@ViewBuilder _ items: () -> some View) -> some View {
-        HStack(spacing: 0, content: items)
+    private func bar(spacing: CGFloat = 0, @ViewBuilder _ items: () -> some View) -> some View {
+        HStack(spacing: spacing, content: items)
             .padding(4)
             .frame(height: Self.height)
             .animation(motion, value: model.tab)
@@ -214,32 +215,43 @@ struct Dock: View {
             .accessibilityAddTraits(.isTabBar)
     }
 
-    private func item(_ title: LocalizedStringKey, _ symbol: String, tab: AppTab) -> some View {
-        button(title, symbol, isOn: model.tab == tab) { pick(tab) }
+    private func item(
+        _ title: LocalizedStringKey, _ symbol: String, tab: AppTab, isAlone: Bool = false
+    ) -> some View {
+        button(title, symbol, isOn: !isAlone && model.tab == tab, isAlone: isAlone) { pick(tab) }
     }
 
-    /// Its symbol alone: the name is for VoiceOver, and for a long press at
-    /// the largest text sizes.
+    /// `isAlone`: a symbol on a glass of its own, without its name.
     private func button(
-        _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, action: @escaping () -> Void
+        _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, isAlone: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 22, weight: .medium))
-                // The magnifier goes to the head of the field, the sparkles
-                // to the stone.
-                .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
-                .foregroundStyle(Color.primary)
-                // Flat: glass would keep them bright as they fade.
-                .compositingGroup()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background {
-                    if isOn {
-                        ChosenCapsule()
-                            .matchedGeometryEffect(id: "chosen", in: shapes)
-                    }
+        // Smaller when four share the bar.
+        let isSmall = AISettings.shared.isOn
+        return Button(action: action) {
+            VStack(spacing: isSmall ? 2 : 5) {
+                Image(systemName: symbol)
+                    .font(.system(size: isAlone ? 24 : isSmall ? 19 : 23, weight: .medium))
+                    .frame(height: isSmall ? 24 : 21)
+                    // The magnifier goes to the head of the field, the
+                    // sparkles to the stone.
+                    .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
+                if !isAlone {
+                    Text(title)
+                        .font(.system(size: 10, weight: .semibold))
+                        .lineLimit(1)
                 }
-                .contentShape(.capsule)
+            }
+            .foregroundStyle(Color.primary)
+            // Flat: glass would keep them bright as they fade.
+            .compositingGroup()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if isOn {
+                    ChosenCapsule()
+                        .matchedGeometryEffect(id: "chosen", in: shapes)
+                }
+            }
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(title))
