@@ -68,7 +68,8 @@ struct Dock: View {
                             } else if isSearching {
                                 SearchField(search: search, shapes: shapes)
                                     .frame(height: Theme.buttonSize)
-                                    .transition(Self.relay)
+                                    // From the circle, it is there at once.
+                                    .transition(hasChat ? Self.relay : .opacity.animation(Theme.quick))
                             } else if isSplit {
                                 item("Search", "magnifyingglass", tab: .search, isAlone: true)
                                     .frame(width: Self.circle, height: Self.circle)
@@ -96,7 +97,7 @@ struct Dock: View {
                                 SearchKeys(search: search, close: closeSearch)
                             }
                             .geometryGroup()
-                            .transition(hasChat ? Self.keys : .asymmetric(insertion: Self.keys, removal: Self.relay))
+                            .transition(hasChat ? Self.keys : Self.lateKeys)
                         }
                     }
                     .background(alignment: .leading) {
@@ -105,7 +106,7 @@ struct Dock: View {
                                 .frame(width: Self.pairWidth)
                                 .glassEffect(.regular.interactive(), in: .capsule)
                                 .geometryGroup()
-                                .transition(Self.relay)
+                                .transition(.asymmetric(insertion: .opacity.animation(Self.late), removal: Self.atOnce))
                         }
                     }
                 }
@@ -134,13 +135,20 @@ struct Dock: View {
         }
     }
 
+    private static let late = Theme.quick.delay(Theme.quickDuration)
     /// One out, then the other in, while the glass is on its way.
     private static let relay = AnyTransition.asymmetric(
-        insertion: .opacity.animation(Theme.quick.delay(Theme.quickDuration)),
+        insertion: .opacity.animation(late),
         removal: .opacity.animation(Theme.quick))
 
     /// The search row's keys, out of its field.
     private static let keys = AnyTransition.offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity)
+    /// Once the circle has become the field, and gone before it closes.
+    private static let lateKeys = AnyTransition.asymmetric(
+        insertion: .offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity.animation(late)),
+        removal: atOnce)
+    /// Gone before the glass is over it.
+    private static let atOnce = AnyTransition.opacity.animation(.easeOut(duration: 0.06))
 
     private var motion: Animation { reduceMotion ? Theme.quick : Theme.motion }
 
@@ -192,14 +200,15 @@ struct Dock: View {
 
     /// The bar's left, while AI is off.
     private var pages: some View {
-        bar {
+        // Closer to each other, as the system's.
+        bar(spacing: -8) {
             item("Home", "house.fill", tab: .home)
             item("Bases", "square.stack.3d.up.fill", tab: .bases)
         }
     }
 
-    private func bar(@ViewBuilder _ items: () -> some View) -> some View {
-        HStack(spacing: 0, content: items)
+    private func bar(spacing: CGFloat = 0, @ViewBuilder _ items: () -> some View) -> some View {
+        HStack(spacing: spacing, content: items)
             .padding(4)
             .frame(height: Self.height)
             .animation(motion, value: model.tab)
