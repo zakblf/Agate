@@ -254,8 +254,8 @@ final class MobileModel {
         presenter = nil
         store = nil
         session = nil
-        // The vault's chats go with it.
-        router = nil
+        // Its pages and its chats go with it.
+        pages = PageTabs()
         chat.startNew()
         chats = nil
         moves = []
