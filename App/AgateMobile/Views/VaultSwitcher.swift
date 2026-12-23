@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The open vault's name as Home's title, whose menu lists the vaults to
-/// move to, then makes or opens another, as the Mac's sidebar does.
-/// Forgetting one is in Settings.
+/// move to, makes or opens another, and locks or unlocks everything, as
+/// the Mac's. Forgetting one is in Settings.
 struct VaultSwitcher: View {
     @Environment(MobileModel.self) private var model
     @State private var picking: Picking?
@@ -40,6 +40,11 @@ struct VaultSwitcher: View {
             Section {
                 Button("New Vault…", systemImage: "plus") { picking = .newVaultParent }
                 Button("Open Vault…", systemImage: "archivebox") { picking = .vault }
+            }
+            if model.vaultConfig.isEncryptionSetUp {
+                Section {
+                    LockEverythingButton()
+                }
             }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -88,6 +93,21 @@ struct VaultSwitcher: View {
                 try? await Task.sleep(for: .milliseconds(500))
                 showsNamePrompt = true
             }
+        }
+    }
+}
+
+/// Closes everything unlocked, or opens everything locked after one Face
+/// ID, as the Mac's vault menu.
+private struct LockEverythingButton: View {
+    @Environment(MobileModel.self) private var model
+
+    var body: some View {
+        if model.isUnlocked {
+            Button("Lock Everything", systemImage: "lock.square.stack") { model.relock() }
+        } else {
+            Button("Unlock Everything", systemImage: "lock.open") { Task { await model.unlockAll() } }
+                .disabled(!model.hasClosedLocks)
         }
     }
 }

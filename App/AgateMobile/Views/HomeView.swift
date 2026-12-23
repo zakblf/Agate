@@ -62,7 +62,6 @@ struct HomeTab: View {
 struct HomePage: View {
     @Environment(MobileModel.self) private var model
     @State private var kind = WallKind.all
-    @State private var showsOptions = false
 
     var body: some View {
         let prefs = model.homePrefs
@@ -74,7 +73,7 @@ struct HomePage: View {
                     VaultSwitcher()
                     Spacer(minLength: 8)
                     RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) {
-                        showsOptions = true
+                        model.options.open(.home)
                     }
                     RoundButton(systemImage: "gearshape", label: String(localized: "Settings")) {
                         model.showsSettings = true
@@ -86,15 +85,17 @@ struct HomePage: View {
                     .padding(.horizontal, Theme.margin + 4)
                     .padding(.top, 10)
                 VStack(alignment: .leading, spacing: 0) {
-                    if prefs.showsFavorites, !model.favoriteBases.isEmpty {
+                    if !model.favoriteBases.isEmpty {
                         heading(String(localized: "Favorites"))
                         HomeFolders()
                             .padding(.bottom, 30)
                     }
-                    heading(String(localized: "Recent"))
-                    HomeKindTabs(kind: $kind)
-                        .padding(.bottom, 14)
-                    recent(prefs)
+                    if prefs.showsRecent {
+                        heading(String(localized: "Recent"))
+                        HomeKindTabs(kind: $kind)
+                            .padding(.bottom, 14)
+                        recent(prefs)
+                    }
                 }
                 .padding(.top, 18)
                 .padding(.bottom, 24)
@@ -103,7 +104,6 @@ struct HomePage: View {
             }
         }
         .background(Theme.page)
-        .sheet(isPresented: $showsOptions) { HomeOptionsSheet() }
     }
 
     private func heading(_ title: String) -> some View {

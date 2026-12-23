@@ -151,41 +151,6 @@ struct PanelScroll<Content: View>: View {
     }
 }
 
-/// Reordering for the Options rows, the views' and the fields', as the
-/// sidebar moves a base: the dragged row is lifted and follows the
-/// pointer, the others slide aside on `Theme.motion`, and the gap left
-/// where it will land takes the light accent (`Theme.accentFill`), as
-/// every place a drag will land does.
-struct PanelReorder {
-    private(set) var id: String?
-    private(set) var order: [String] = []
-    private(set) var offset: CGFloat = 0
-    private var startIndex: Int?
-    private var index: Int?
-
-    var didMove: Bool { startIndex != index }
-
-    mutating func begin(_ id: String, in order: [String]) {
-        guard let index = order.firstIndex(of: id) else { return }
-        self.id = id
-        self.order = order
-        self.startIndex = index
-        self.index = index
-    }
-
-    mutating func update(translation: CGFloat, step: CGFloat) {
-        guard let index, let startIndex else { return }
-        let target = min(max(startIndex + Int((translation / step).rounded()), 0), order.count - 1)
-        if target != index {
-            withAnimation(Theme.motion) {
-                order.insert(order.remove(at: index), at: target)
-                self.index = target
-            }
-        }
-        offset = translation - CGFloat(target - startIndex) * step
-    }
-}
-
 extension View {
     func panelReorderPosition(_ id: String, drag: PanelReorder) -> some View {
         let isDragged = drag.id == id

@@ -26,7 +26,8 @@ enum ScriptedRun {
 /// `table-checkboxes`, `empty` (Cryptocurrency, once the script has
 /// emptied its folder), `note` (Dune), `note-edit` (Dune, its last line
 /// written in, the keyboard up), `note-checkbox` (a reminder),
-/// `options` and `options-fields` over Reads, `settings`, `icon` (Reads'
+/// `options` over Reads and its pages, as `options-fields` or
+/// `options-view`, `options-home`, `settings`, `icon` (Reads'
 /// icon), `lock`, `import` (an import's report), `conflict` (the banner),
 /// `welcome`, and the chat over Reads: `chat` (empty), `chat-none` (no
 /// model), `chat-answer`, `chat-mention`, `chat-shortcuts`, `chat-models`,
@@ -47,7 +48,7 @@ enum SnapshotMode {
     private static let hasAI = ProcessInfo.processInfo.environment["AGATE_AI"] != "off"
 
     /// Where a screen is: its tab, what the Bases tab shows on top of its
-    /// list, the base's view, and the page of Options open over it.
+    /// list, the base's view, and the pages of Options open over it.
     private struct Scene {
         var tab: AppTab = .home
         var path: [Route] = []
@@ -56,6 +57,29 @@ enum SnapshotMode {
     }
 
     private static let current: Scene? = screen.map(scene(named:))
+
+    /// The page of Options each screen opens, and those before it.
+    private static let optionsPages: [String: [OptionsPage]] = {
+        let view: [OptionsPage] = [.root, .views, .view]
+        return [
+            "options": [.root],
+            "options-views": [.root, .views],
+            "options-newview": [.root, .views, .newView],
+            "options-view": view,
+            "options-layout": view + [.layout],
+            "options-fields": view + [.fields],
+            "options-sort": view + [.sort],
+            "options-sortrule": view + [.sort, .sortRule(0)],
+            "options-filter": view + [.filter],
+            "options-group": view + [.choice(.columns)],
+            "options-basefields": [.root, .baseFields],
+            "options-field": [.root, .baseFields, .field("status")],
+            "options-type": [.root, .baseFields, .field("status"), .fieldType("status")],
+            "options-templates": [.root, .template],
+            "options-collection": [.root, .category],
+            "options-icon": [.root, .icon],
+        ]
+    }()
 
     private static func scene(named name: String) -> Scene {
         switch name {
@@ -76,13 +100,11 @@ enum SnapshotMode {
             Scene(tab: .bases, path: [.base("Reads"), .note("Reads/Dune.md")])
         case "note-checkbox":
             Scene(tab: .bases, path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
-        case "options":
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [])
+        case let name where optionsPages[name] != nil:
+            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: optionsPages[name])
         case let name where name.hasPrefix("chat") || name == "settings-ai":
             // Its panel, about what Bases shows.
             Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "table"))
-        case "options-fields":
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [.fields])
         default:
             // Home, and what opens over it.
             Scene()
@@ -93,10 +115,6 @@ enum SnapshotMode {
     static var tab: AppTab { current?.tab ?? .home }
     /// The screens the Bases tab opens with on top of its list.
     static var basesPath: [Route] { current?.path ?? [] }
-    /// Whether a base's screen opens with its Options.
-    static var opensOptions: Bool { current?.options != nil }
-    /// The pages of Options open at first, past its first.
-    static var optionsPath: [OptionsPage] { current?.options ?? [] }
 
     /// Opens the demo vault and what the screen needs on top of the tabs.
     @MainActor
@@ -117,7 +135,10 @@ enum SnapshotMode {
         if let view = current?.view, let node = model.node(id: view.base) {
             model.selectView(view.id, in: node)
         }
+        if let pages = current?.options { model.options.open(.base("Reads"), at: pages) }
         switch screen {
+        case "options-home":
+            model.options.open(.home)
         case "settings":
             model.showsSettings = true
         case "icon":

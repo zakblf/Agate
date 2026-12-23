@@ -8,9 +8,6 @@ struct BaseScreen: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
     let baseID: String
-    @State private var showsOptions = SnapshotMode.opensOptions
-    /// The pages Options opens on: none from its button.
-    @State private var optionsStart: [OptionsPage] = []
     @State private var pageWidth: CGFloat = 402
     @State private var asksWebImages = false
 
@@ -24,12 +21,6 @@ struct BaseScreen: View {
         }
         .background(Theme.page)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
-        .sheet(isPresented: $showsOptions) {
-            OptionsSheet(baseID: baseID, start: optionsStart) {
-                guard let node = model.node(id: baseID) else { return }
-                Task { await model.trash(node) }
-            }
-        }
         .navigationBarTitleDisplayMode(.inline)
         // What turning them on means, before it is done.
         .alert("Show Web Images?", isPresented: $asksWebImages) {
@@ -74,8 +65,7 @@ struct BaseScreen: View {
                 BaseViewContent(node: node, view: view, newNote: {
                     Task { await newNote(in: node, view: view) }
                 }, editFields: {
-                    optionsStart = [.baseFields]
-                    showsOptions = true
+                    model.options.open(.base(baseID), at: [.root, .baseFields])
                 })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .scrollEdgeEffectStyle(.soft, for: .top)
@@ -135,8 +125,7 @@ struct BaseScreen: View {
             // Two buttons of their own, each in its glass.
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    optionsStart = []
-                    showsOptions = true
+                    model.options.open(.base(baseID))
                 } label: {
                     Image(systemName: "slider.horizontal.3")
                 }
@@ -210,6 +199,7 @@ private struct ViewTabs: View {
                                 model.selectView(view.id, in: node)
                             }
                         }
+                        .modifier(ViewTabHold(node: node, view: view))
                         .id(view.id)
                     }
                 } accessory: {
@@ -238,6 +228,32 @@ private struct ViewTabs: View {
                 withAnimation(Theme.motion) { proxy.scrollTo(id) }
             }
         }
+    }
+}
+
+/// Holding a view's tab opens the view's options right under it, as a
+/// right click on the Mac.
+private struct ViewTabHold: ViewModifier {
+    @Environment(MobileModel.self) private var model
+    let node: SidebarNode
+    let view: ViewConfig
+    @State private var place = CGRect.zero
+    @State private var held = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place = $0 }
+            .gesture(HoldGesture {
+                held += 1
+                open()
+            })
+            .sensoryFeedback(.impact, trigger: held)
+            .accessibilityAction(named: "View Options", open)
+    }
+
+    private func open() {
+        withAnimation(Theme.motion) { model.selectView(view.id, in: node) }
+        model.options.open(.base(node.id), at: [.view], under: place)
     }
 }
 

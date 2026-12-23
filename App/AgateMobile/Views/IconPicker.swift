@@ -11,14 +11,17 @@ struct IconPicker: View {
     let choose: (String) -> Void
     /// Sets the symbol's color; nil offers none, as for a view.
     let pickColor: ((BaseColor) -> Void)?
+    /// On the glass of Options, which shows through.
+    let isInPanel: Bool
     @State private var isEmoji: Bool
     @State private var query = ""
 
-    init(current: String?, color: BaseColor?, choose: @escaping (String) -> Void, pickColor: ((BaseColor) -> Void)? = nil) {
+    init(current: String?, color: BaseColor?, isInPanel: Bool = false, choose: @escaping (String) -> Void, pickColor: ((BaseColor) -> Void)? = nil) {
         self.current = current
         self.color = color
         self.choose = choose
         self.pickColor = pickColor
+        self.isInPanel = isInPanel
         if case .emoji? = IconChoice(current) {
             _isEmoji = State(initialValue: true)
         } else {
@@ -78,7 +81,7 @@ struct IconPicker: View {
             .padding(.horizontal, Theme.margin)
             .padding(.vertical, 10)
         }
-        .background(Theme.page)
+        .background(isInPanel ? .clear : Theme.page)
     }
 
     /// The base's colors, for its symbol; an emoji has its own.
@@ -217,11 +220,12 @@ struct IconPicker: View {
 struct BaseIconPicker: View {
     @Environment(MobileModel.self) private var model
     let baseID: String
+    var isInPanel = false
 
     var body: some View {
         if let node = model.node(id: baseID) {
             let config = model.config(of: node)
-            IconPicker(current: config?.icon, color: config?.color.flatMap(BaseColor.init(rawValue:))) { icon in
+            IconPicker(current: config?.icon, color: config?.color.flatMap(BaseColor.init(rawValue:)), isInPanel: isInPanel) { icon in
                 Task { await model.setIcon(icon, for: node) }
             } pickColor: { color in
                 Task { await model.setColor(color, for: node) }

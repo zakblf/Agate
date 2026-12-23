@@ -41,6 +41,7 @@ struct RootView: View {
         .onChange(of: model.isAppLocked) { _, locked in
             // Nothing stays above the lock screen.
             if locked {
+                model.options.close()
                 model.showsAISettings = false
                 model.showsSettings = false
                 model.showsRecoveryEntry = false
@@ -49,6 +50,7 @@ struct RootView: View {
         .overlay(alignment: .top) {
             ConflictBanner()
         }
+        .overlay { OptionsPanelHost() }
         .modifier(ToastOverlay())
         .modifier(ErrorAlert())
         .modifier(BasePrompts())
@@ -110,7 +112,7 @@ private struct MainTabs: View {
 
     var body: some View {
         let isSearch = model.tab == .search
-        let isCovered = isSearch || model.showsChat
+        let isCovered = isSearch || model.showsChat || model.options.isOpen
         let isListing = found.path.isEmpty
         let room = keyboard > 0 ? 0 : Dock.room
         let pageRoom = isCovered || isPageStill ? Dock.room : room
@@ -167,6 +169,7 @@ private struct MainTabs: View {
         // A note "Agate" in Share saved opens on Home.
         .onChange(of: model.openRequest) { _, path in
             guard path != nil else { return }
+            model.options.close()
             model.showsChat = false
             model.tab = .home
         }

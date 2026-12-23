@@ -60,6 +60,8 @@ struct HomePrefs: Codable, Equatable {
     var spacing: Double = 20
     #endif
     var showsFavorites = true
+    /// Whether an iPhone's Home shows the recent notes.
+    var showsRecent = true
     var sort = Sort.modified
     var showsTitle = true
     var showsBase = true
@@ -76,6 +78,7 @@ struct HomePrefs: Codable, Equatable {
         columns = try values.decodeIfPresent(Int.self, forKey: .columns) ?? start.columns
         spacing = try values.decodeIfPresent(Double.self, forKey: .spacing) ?? start.spacing
         showsFavorites = try values.decodeIfPresent(Bool.self, forKey: .showsFavorites) ?? start.showsFavorites
+        showsRecent = try values.decodeIfPresent(Bool.self, forKey: .showsRecent) ?? start.showsRecent
         sort = try values.decodeIfPresent(Sort.self, forKey: .sort) ?? start.sort
         showsTitle = try values.decodeIfPresent(Bool.self, forKey: .showsTitle) ?? start.showsTitle
         showsBase = try values.decodeIfPresent(Bool.self, forKey: .showsBase) ?? start.showsBase

@@ -59,13 +59,6 @@ extension View {
         }
     }
 
-    /// A sheet of settings (Options, Home's settings): its rows straight on
-    /// the sheet's glass with `listRowBackground(Color.clear)`, groups set
-    /// apart by their spacing, as the Mac's panel lays its lines on glass.
-    func panelBackground() -> some View {
-        scrollContentBackground(.hidden)
-    }
-
     /// A form or a list on the page's own color, as Settings; its rows
     /// take the gray of cards through `listRowBackground(Theme.card)`.
     func pageBackground() -> some View {
@@ -74,7 +67,7 @@ extension View {
     }
 }
 
-/// The ✕ that closes a sheet of settings: Options, Settings, an icon, an
+/// The ✕ that closes a sheet of settings: Settings, an icon, an
 /// import's report. A sheet that makes something has Cancel and its
 /// action instead.
 struct CloseButton: View {
@@ -107,26 +100,6 @@ struct RowLabelStyle: LabelStyle {
 
 extension LabelStyle where Self == RowLabelStyle {
     static var row: RowLabelStyle { RowLabelStyle() }
-}
-
-/// A destructive row's label: its title with the trash, both red, where
-/// `.row` would gray the symbol (DESIGN.md, "Destructive actions").
-struct DestructiveLabel: View {
-    let title: String
-    @Environment(\.isEnabled) private var isEnabled
-
-    init(_ title: String) {
-        self.title = title
-    }
-
-    var body: some View {
-        Label {
-            Text(title)
-        } icon: {
-            Image(systemName: "trash")
-                .foregroundStyle(Color.red.opacity(isEnabled ? 1 : 0.4))
-        }
-    }
 }
 
 // MARK: Controls

@@ -2943,46 +2943,6 @@
         }
       }
     },
-    "A text field. Pick its type next." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Textfeld. Wähle als Nächstes seinen Typ."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un campo de texto. Elige su tipo a continuación."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un champ texte. Choisissez son type ensuite."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "テキストフィールドです。次に種類を選びます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um campo de texto. Escolha o tipo dele em seguida."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "一个文本字段。接下来选择它的类型。"
-          }
-        }
-      }
-    },
     "A vault made before." : {
       "localizations" : {
         "de" : {
@@ -4751,46 +4711,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "领域"
-          }
-        }
-      }
-    },
-    "Asc" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aufst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asc."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Croiss."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "昇順"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cresc."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "升序"
           }
         }
       }
@@ -9923,46 +9843,6 @@
         }
       }
     },
-    "Desc" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desc."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Décr."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "降順"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decr."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "降序"
-          }
-        }
-      }
-    },
     "Descending" : {
       "localizations" : {
         "de" : {
@@ -10655,46 +10535,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "复制视图"
-          }
-        }
-      }
-    },
-    "Each field is a property of every note of the base, such as a status or a date." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jedes Feld ist eine Eigenschaft aller Notizen der Base, etwa ein Status oder ein Datum."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cada campo es una propiedad de todas las notas de la base, como un estado o una fecha."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chaque champ est une propriété de toutes les notes de la base, comme un statut ou une date."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "各フィールドは、ステータスや日付のように、ベースのすべてのノートが持つプロパティです。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cada campo é uma propriedade de todas as notas da base, como um status ou uma data."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每个字段都是数据库中所有笔记的一个属性，例如状态或日期。"
           }
         }
       }
@@ -14113,46 +13953,6 @@
         }
       }
     },
-    "Hide Content" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inhalt ausblenden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ocultar contenido"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Masquer le contenu"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "内容を非表示"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ocultar conteúdo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏内容"
-          }
-        }
-      }
-    },
     "Hide Field" : {
       "localizations" : {
         "de" : {
@@ -16397,46 +16197,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "离开单元格"
-          }
-        }
-      }
-    },
-    "Left empty, new notes are called “Untitled”." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bleibt es leer, heißen neue Notizen „Ohne Titel“."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si se deja vacío, las nuevas notas se llaman «Sin título»."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "S’il reste vide, les nouvelles notes s’appellent « Sans titre »."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "空のままにすると、新しいノートは「名称未設定」になります。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se ficar vazio, as novas notas se chamam “Sem título”."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "如果留空，新笔记将命名为“未命名”。"
           }
         }
       }
@@ -26219,46 +25979,6 @@
         }
       }
     },
-    "Show Content" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inhalt einblenden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar contenido"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher le contenu"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "内容を表示"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar conteúdo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示内容"
-          }
-        }
-      }
-    },
     "Show Favorites" : {
       "localizations" : {
         "de" : {
@@ -26935,46 +26655,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示数据库的视图1至9"
-          }
-        }
-      }
-    },
-    "Shown in %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Angezeigt in %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Visible en %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affiché dans %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@で表示中"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exibido em %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在%@中显示"
           }
         }
       }
@@ -29021,46 +28701,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "扩展中“%@”的配置已过时。请从 Agate 重新拷贝。"
-          }
-        }
-      }
-    },
-    "The eye shows or hides a field in this view only. Edit reorders them. New fields are made in the base's Fields." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Auge zeigt oder verbirgt ein Feld nur in dieser Ansicht. „Bearbeiten“ ordnet sie neu. Neue Felder werden in den Feldern der Base angelegt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El ojo muestra u oculta un campo solo en esta vista. Editar los reordena. Los campos nuevos se crean en los Campos de la base."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’œil affiche ou masque un champ dans cette vue uniquement. Modifier change leur ordre. Les nouveaux champs se créent dans les Champs de la base."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目のアイコンで、このビューだけでフィールドを表示/非表示にします。「編集」で並べ替えます。新しいフィールドはベースの「フィールド」で作成します。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O olho mostra ou oculta um campo só nesta visualização. Editar muda a ordem. Campos novos são criados nos Campos da base."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "眼睛图标仅在此视图中显示或隐藏字段。“编辑”可重新排序。新字段在数据库的“字段”中创建。"
           }
         }
       }
@@ -32981,46 +32621,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "视图"
-          }
-        }
-      }
-    },
-    "View Icon" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Symbol der Ansicht"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icono de la vista"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icône de la vue"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ビューのアイコン"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ícone da visualização"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "视图图标"
           }
         }
       }

@@ -5,29 +5,6 @@ import VaultKit
 // line, each opening its own page with its field, its condition and its
 // value, as the Sort pages do.
 
-/// The open view's filters as the Filter pages edit them, with those
-/// still waiting for a value, which the view does not keep.
-struct FilterDraft: Equatable {
-    let viewID: String
-    var rules: [FilterRule]
-}
-
-extension FilterRule {
-    /// Whether it filters anything: it has its value, or needs none.
-    var isComplete: Bool {
-        !op.needsValue || !(value ?? "").trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    /// Its condition and value, as its line on the Filter page shows them.
-    func summary(on field: FieldDefinition) -> String {
-        guard op.needsValue else { return op.label }
-        let value = (value ?? "").trimmingCharacters(in: .whitespaces)
-        guard !value.isEmpty else { return "\(op.label) …" }
-        guard field.type == .checkbox else { return "\(op.label) \(value)" }
-        return op.label + " " + (value == "true" ? String(localized: "Checked") : String(localized: "Unchecked"))
-    }
-}
-
 extension WindowModel {
     /// The open view's filters as edited: the draft while it is about the
     /// view and has news for it or agrees with it, else the view's own.

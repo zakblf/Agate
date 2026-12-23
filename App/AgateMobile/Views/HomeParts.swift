@@ -185,7 +185,7 @@ struct HomeWall: View {
                     .padding(.top, 30)
             } else {
                 // Two columns: an iPhone holds no more.
-                WallLayout(columns: 2, spacing: prefs.spacing) {
+                WallLayout(columns: 2, spacing: HomePrefs().spacing) {
                     ForEach(items) { item in
                         HomeWallCard(item: item, prefs: prefs) { aspect in
                             if aspects[item.id] != aspect {
@@ -266,69 +266,25 @@ private struct HomeWallCard: View {
     }
 }
 
-// MARK: Settings
+// MARK: Options
 
-/// Home's settings, in a sheet as a base's Options: the wall's spacing
-/// and sort, whether the favorites show, and what the cards say.
-/// Kept for each vault, applied at once.
-struct HomeOptionsSheet: View {
+/// Home's options, in the panel under their button: the wall's sort,
+/// whether the recent notes show, and what their cards say. Kept for each
+/// vault, applied at once.
+struct HomeOptions: View {
     @Environment(MobileModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    LabeledContent {
-                        HStack(spacing: 10) {
-                            Slider(value: binding(\.spacing), in: 8...24, step: 2)
-                                .frame(maxWidth: 150)
-                            // As the Mac's Text Size: always there,
-                            // dimmed at the default.
-                            Button {
-                                binding(\.spacing).wrappedValue = HomePrefs().spacing
-                            } label: {
-                                Image(systemName: "arrow.counterclockwise")
-                            }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(Theme.secondaryText)
-                            .accessibilityLabel(String(localized: "Reset"))
-                            .disabled(model.homePrefs.spacing == HomePrefs().spacing)
-                        }
-                    } label: {
-                        Label("Spacing", systemImage: "arrow.left.and.right")
-                    }
-                    Picker(selection: binding(\.sort)) {
-                        ForEach(HomePrefs.Sort.allCases, id: \.self) { Text($0.title).tag($0) }
-                    } label: {
-                        Label("Sort By", systemImage: "arrow.up.arrow.down")
-                    }
-                    Toggle(isOn: binding(\.showsFavorites)) {
-                        Label("Show Favorites", systemImage: "star")
-                    }
-                }
-                .listRowBackground(Color.clear)
-                Section("Cards Show") {
-                    Toggle(isOn: binding(\.showsTitle)) { Label("Title", systemImage: "textformat") }
-                    Toggle(isOn: binding(\.showsBase)) { Label("Base", systemImage: "square.stack") }
-                    Toggle(isOn: binding(\.showsDate)) { Label("Date", systemImage: "calendar") }
-                    Toggle(isOn: binding(\.showsExcerpt)) { Label("Excerpt", systemImage: "text.alignleft") }
-                }
-                .listRowBackground(Color.clear)
-            }
-            .panelBackground()
-            .labelStyle(.row)
-            .tint(Theme.accent)
-            .navigationTitle("Home")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    CloseButton { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        PanelPickerLine(symbol: "arrow.up.arrow.down", title: String(localized: "Sort By"), options: HomePrefs.Sort.allCases,
+                        selection: binding(\.sort)) { $0.title }
+        PanelToggleLine(symbol: "clock", title: String(localized: "Show Recent"), isOn: binding(\.showsRecent))
+        PanelDivider()
+        PanelSection(title: String(localized: "Cards Show"))
+            .padding(.top, -10)
+        PanelToggleLine(symbol: "textformat", title: String(localized: "Title"), isOn: binding(\.showsTitle))
+        PanelToggleLine(symbol: "square.stack", title: String(localized: "Base"), isOn: binding(\.showsBase))
+        PanelToggleLine(symbol: "calendar", title: String(localized: "Date"), isOn: binding(\.showsDate))
+        PanelToggleLine(symbol: "text.alignleft", title: String(localized: "Excerpt"), isOn: binding(\.showsExcerpt))
     }
 
     private func binding<Value>(_ path: WritableKeyPath<HomePrefs, Value>) -> Binding<Value> {

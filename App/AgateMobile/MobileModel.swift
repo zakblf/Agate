@@ -78,6 +78,8 @@ final class MobileModel {
     var showsAISettings = false
     /// The chat's panel.
     var showsChat = false
+    /// The Options panel, under its button.
+    let options = OptionsPanel()
     /// The tab in front, and where it is: the page the chat is about.
     var tab = SnapshotMode.tab
     var router: Router?

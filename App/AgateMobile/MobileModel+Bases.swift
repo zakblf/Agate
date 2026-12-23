@@ -67,10 +67,11 @@ extension MobileModel {
     }
 
     /// Adds a view of a layout after the others and shows it.
-    func addView(_ type: ViewType, to node: SidebarNode) async {
+    func addView(_ type: ViewType, named name: String = "", to node: SidebarNode) async {
         guard let config = config(of: node) else { return }
         let id = config.freeViewID(for: type)
-        let added = config.withLayoutDefaults(ViewConfig(id: id, name: type.defaultName, type: type))
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let added = config.withLayoutDefaults(ViewConfig(id: id, name: name.isEmpty ? type.defaultName : name, type: type))
         await updateConfig(of: node) { config in
             // An older base lists no views and shows the default list.
             if config.views.isEmpty { config.views = [.defaultList] }

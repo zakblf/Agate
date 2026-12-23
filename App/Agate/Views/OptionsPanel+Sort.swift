@@ -107,15 +107,6 @@ struct SortRulePage: View {
     }
 }
 
-extension SortRule.Direction {
-    var label: String {
-        switch self {
-        case .asc: String(localized: "Ascending")
-        case .desc: String(localized: "Descending")
-        }
-    }
-}
-
 /// The fields one setting of the view can be, the one it is checked. A
 /// pick goes back to the panel's first page.
 struct ChoicePage: View {
