@@ -172,6 +172,10 @@ enum SnapshotMode {
                 ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")],
             ] : [:],
             model: hasModels ? opus : nil, favorites: hasModels ? [opus] : [], efforts: hasModels ? [opus: "high"] : [:])
+        if screen == "chat-answer" {
+            let (conversation, changes) = ChatSamples.chat(model: opus)
+            chat.preview(conversation, pending: changes)
+        }
         model.showsChat = true
         if screen.hasPrefix("settings") {
             try? await Task.sleep(for: .seconds(1))
@@ -180,9 +184,6 @@ enum SnapshotMode {
         }
         try? await Task.sleep(for: .seconds(2))
         switch screen {
-        case "chat-answer":
-            let (conversation, changes) = ChatSamples.chat(model: opus)
-            chat.preview(conversation, pending: changes)
         case "chat-mention":
             await type("Compare @")
         case "chat-shortcuts":

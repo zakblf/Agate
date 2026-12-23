@@ -12,8 +12,7 @@ struct ChatField: UIViewRepresentable {
     /// Over and under the text.
     let inset: CGFloat
     let handle: Handle
-    /// As soon as it shows: not on iPhone, where the keyboard would cover
-    /// the shortcuts.
+    /// As soon as it shows, the keyboard with it.
     let takesFocus: Bool
     /// Where the caret is, as it moves or the text changes; nil when text
     /// is selected.
@@ -32,6 +31,7 @@ struct ChatField: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UITextView {
         let textView = FieldTextView()
+        textView.takesFocus = takesFocus
         textView.pressed = { context.coordinator.parent.pressed($0) }
         textView.delegate = context.coordinator
         textView.backgroundColor = .clear
@@ -105,6 +105,15 @@ struct ChatField: UIViewRepresentable {
 
     private final class FieldTextView: UITextView {
         var pressed: (Key) -> Bool = { _ in false }
+        var takesFocus = false
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard takesFocus, window != nil else { return }
+            takesFocus = false
+            // Past the update that shows it, which the caret would change.
+            DispatchQueue.main.async { [weak self] in self?.becomeFirstResponder() }
+        }
 
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             if markedTextRange == nil, let key = presses.first?.key.flatMap(Self.key), pressed(key) { return }

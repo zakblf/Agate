@@ -25,7 +25,7 @@ struct ChatComposer: View {
             if isReady || chat.isRunning {
                 ChatFieldCapsule(
                     prompt: chat.isEmpty ? String(localized: "Ask anything") : String(localized: "Ask a follow-up"),
-                    draft: $chat.draft, handle: field,
+                    draft: $chat.draft, handle: field, takesFocus: takesFocus,
                     moved: { caret in
                         models.close()
                         picker.update(chat.draft, caret: caret, among: host.chatNames)
@@ -79,9 +79,20 @@ struct ChatComposer: View {
         .onChange(of: models.isShown) { if !models.isShown { field.focus() } }
         .onChange(of: chat.history.isShown) { if !chat.history.isShown { field.focus() } }
         #else
+        .onChange(of: chat.conversation.id) { if takesFocus { field.focus() } }
         // The keyboard leaves its room to the answer, and to the models.
         .onChange(of: chat.isRunning) { if chat.isRunning { field.leave() } }
         .onChange(of: models.isShown) { if models.isShown { field.leave() } }
+        #endif
+    }
+
+    /// Ready to write as soon as it shows; on iPhone, not over an answer,
+    /// which the keyboard would cover.
+    private var takesFocus: Bool {
+        #if os(macOS)
+        true
+        #else
+        chat.isEmpty && !chat.isRunning
         #endif
     }
 

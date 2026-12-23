@@ -2,10 +2,11 @@ import SwiftUI
 import VaultKit
 
 /// The chat, on the bar's glass once it has grown (`Dock`), over the page it
-/// is about: what was asked and answered, then where to write. Half the
-/// screen, or a page once pulled up, written in or asked something; pulled
-/// down, it goes back in the bar. Before the first question, Agate's stone
-/// and the shortcuts. The list of every chat takes the place of it all.
+/// is about: what was asked and answered, then where to write. A new chat
+/// opens as a page, its keyboard up; one under way, on half the screen, to
+/// be read, then a page once pulled up, written in or asked something.
+/// Pulled down, it goes back in the bar. Before the first question, Agate's
+/// stone and the shortcuts. The list of every chat takes the place of it all.
 struct ChatPanel: View {
     @Environment(MobileModel.self) private var model
     /// Once open: on its way, the glass is smaller.
@@ -47,6 +48,10 @@ struct ChatPanel: View {
         }
         .sheet(isPresented: $model.showsAISettings) { SettingsScreen(opensOn: .ai) }
         .task { await AISettings.shared.loadModels() }
+        // At once, rather than once the keyboard comes.
+        .onAppear {
+            if chat.isEmpty, AISettings.shared.isReady { withAnimation(Theme.motion) { isFull = true } }
+        }
         .onDisappear {
             chat.history.close()
             chat.models.close()

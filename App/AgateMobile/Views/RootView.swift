@@ -135,7 +135,11 @@ private struct MainTabs: View {
         .animation(Theme.motion, value: isSearch)
         .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 100 } action: { isKeyboardUp = $0 }
         .onChange(of: model.tab, initial: true) { _, tab in
-            if tab != .search { page = tab }
+            if tab != .search {
+                page = tab
+                // For the next time, unless a note is open over the results.
+                search.opensKeyboard = found.path.isEmpty
+            }
             model.router = router(of: tab)
         }
         .onChange(of: AISettings.shared.isOn) { _, isOn in
@@ -162,7 +166,6 @@ private struct MainTabs: View {
         if tab == model.tab {
             router(of: tab).path = []
         } else {
-            search.opensKeyboard = tab == .search
             model.tab = tab
         }
     }
