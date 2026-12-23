@@ -30,26 +30,8 @@ struct CommandPalette: View {
     /// Return was pressed before the results caught up with the field.
     @State private var submitsWhenFound = false
     @State private var selection = 0
-    @State private var scope = Scope.all
+    @State private var scope = SearchScope.all
     @FocusState private var focused: Bool
-
-    /// What the palette finds.
-    private enum Scope: CaseIterable {
-        case all, pictures, notes, bases
-
-        var title: String {
-            switch self {
-            case .all: String(localized: "All")
-            case .pictures: String(localized: "Pictures")
-            case .notes: String(localized: "Notes")
-            case .bases: String(localized: "Bases")
-            }
-        }
-    }
-
-    private static func isPicture(_ item: BaseItem) -> Bool {
-        item.kind == .image || item.kind == .pdf
-    }
 
     private enum Row: Identifiable {
         case command(PaletteCommand)
@@ -85,8 +67,8 @@ struct CommandPalette: View {
         guard !trimmed.isEmpty else {
             let recent = model.recentItems
             return [
-                Section(title: Self.pictures, rows: showsPictures ? recent.filter(Self.isPicture).prefix(10).map(Row.item) : []),
-                Section(title: String(localized: "Recent"), rows: showsNotes ? recent.filter { !Self.isPicture($0) }.prefix(6).map(Row.item) : []),
+                Section(title: Self.pictures, rows: showsPictures ? recent.filter(\.isPicture).prefix(10).map(Row.item) : []),
+                Section(title: String(localized: "Recent"), rows: showsNotes ? recent.filter { !$0.isPicture }.prefix(6).map(Row.item) : []),
                 Section(title: String(localized: "Bases"), rows: scope == .bases ? model.sidebar.flatMap(\.allBases).filter(\.isBase).prefix(12).map(Row.base) : []),
                 Section(title: String(localized: "Commands"), rows: commands.prefix(8).map(Row.command)),
             ].filter { !$0.rows.isEmpty }
@@ -96,8 +78,8 @@ struct CommandPalette: View {
         let bases = scope == .all || scope == .bases
             ? model.sidebar.flatMap(\.allBases).filter { $0.isBase && matches($0.name) }.prefix(scope == .bases ? 20 : 4).map(Row.base)
             : []
-        let pictures = showsPictures ? results.filter(Self.isPicture) : []
-        let notes = showsNotes ? results.filter { !Self.isPicture($0) } : []
+        let pictures = showsPictures ? results.filter(\.isPicture) : []
+        let notes = showsNotes ? results.filter { !$0.isPicture } : []
         // The pictures as a grid, then the best note set apart, then the
         // other notes.
         return [
@@ -185,7 +167,7 @@ struct CommandPalette: View {
                 .onKeyPress(.upArrow) { move(-1, count: rows.count) }
                 // Tab goes to the next of All, Pictures, Notes and Bases.
                 .onKeyPress(.tab) {
-                    let all = Scope.allCases
+                    let all = SearchScope.allCases
                     let next = ((all.firstIndex(of: scope) ?? 0) + 1) % all.count
                     withAnimation(Theme.motion) { scope = all[next] }
                     return .handled
@@ -209,7 +191,7 @@ struct CommandPalette: View {
     @ViewBuilder
     private func resultsPanel(sections: [Section], rows: [Row]) -> some View {
         VStack(spacing: 0) {
-            CapsulePicker(Scope.allCases, selection: $scope) { $0.title }
+            CapsulePicker(SearchScope.allCases, selection: $scope) { $0.title }
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14)
@@ -335,7 +317,7 @@ struct CommandPalette: View {
                 Text(node.name)
                     .font(Theme.bodyMedium)
                     .lineLimit(1)
-                Text(model.noteCount(of: node) == 1 ? "1 note" : "\(model.noteCount(of: node)) notes")
+                Text(Counts.notes(model.noteCount(of: node)))
                     .font(Theme.small)
                     .foregroundStyle(Theme.tertiaryText)
                 Spacer(minLength: 8)

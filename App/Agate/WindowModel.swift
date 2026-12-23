@@ -22,6 +22,7 @@ final class WindowModel: Identifiable {
                 // under it, so the window reads as one surface.
                 window.titlebarSeparatorStyle = .none
                 window.backgroundColor = Palette.page
+                window.isUnderFloatingWindow = sheet != nil
                 scrollEdges = ScrollEdgeTuner(window: window)
             }
         }
@@ -31,8 +32,11 @@ final class WindowModel: Identifiable {
     @ObservationIgnored private var scrollEdges: ScrollEdgeTuner?
 
     /// As the window closes: the toolbar and its items hold this model,
-    /// so they leave with the window and the model can go.
+    /// so they leave with the window and the model can go. Closed under a
+    /// floating window, it is no longer covered: a window made later can
+    /// take its place in memory.
     func windowWillClose() {
+        window?.isUnderFloatingWindow = false
         toolbar?.uninstall()
         toolbar = nil
         scrollEdges = nil
@@ -606,7 +610,6 @@ final class WindowModel: Identifiable {
         restore(front)
     }
 
-    /// Back to Home with no history, when the vault closes.
     /// Closes the floating window, as its esc key or a click beside it
     /// do: an action waiting for the vault key is dropped with it. The
     /// recovery words stay until their own button.
@@ -619,6 +622,7 @@ final class WindowModel: Identifiable {
         sheet = nil
     }
 
+    /// Back to Home with no history, when the vault closes.
     func reset() {
         isApplyingPlace = true
         selectedBaseID = nil
