@@ -67,7 +67,7 @@ struct OptionsSheet: View {
                 OptionsPageContent(baseID: baseID, page: page, path: $path)
             }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     CloseButton { dismiss() }
                 }
             }

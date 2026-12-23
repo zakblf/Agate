@@ -339,7 +339,7 @@ private struct VaultList: View {
             Button {
                 VaultPanels.open(model)
             } label: {
-                Label("Open Vault…", systemImage: "folder")
+                Label("Open Vault…", systemImage: "archivebox")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(.rect)
             }

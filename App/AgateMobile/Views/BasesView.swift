@@ -202,8 +202,8 @@ private struct BaseRow: View {
                     .foregroundStyle(model.canOpen(node) ? Color.primary : Theme.secondaryText)
                     .nameLines()
                 if model.isFavorite(node) {
-                    Image(systemName: "sparkle")
-                        .font(.caption2.weight(.medium))
+                    Image(systemName: "star.fill")
+                        .font(.caption2)
                         .foregroundStyle(Theme.secondaryText)
                 }
                 Spacer(minLength: 4)
@@ -280,7 +280,7 @@ struct BaseActionButtons: View {
 
     var body: some View {
         let favoriteTitle: String = model.isFavorite(node) ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites")
-        Button(favoriteTitle, systemImage: "sparkle") {
+        Button(favoriteTitle, systemImage: model.isFavorite(node) ? "star.slash" : "star") {
             Task { await model.toggleFavorite(node) }
         }
         if model.canOpen(node) {
@@ -367,7 +367,7 @@ struct BasePrompts: ViewModifier {
                         .navigationTitle("Icon & Color")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
+                            ToolbarItem(placement: .topBarLeading) {
                                 CloseButton { model.basePrompt = nil }
                             }
                         }

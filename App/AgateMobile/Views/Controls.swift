@@ -182,9 +182,67 @@ extension ToggleStyle where Self == BoxToggleStyle {
 /// Set once on the whole app, so the bars' buttons keep their own color.
 struct AccentSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration)
-            .toggleStyle(.switch)
-            .tint(Theme.switchTint)
+        AccentSwitch(configuration: configuration)
+    }
+}
+
+private struct AccentSwitch: View {
+    let configuration: ToggleStyleConfiguration
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        // Ink is white in dark mode, where the system's white knob would
+        // not show: the knob is black there.
+        if AccentChoice.current.isMonochrome, colorScheme == .dark {
+            LabeledContent {
+                WhiteSwitch(isOn: configuration.$isOn)
+            } label: {
+                configuration.label
+            }
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+                    .toggleStyle(.switch)
+            }
+        } else {
+            Toggle(configuration)
+                .toggleStyle(.switch)
+                .tint(Theme.switchTint)
+        }
+    }
+}
+
+/// The system's switch, white with a black knob once on: SwiftUI doesn't
+/// color the knob.
+private struct WhiteSwitch: UIViewRepresentable {
+    @Binding var isOn: Bool
+
+    func makeUIView(context: Context) -> UISwitch {
+        let view = UISwitch()
+        view.onTintColor = .white
+        view.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .valueChanged)
+        return view
+    }
+
+    func updateUIView(_ view: UISwitch, context: Context) {
+        context.coordinator.isOn = $isOn
+        view.isEnabled = context.environment.isEnabled
+        if view.isOn != isOn { view.setOn(isOn, animated: !context.transaction.disablesAnimations) }
+        view.thumbTintColor = isOn ? .black : nil
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISwitch, context: Context) -> CGSize? {
+        uiView.intrinsicContentSize
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(isOn: $isOn) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var isOn: Binding<Bool>
+
+        init(isOn: Binding<Bool>) { self.isOn = isOn }
+
+        @objc func changed(_ sender: UISwitch) { isOn.wrappedValue = sender.isOn }
     }
 }
 

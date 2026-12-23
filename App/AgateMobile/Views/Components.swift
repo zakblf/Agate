@@ -20,9 +20,9 @@ struct PageHeader<Trailing: View>: View {
                 .minimumScaleFactor(0.7)
             if let isFavorite {
                 Button(action: toggleFavorite) {
-                    Image(systemName: "sparkle")
+                    Image(systemName: isFavorite ? "star.fill" : "star")
                         .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(isFavorite ? Color.primary : Color.primary.opacity(0.16))
+                        .foregroundStyle(isFavorite ? Color.primary : Theme.tertiaryText)
                         .frame(width: 30, height: 30)
                         .contentShape(.rect)
                 }
@@ -30,12 +30,12 @@ struct PageHeader<Trailing: View>: View {
                 .accessibilityLabel(Text(verbatim: isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites")))
             }
             Spacer(minLength: 8)
-            HStack(spacing: 10) {
+            HStack(spacing: Theme.barSpacing) {
                 trailing()
             }
         }
-        .padding(.horizontal, Theme.margin + 4)
-        .padding(.top, 8)
+        .padding(.leading, Theme.margin + 4)
+        .padding(.trailing, Theme.barMargin)
     }
 }
 
@@ -51,9 +51,11 @@ struct RoundIcon: View {
     var isActive = false
 
     var body: some View {
-        // Liquid Glass, as the buttons of the system's toolbars.
+        // Liquid Glass, as the buttons of the system's toolbars, whose
+        // symbols are large.
         Image(systemName: systemImage)
             .font(.system(size: 17, weight: .medium))
+            .imageScale(.large)
             .foregroundStyle(isActive ? Theme.page : Color.primary)
             .frame(width: Theme.buttonSize, height: Theme.buttonSize)
             .glassEffect(isActive ? .regular.tint(.primary).interactive() : .regular.interactive(), in: .circle)
@@ -497,7 +499,8 @@ struct ItemRow: View {
 }
 
 /// Move to Trash and Lock or Remove Lock, for swipe actions and context
-/// menus. Trash comes first, so a full swipe trashes.
+/// menus. Trash comes first in a swipe, so a full one trashes, and last,
+/// apart, in a menu.
 struct ItemActionButtons: View {
     @Environment(MobileModel.self) private var model
     let item: BaseItem
@@ -534,12 +537,7 @@ struct ItemActionButtons: View {
                 }
             }
         }
-        Button("Move to Trash", systemImage: "trash", role: .destructive) {
-            Task {
-                await model.trash(item)
-                onDone?()
-            }
-        }
+        if isSwipe { moveToTrash }
         if isInLockedBase {
             Button("Lock Base Now", systemImage: "lock") {
                 model.relock(item)
@@ -570,6 +568,19 @@ struct ItemActionButtons: View {
                     }
                 }
                 .tint(Color.gray)
+            }
+        }
+        if !isSwipe {
+            Divider()
+            moveToTrash
+        }
+    }
+
+    private var moveToTrash: some View {
+        Button("Move to Trash", systemImage: "trash", role: .destructive) {
+            Task {
+                await model.trash(item)
+                onDone?()
             }
         }
     }

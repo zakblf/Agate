@@ -558,7 +558,7 @@ private struct ViewSettings: View {
 
 /// The Options' first page, the base's: its name and icon, its views,
 /// fields, templates and collection, Favorite, Lock, Show in Finder and
-/// Delete Base.
+/// Move to Trash.
 private struct SettingsRoot: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -600,7 +600,7 @@ private struct SettingsRoot: View {
             InspectorActionLine(symbol: "folder", title: String(localized: "Show in Finder")) {
                 model.revealInFinder(base.url)
             }
-            InspectorActionLine(symbol: "trash", title: String(localized: "Delete Base"), isDestructive: true) {
+            InspectorActionLine(symbol: "trash", title: String(localized: "Move to Trash"), isDestructive: true) {
                 window.optionsPath = []
                 model.trash(base)
             }

@@ -26,9 +26,11 @@ struct SettingsScreen: View {
     /// that converts them shows.
     @State private var convertCandidates: [ImportCandidate]?
     @State private var path: NavigationPath
+    private let firstPage: SettingsCategory?
 
     /// On its first page, or on the one of `category`.
     init(opensOn category: SettingsCategory? = nil) {
+        firstPage = category
         _path = State(initialValue: category.map { NavigationPath([$0]) } ?? NavigationPath())
     }
 
@@ -52,7 +54,7 @@ struct SettingsScreen: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     CloseButton { dismiss() }
                 }
             }
@@ -70,9 +72,14 @@ struct SettingsScreen: View {
                 .labelStyle(.row)
                 .navigationTitle(category.title)
                 .navigationBarTitleDisplayMode(.inline)
+                // Opened straight on this page, from the chat: the cross
+                // takes the place of Back, as on any sheet's first page.
+                .navigationBarBackButtonHidden(category == firstPage)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        CloseButton { dismiss() }
+                    if category == firstPage {
+                        ToolbarItem(placement: .topBarLeading) {
+                            CloseButton { dismiss() }
+                        }
                     }
                 }
                 .disabled(isWorking)
@@ -186,7 +193,7 @@ struct SettingsScreen: View {
                 Button {
                     picking = .vault
                 } label: {
-                    Label("Open a Vault…", systemImage: "folder")
+                    Label("Open a Vault…", systemImage: "archivebox")
                 }
             }
             .foregroundStyle(Color.primary)
@@ -454,11 +461,6 @@ private struct VaultPage: View {
         .labelStyle(.row)
         .navigationTitle(vault.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                CloseButton { close() }
-            }
-        }
         .onAppear { name = vault.name }
         .onDisappear { model.renameVault(vault.id, to: name) }
     }

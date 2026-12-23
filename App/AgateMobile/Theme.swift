@@ -117,6 +117,10 @@ enum Theme {
     static let pillHeight: CGFloat = 28
     /// The round buttons of a page's header, the view tabs, fields.
     static let buttonSize: CGFloat = 44
+    /// Where the system puts a toolbar's buttons: from the screen's edge,
+    /// and from one another. Home's own buttons stand there too.
+    static let barMargin: CGFloat = 16
+    static let barSpacing: CGFloat = 12
     /// A checkbox in a note's properties and in the Table (`CheckBox`).
     static let boxSize: CGFloat = 18
 

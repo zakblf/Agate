@@ -70,7 +70,7 @@ struct HomePage: View {
             VStack(alignment: .leading, spacing: 0) {
                 // The vault's name is the page's title, and its menu moves
                 // to another vault; the bar already says Home.
-                HStack(alignment: .center, spacing: 10) {
+                HStack(alignment: .center, spacing: Theme.barSpacing) {
                     VaultSwitcher()
                     Spacer(minLength: 8)
                     RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) {
@@ -80,8 +80,8 @@ struct HomePage: View {
                         model.showsSettings = true
                     }
                 }
-                .padding(.horizontal, Theme.margin + 4)
-                .padding(.top, 8)
+                .padding(.leading, Theme.margin + 4)
+                .padding(.trailing, Theme.barMargin)
                 SyncIndicator()
                     .padding(.horizontal, Theme.margin + 4)
                     .padding(.top, 10)

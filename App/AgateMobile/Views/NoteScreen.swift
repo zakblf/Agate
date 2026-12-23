@@ -197,11 +197,7 @@ struct NoteScreen: View {
                         Button("Edit Properties", systemImage: "pencil") { showsFieldsOrder = true }
                         Divider()
                     }
-                    if let item = currentItem {
-                        ItemActionButtons(item: item) { dismiss() }
-                    }
                     if let document = readableDocument {
-                        Divider()
                         Button("Version History", systemImage: "clock.arrow.circlepath") { showsHistory = true }
                         if hasConflict {
                             Button("Resolve Conflict", systemImage: "arrow.triangle.merge") { showsConflict = true }
@@ -211,6 +207,10 @@ struct NoteScreen: View {
                                 Button(format.title) { NoteScreens.export(document, as: format, model: model) }
                             }
                         }
+                        Divider()
+                    }
+                    if let item = currentItem {
+                        ItemActionButtons(item: item) { dismiss() }
                     }
                 } label: {
                     Image(systemName: "ellipsis")

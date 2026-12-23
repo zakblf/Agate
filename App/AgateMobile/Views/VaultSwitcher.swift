@@ -39,7 +39,7 @@ struct VaultSwitcher: View {
             }
             Section {
                 Button("New Vault…", systemImage: "plus") { picking = .newVaultParent }
-                Button("Open Vault…", systemImage: "folder") { picking = .vault }
+                Button("Open Vault…", systemImage: "archivebox") { picking = .vault }
             }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
