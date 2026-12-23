@@ -348,7 +348,7 @@ struct FieldValueView: View {
                     TagChip(tag: text, color: model.tagColor(text))
                 }
             }
-        case .rating:
+        case .rating where !value.isNested:
             StarsView(value: value.stars, max: field.starCount, size: 11)
         case .checkbox:
             CheckBox(isOn: value.boolValue == true, size: 14)
@@ -378,7 +378,7 @@ struct FieldValueView: View {
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
             }
-        case .text, .number, .image, .link:
+        case .text, .number, .image, .link, .rating:
             Text(value.textValue ?? "")
                 .font(.caption)
                 .foregroundStyle(Theme.secondaryText)

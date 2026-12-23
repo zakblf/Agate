@@ -485,7 +485,7 @@ enum CellDrawing {
                 position = option(label, at: position) + 4
             }
             return position - 4
-        case .rating:
+        case .rating where !value.isNested:
             return stars(value.stars, max: field.starCount, size: starSize, x: x, midY: midY).last?.maxX ?? x
         case .checkbox:
             return checkbox(isOn: value.boolValue == true, x: x, midY: midY).maxX
