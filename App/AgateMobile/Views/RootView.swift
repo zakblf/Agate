@@ -126,17 +126,18 @@ private struct MainTabs: View {
                     BasesTab(router: bases).overDock(pageRoom)
                 }
             }
-            // Its frame would follow a keyboard that leaves.
-            .transaction { if isCovered || isPageStill { $0.animation = nil } }
             .blur(radius: isSearch ? 20 : 0)
             .ignoresSafeArea(isCovered || isPageStill ? .keyboard : [], edges: .bottom)
+            // Without it, the page jumps by the height of the status bar as
+            // a keyboard leaves.
+            .geometryGroup()
             .allowsHitTesting(!isCovered)
             .accessibilityHidden(isCovered)
             if isSearch || keepsResults {
                 SearchTab(search: search, router: found)
                     .overDock(isListing ? Dock.searchRoom + keyboard : room)
-                    .transaction { if !isSearch { $0.animation = nil } }
                     .ignoresSafeArea(isListing || isFoundStill ? .keyboard : [], edges: .bottom)
+                    .geometryGroup()
                     .opacity(isSearch ? 1 : 0)
                     .allowsHitTesting(isSearch)
                     .accessibilityHidden(!isSearch)
