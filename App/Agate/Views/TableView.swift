@@ -79,7 +79,7 @@ struct TableCell: Equatable {
 /// Feeds the table, keeps the selected cell and the row under the pointer,
 /// and turns clicks and keys into changes of the notes or the view.
 @MainActor
-final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
     /// The margin left of the title, inside its column so the title cell
     /// covers whatever scrolls under it.
     static let gutter = Theme.wellPadding
@@ -140,38 +140,26 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         self.window = window
         super.init()
         table.controller = self
+        table.pointer = self
         table.dataSource = self
         table.delegate = self
         header.controller = self
         table.headerView = header
         table.cornerView = nil
-        table.style = .plain
-        table.backgroundColor = CellDrawing.well
-        table.gridStyleMask = []
-        table.intercellSpacing = .zero
+        table.fill(scrollView, background: CellDrawing.well)
         table.columnAutoresizingStyle = .noColumnAutoresizing
-        table.selectionHighlightStyle = .none
         table.allowsColumnReordering = false
         table.allowsColumnResizing = false
         table.allowsColumnSelection = false
-        table.allowsTypeSelect = false
-        table.focusRingType = .none
-        table.rowSizeStyle = .custom
         table.registerForDraggedTypes([.fileURL, .URL, .png, .tiff])
 
-        scrollView.documentView = table
-        scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = CellDrawing.well
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 12, right: Self.gutter)
         // The margin on the right is for the last column scrolled to its
         // end: the vertical scroller stays against the view's edge, by the
         // note panel, not a margin away from it.
         scrollView.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: -Self.gutter)
-        scrollView.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(clipViewScrolled(_:)), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView)
@@ -233,11 +221,12 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
             indexRows()
             hoveredRow = nil
             table.reloadData()
-            updateHoverFromMouse()
+            table.hoverUnderPointer()
         }
         if let selected = selection, rowOfItem[selected.item] == nil || !columns.contains(where: { $0.id == selected.field }) {
             selection = nil
         }
+        followEditedCell()
         if isNewPlace {
             scrollView.scrollToTop()
         }
@@ -335,9 +324,9 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
 
     /// Notes hold any value, and so do PDFs and images, in `base.json`. A
     /// PDF or image of a locked base has no `base.json` of its own to write
-    /// to.
+    /// to. A nested structure Agate does not edit is kept as it is.
     static func isEditable(_ item: BaseItem, _ field: FieldDefinition) -> Bool {
-        !ViewEngine.isBuiltIn(field.id) && (item.kind == .note || !item.isInLockedBase)
+        !ViewEngine.isBuiltIn(field.id) && item.takesValues && ViewEngine.value(of: item, field: field.id)?.isNested != true
     }
 
     // MARK: Data source
@@ -408,7 +397,7 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
             lastScrollX = x
             header.needsDisplay = true
         }
-        updateHoverFromMouse()
+        table.hoverUnderPointer()
     }
 
     func hover(at point: NSPoint?) {
@@ -430,12 +419,6 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         }
     }
 
-    private func updateHoverFromMouse() {
-        guard let window = table.window else { return }
-        let point = table.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        hover(at: table.visibleRect.contains(point) ? point : nil)
-    }
-
     /// The column under a point; the title wins where it covers the
     /// columns scrolled under it.
     private func column(at point: NSPoint, row: Int) -> Int? {
@@ -451,7 +434,7 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
 
     // MARK: Clicks
 
-    func mouseDown(_ event: NSEvent) {
+    func click(_ event: NSEvent) {
         let point = table.convert(event.locationInWindow, from: nil)
         let row = table.row(at: point)
         table.window?.makeFirstResponder(table)
@@ -508,7 +491,7 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
             guard let cell = table.view(atColumn: column, row: row, makeIfNecessary: false) as? GridCell,
                   let star = cell.star(at: cell.convert(point, from: table))
             else { return }
-            let current = Int(ViewEngine.value(of: item, field: field.id)?.numberValue ?? 0)
+            let current = ViewEngine.value(of: item, field: field.id)?.stars ?? 0
             set(star == current ? nil : .number(Double(star)), field: field, item: item)
         default:
             edit(item, field: field, row: row, column: column, caret: point)
@@ -530,7 +513,7 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         _ = table.beginDraggingSession(with: [draggingItem], event: event, source: self)
     }
 
-    func menu(for event: NSEvent) -> NSMenu? {
+    func rowMenu(for event: NSEvent) -> NSMenu? {
         let point = table.convert(event.locationInWindow, from: nil)
         let row = table.row(at: point)
         guard row >= 0 else { return nil }
@@ -684,15 +667,31 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
     private func beginTextEditing(_ item: BaseItem, field: FieldDefinition, row: Int, column: Int, caret: NSPoint?) {
         finishTextEditing()
         let text = ViewEngine.value(of: item, field: field.id)?.textValue ?? ""
-        let rect = table.frameOfCell(atColumn: column, row: row)
         editor.stringValue = text
-        editor.frame = NSRect(x: rect.minX + 8, y: rect.midY - 10, width: max(rect.width - 16, 40), height: 20)
+        editor.frame = editorFrame(row: row, column: column)
         table.addSubview(editor)
         textEdit = TextEdit(item: item, field: field, original: text)
         table.window?.makeFirstResponder(editor)
         if let caret, let textView = editor.currentEditor() as? NSTextView {
             let index = textView.characterIndexForInsertion(at: textView.convert(caret, from: table))
             textView.setSelectedRange(NSRange(location: min(index, (text as NSString).length), length: 0))
+        }
+    }
+
+    private func editorFrame(row: Int, column: Int) -> NSRect {
+        let rect = table.frameOfCell(atColumn: column, row: row)
+        return NSRect(x: rect.minX + 8, y: rect.midY - 10, width: max(rect.width - 16, 40), height: 20)
+    }
+
+    /// The cell being typed in may move under the text, when notes arrive
+    /// from another device: the text follows it, or is let go with its note.
+    private func followEditedCell() {
+        guard let edit = textEdit else { return }
+        if let row = rowOfItem[edit.item.id], let column = columns.firstIndex(where: { $0.id == edit.field.id }) {
+            editor.frame = editorFrame(row: row, column: column)
+        } else {
+            textEdit?.isCancelled = true
+            finishTextEditing()
         }
     }
 
@@ -731,7 +730,7 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
             guard let self, self.textEdit == nil else { return }
             self.editor.removeFromSuperview()
         }
-        guard !edit.isCancelled, text != edit.original else { return }
+        guard !edit.isCancelled, text != edit.original.trimmingCharacters(in: .whitespaces) else { return }
         set(text.isEmpty ? nil : ViewEngine.typedValue(text, for: edit.field), field: edit.field, item: edit.item)
     }
 
@@ -862,14 +861,7 @@ final class TableController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         }
         // Elsewhere, files from the Finder are copied into the base, and
         // the whole view lights.
-        let operation = FileDrop.operation(for: info, base: base)
-        if operation.isEmpty {
-            table.hideDropHighlight()
-        } else {
-            tableView.setDropRow(-1, dropOperation: .on)
-            table.showDropHighlight()
-        }
-        return operation
+        return table.answerFiles(info, base: base)
     }
 
     func tableView(
@@ -906,7 +898,6 @@ extension TableController: NSDraggingSource {
 /// New line's title cells run on to the right edge of what shows.
 final class GridTableView: DropTableView {
     weak var controller: TableController?
-    private var tracking: NSTrackingArea?
 
     /// Where the last column ends, and the lines with it; worked out once
     /// per change of the columns, as each line asks each time it is placed.
@@ -959,48 +950,10 @@ final class GridTableView: DropTableView {
         }
     }
 
-    override func mouseDown(with event: NSEvent) {
-        if let controller {
-            controller.mouseDown(event)
-        } else {
-            super.mouseDown(with: event)
-        }
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        if let menu = menu(for: event) {
-            NSMenu.popUpContextMenu(menu, with: event, for: self)
-        }
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        controller?.menu(for: event)
-    }
-
     override func keyDown(with event: NSEvent) {
         if controller?.keyDown(event) != true {
             super.keyDown(with: event)
         }
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(
-            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self,
-            userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        controller?.hover(at: convert(event.locationInWindow, from: nil))
-        updateLinkCursor(for: event)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        controller?.hover(at: nil)
-        updateLinkCursor(for: nil)
     }
 }
 
@@ -1286,9 +1239,13 @@ final class GridCell: NSView, DrawsLinks {
             return
         }
         let value = ViewEngine.value(of: item, field: field.id)
+        if let line = value?.nestedLine {
+            CellDrawing.text(line, font: CellDrawing.body, color: .secondaryLabelColor, x: x, midY: midY, maxX: maxX)
+            return
+        }
         if field.type == .rating, editable || value != nil {
             // An editable rating shows its empty stars, to be clicked.
-            let rects = CellDrawing.stars(Int(value?.numberValue ?? 0), max: field.max ?? 5, size: CellDrawing.starSize, x: x, midY: midY)
+            let rects = CellDrawing.stars(value?.stars ?? 0, max: field.starCount, size: CellDrawing.starSize, x: x, midY: midY)
             if editable { starRects = rects }
             return
         }

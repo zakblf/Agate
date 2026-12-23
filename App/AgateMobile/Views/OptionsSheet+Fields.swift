@@ -280,7 +280,7 @@ struct FieldPage: View {
             if field.type == .rating {
                 Section {
                     // A tap on a star sets how many the field has.
-                    let stars = field.max ?? 5
+                    let stars = field.starCount
                     LabeledContent("Stars") {
                         StarsView(value: stars, max: FieldDefinition.starCounts.upperBound, size: 16) { count in
                             update { $0.max = count ?? stars }

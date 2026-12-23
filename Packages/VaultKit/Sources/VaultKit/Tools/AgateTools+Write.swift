@@ -358,7 +358,7 @@ extension AgateTools {
             if let number = plain.numberValue, case .text = plain { return .number(number) }
             guard case .number = plain else { throw wrong("a number") }
         case .rating?:
-            let max = Double(field?.max ?? 5)
+            let max = Double(field?.starCount ?? 5)
             guard plain.boolValue == nil, let number = plain.numberValue, number >= 0, number <= max else {
                 throw wrong("a number from 0 to \(Int(max))")
             }

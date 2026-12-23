@@ -266,7 +266,7 @@ private final class BoardCanvas: NSView {
 /// A column: its value and count on top, then its cards and "New" in a
 /// list of its own. Notes dropped on it take its value.
 @MainActor
-final class BoardColumn: NSView, NSTableViewDataSource, NSTableViewDelegate {
+final class BoardColumn: NSView, NoteTablePointer, NSTableViewDataSource, NSTableViewDelegate {
     static let padding: CGFloat = 8
     static let headerHeight: CGFloat = 28
     static let cardSpacing: CGFloat = 12
@@ -301,34 +301,18 @@ final class BoardColumn: NSView, NSTableViewDataSource, NSTableViewDelegate {
         self.controller = controller
         super.init(frame: .zero)
         wantsLayer = true
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("cards"))
-        column.resizingMask = .autoresizingMask
-        table.addTableColumn(column)
+        table.useOneColumn()
         table.column = self
+        table.pointer = self
         table.dataSource = self
         table.delegate = self
-        table.headerView = nil
-        table.style = .plain
-        table.backgroundColor = .clear
-        table.gridStyleMask = []
-        table.intercellSpacing = .zero
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        table.selectionHighlightStyle = .none
-        table.allowsTypeSelect = false
-        table.focusRingType = .none
-        table.rowSizeStyle = .custom
-
-        scrollView.documentView = table
+        table.fill(scrollView, background: .clear)
         scrollView.passesSidewaysScrolls = true
         scrollView.horizontalScrollElasticity = .none
         scrollView.automaticallyAdjustsContentInsets = false
         // The last card clears the board's bottom edge.
         scrollView.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: BoardController.margin, right: 0)
         scrollView.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: BoardController.margin, right: 0)
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = false
-        scrollView.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(clipViewScrolled(_:)), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView)
@@ -565,9 +549,7 @@ final class BoardColumn: NSView, NSTableViewDataSource, NSTableViewDelegate {
     }
 
     @objc private func clipViewScrolled(_ notification: Notification) {
-        guard let window = table.window else { return }
-        let point = table.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        hover(at: table.visibleRect.contains(point) ? point : nil)
+        table.hoverUnderPointer()
     }
 
     func hover(at point: NSPoint?) {
@@ -606,7 +588,7 @@ final class BoardColumn: NSView, NSTableViewDataSource, NSTableViewDelegate {
         controller.model.open(item)
     }
 
-    func cardMenu(for event: NSEvent) -> NSMenu? {
+    func rowMenu(for event: NSEvent) -> NSMenu? {
         guard let controller else { return nil }
         let row = table.row(at: table.convert(event.locationInWindow, from: nil))
         guard row >= 0, row < group.items.count else { return nil }
@@ -659,53 +641,8 @@ final class BoardColumn: NSView, NSTableViewDataSource, NSTableViewDelegate {
 }
 
 /// The list of a column: clicks, the menu and the pointer go to the column.
-final class BoardColumnTable: NSTableView {
+final class BoardColumnTable: NoteTable {
     weak var column: BoardColumn?
-    private var tracking: NSTrackingArea?
-
-    override func mouseDown(with event: NSEvent) {
-        if let column {
-            column.click(event)
-        } else {
-            super.mouseDown(with: event)
-        }
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        if let menu = menu(for: event) {
-            NSMenu.popUpContextMenu(menu, with: event, for: self)
-        }
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        column?.cardMenu(for: event)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(
-            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self,
-            userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        // Under a floating window, nothing lights up.
-        guard window?.isUnderFloatingWindow != true else {
-            column?.hover(at: nil)
-            updateLinkCursor(for: nil)
-            return
-        }
-        column?.hover(at: convert(event.locationInWindow, from: nil))
-        updateLinkCursor(for: event)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        column?.hover(at: nil)
-        updateLinkCursor(for: nil)
-    }
 
     /// Its rows laid out, its cards move as asked, each from the row it
     /// is in now.

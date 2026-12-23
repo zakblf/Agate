@@ -366,18 +366,23 @@ struct CLIAgent: Sendable {
 
     /// The folders the agent can't write in, held by the system whatever
     /// the agent does: these agents ask before they change a file, or not,
-    /// as they are set. The person's own folders always, and the vault
-    /// until they let it change notes.
+    /// as they are set. The person's own folders always, with what starts
+    /// commands by itself (the shell's files, login items, keys, other
+    /// agents' settings), and the vault until they let it change notes:
+    /// then all of it but Agate's own folder.
     private func closedFolders() -> String {
         let home = Self.realPath(FileManager.default.homeDirectoryForCurrentUser)
-        let folders = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Library/Mobile Documents"]
-            .map { "(subpath \(Self.quoted(home + "/" + $0)))" }
+        let folders = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Applications",
+                       "Library/Mobile Documents", "Library/LaunchAgents", ".ssh", ".gnupg", ".claude", ".codex",
+                       ".zshenv", ".zprofile", ".zshrc", ".zlogin", ".bash_profile", ".bashrc", ".profile", ".gitconfig"]
+            .map { "(subpath \(Self.quoted(Self.realPath(URL(filePath: home + "/" + $0)))))" }
         let place = "(subpath \(Self.quoted(Self.realPath(vault))))"
         return """
             (version 1)
             (allow default)
             (deny file-write* \(folders.joined(separator: " ")))
             (\(canEdit ? "allow" : "deny") file-write* \(place))
+            (deny file-write* (subpath \(Self.quoted(Self.realPath(vault) + "/" + VaultLayout.configDirectory))))
             """
     }
 
@@ -395,11 +400,16 @@ struct CLIAgent: Sendable {
     private func arguments(session: String?, prompt: String) -> [String] {
         switch tool {
         case .claudeCode:
-            // The question comes on standard input.
+            // The question comes on standard input. Only the person's own
+            // settings count: a vault someone shared could bring settings
+            // that run commands, and `-p` asks nothing before it follows
+            // them. It reads the vault without being allowed to; the rest
+            // of the disk is not opened to it.
             var arguments = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                              "--append-system-prompt", Self.instructions,
                              "--permission-mode", canEdit ? "acceptEdits" : "default",
-                             "--allowedTools", "Read,Glob,Grep"]
+                             "--setting-sources", "user",
+                             "--disallowedTools", "Edit(\(VaultLayout.configDirectory)/**)"]
             if model != "default" { arguments += ["--model", model] }
             if let effort { arguments += ["--effort", effort] }
             if let session { arguments += ["--resume", session] }
@@ -477,7 +487,7 @@ struct CLIAgent: Sendable {
         /// The service did not answer, and Claude Code tries again. With no
         /// status, it was not even reached.
         private mutating func retry(_ event: ToolValue) -> [Update] {
-            let attempt = Int(event["attempt"]?.number ?? 1)
+            let attempt = event["attempt"]?.number.flatMap(Int.init(exactly:)) ?? 1
             guard event["error_status"]?.number == nil else {
                 return [.waiting(String(localized: "The service is busy. Trying again (\(attempt))…"))]
             }

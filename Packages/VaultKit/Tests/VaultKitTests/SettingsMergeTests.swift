@@ -42,6 +42,17 @@ import Testing
         #expect(merged.id == "vault" && merged.keyCheck == "check")
     }
 
+    @Test func theKeysCheckKeepsItsVaultsID() {
+        var mac = VaultConfig()
+        mac.id = "mac"
+        var iphone = VaultConfig()
+        iphone.id = "iphone"
+        iphone.keyCheck = "check"
+        for merged in [SettingsMerge.merge(mac, with: iphone), SettingsMerge.merge(iphone, with: mac)] {
+            #expect(merged.id == "iphone" && merged.keyCheck == "check")
+        }
+    }
+
     @Test func otherFilesAndUnreadableSettingsAreNotMerged() throws {
         let config = try JSONCoding.encode(BaseConfig())
         #expect(SettingsMerge.merged(config, config, fileName: "Dune.md") == nil)

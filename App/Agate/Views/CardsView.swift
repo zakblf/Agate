@@ -233,7 +233,7 @@ final class CardMeasures {
 /// columns, cards stretched to the width, in groups when the view groups
 /// them, and turns clicks into opening notes.
 @MainActor
-final class CardsController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, NSTableViewDelegate {
     /// The narrowest a card gets: a narrow window shows fewer columns
     /// than picked rather than cards too thin to read.
     static let minCardWidth: CGFloat = 150
@@ -292,30 +292,13 @@ final class CardsController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         self.model = model
         self.window = window
         super.init()
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("cards"))
-        column.resizingMask = .autoresizingMask
-        table.addTableColumn(column)
+        table.useOneColumn()
         table.controller = self
+        table.pointer = self
         table.dataSource = self
         table.delegate = self
-        table.headerView = nil
-        table.style = .plain
-        table.backgroundColor = CellDrawing.well
-        table.gridStyleMask = []
-        table.intercellSpacing = .zero
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        table.selectionHighlightStyle = .none
-        table.allowsTypeSelect = false
-        table.focusRingType = .none
-        table.rowSizeStyle = .custom
+        table.fill(scrollView, background: CellDrawing.well)
         table.registerForDraggedTypes([.fileURL])
-
-        scrollView.documentView = table
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = CellDrawing.well
-        scrollView.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(clipViewScrolled(_:)), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView)
@@ -679,14 +662,7 @@ final class CardsController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         _ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
         proposedDropOperation dropOperation: NSTableView.DropOperation
     ) -> NSDragOperation {
-        let operation = FileDrop.operation(for: info, base: base)
-        if operation.isEmpty {
-            table.hideDropHighlight()
-        } else {
-            tableView.setDropRow(-1, dropOperation: .on)
-            table.showDropHighlight()
-        }
-        return operation
+        table.answerFiles(info, base: base)
     }
 
     func tableView(
@@ -730,7 +706,7 @@ final class CardsController: NSObject, NSTableViewDataSource, NSTableViewDelegat
     // MARK: Pointer
 
     @objc private func clipViewScrolled(_ notification: Notification) {
-        updateHoverFromMouse()
+        table.hoverUnderPointer()
     }
 
     func hover(at point: NSPoint?) {
@@ -749,16 +725,10 @@ final class CardsController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         content.groups.map { $0.flatMap { $0.items.map(\.id) } } ?? content.items.map(\.id)
     }
 
-    private func updateHoverFromMouse() {
-        guard let window = table.window else { return }
-        let point = table.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        hover(at: table.visibleRect.contains(point) ? point : nil)
-    }
-
     /// A click opens the note, or the link clicked on its card; a double
     /// click opens it in its own window, and a drag carries it to another
     /// base or view.
-    func mouseDown(_ event: NSEvent) {
+    func click(_ event: NSEvent) {
         let point = table.convert(event.locationInWindow, from: nil)
         table.window?.makeFirstResponder(table)
         guard let item = self.item(at: point) else { return }
@@ -784,7 +754,7 @@ final class CardsController: NSObject, NSTableViewDataSource, NSTableViewDelegat
         model.open(item)
     }
 
-    func menu(for event: NSEvent) -> NSMenu? {
+    func rowMenu(for event: NSEvent) -> NSMenu? {
         let point = table.convert(event.locationInWindow, from: nil)
         if let item = self.item(at: point) {
             return MenuBuilder.menu(model.noteMenu(for: item))
@@ -850,7 +820,6 @@ enum DragSource {
 /// controller.
 final class CardTableView: DropTableView {
     weak var controller: CardsController?
-    private var tracking: NSTrackingArea?
 
     override func setFrameSize(_ newSize: NSSize) {
         let isWider = newSize.width != frame.width
@@ -877,44 +846,6 @@ final class CardTableView: DropTableView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         needsLayout = true
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        if let controller {
-            controller.mouseDown(event)
-        } else {
-            super.mouseDown(with: event)
-        }
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        if let menu = menu(for: event) {
-            NSMenu.popUpContextMenu(menu, with: event, for: self)
-        }
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        controller?.menu(for: event)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(
-            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self,
-            userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        controller?.hover(at: convert(event.locationInWindow, from: nil))
-        updateLinkCursor(for: event)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        controller?.hover(at: nil)
-        updateLinkCursor(for: nil)
     }
 }
 

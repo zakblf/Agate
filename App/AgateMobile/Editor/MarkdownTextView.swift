@@ -164,6 +164,7 @@ struct MarkdownTextView<Header: View>: UIViewRepresentable {
             editedRange = nil
             storageEdit = nil
             MarkdownStyler.style(textView)
+            activeLine = MarkdownStyler.activeLine(of: textView)
         }
 
         /// Notes where `storage`'s characters change, however they do.
@@ -422,9 +423,10 @@ struct MarkdownTextView<Header: View>: UIViewRepresentable {
         }
 
         func insertPastedImage(_ data: Data, extension ext: String) {
-            Task { @MainActor [weak self] in
+            Task { @MainActor [weak self, document] in
                 guard let self, let markdown = await self.parent.pasteImage(data, ext) else { return }
-                guard let textView = self.textView else { return }
+                // Another note may show by the time the image is saved.
+                guard let textView = self.textView, self.document === document else { return }
                 textView.insertText(markdown)
                 self.textViewDidChange(textView)
             }
@@ -472,9 +474,18 @@ final class PastingTextView: UITextView {
     /// A code block's colors are ready: the code blocks are styled again,
     /// not the whole note.
     @objc private func codeHighlighted() {
-        let blocks = MarkdownStyler.codeBlocks(in: textStorage.string as NSString)
-        if !blocks.isEmpty { MarkdownStyler.style(self, lines: blocks) }
+        // Several blocks are colored at once: styled again once for all.
+        guard !isCodeStylePending else { return }
+        isCodeStylePending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            isCodeStylePending = false
+            let blocks = MarkdownStyler.codeBlocks(in: textStorage.string as NSString)
+            if !blocks.isEmpty { MarkdownStyler.style(self, lines: blocks) }
+        }
     }
+
+    private var isCodeStylePending = false
 
     @objc private func textSizeChanged() {
         tableLayouts.removeAll()

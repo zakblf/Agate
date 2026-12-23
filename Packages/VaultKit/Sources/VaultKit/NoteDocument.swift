@@ -4,8 +4,9 @@ import Observation
 /// An open note. There is one per file, shared by every view that shows it
 /// (the panel, the full page, its own window), so two editors never write
 /// over each other. Edits stay in memory and are written about 600 ms after
-/// typing stops, or at once with `flush()`. A version that came from
-/// elsewhere meanwhile is merged in, or kept as a copy: never lost.
+/// typing stops, every few seconds while it goes on, or at once with
+/// `flush()`. A version that came from elsewhere meanwhile is merged in, or
+/// kept as a copy: never lost.
 @MainActor
 @Observable
 public final class NoteDocument {
@@ -69,7 +70,13 @@ public final class NoteDocument {
     /// Writes that failed in a row: the next try waits longer each time.
     @ObservationIgnored var failedWrites = 0
 
+    /// When the first edit not written yet was made.
+    @ObservationIgnored private var editedSince: ContinuousClock.Instant?
+
     static let saveDelay = Duration.milliseconds(600)
+    /// The longest an edit waits to be written while typing goes on: the
+    /// most a crash can lose.
+    nonisolated(unsafe) static var longestSaveDelay = Duration.seconds(5)
     /// How long the first try after a failed write waits; each failure in
     /// a row doubles it, up to `longestRetryDelay`.
     nonisolated(unsafe) static var retryDelay = Duration.seconds(2)
@@ -170,20 +177,27 @@ public final class NoteDocument {
 
     /// Writes pending edits now, in the background.
     public func save() {
-        saveTask?.cancel()
-        session?.write(self, waiting: false)
+        write(waiting: false)
     }
 
     /// Writes pending edits now, before the note closes, moves or is
     /// renamed. Returns once they are on disk.
     public func flush() {
+        write(waiting: true)
+    }
+
+    private func write(waiting: Bool) {
         saveTask?.cancel()
-        session?.write(self, waiting: true)
+        editedSince = nil
+        session?.write(self, waiting: waiting)
     }
 
     private func edited() {
         isDirty = true
-        scheduleSave(after: Self.saveDelay)
+        let now = ContinuousClock.now
+        let since = editedSince ?? now
+        editedSince = since
+        scheduleSave(after: min(Self.saveDelay, max(.zero, Self.longestSaveDelay - (now - since))))
     }
 
     /// A write failed: its edits are tried again on their own, later each
@@ -199,8 +213,8 @@ public final class NoteDocument {
         saveTask?.cancel()
         saveTask = Task { [weak self] in
             try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, let self else { return }
-            self.session?.write(self, waiting: false)
+            guard !Task.isCancelled else { return }
+            self?.write(waiting: false)
         }
     }
 

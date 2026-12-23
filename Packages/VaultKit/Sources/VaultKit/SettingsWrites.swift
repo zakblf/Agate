@@ -18,24 +18,12 @@ extension VaultSession {
         try await queuedWrite { try changeBaseSettings(at: base, store: store, lock: lock, change) }
     }
 
-    /// Writes a base's settings now, on the write queue, waiting for it:
-    /// for the Mac, which shows them from the disk right after. The values
-    /// of its PDFs and images are read again there and kept: only
-    /// `updateProperties` changes them, so settings read before a value was
-    /// set never take it away.
-    public nonisolated static func saveBaseSettingsNow(
-        _ config: BaseConfig, at base: URL, store: VaultStore, lock: (key: VaultKey, name: String)? = nil
-    ) throws {
-        _ = try writer.sync {
-            try changeBaseSettings(at: base, store: store, lock: lock) { stored in
-                let files = stored.files
-                // What another build or tool wrote since they were read.
-                let unknown = stored.unknownKeys
-                stored = config
-                stored.files = files
-                stored.unknownKeys.add(unknown)
-            }
-        }
+    /// The same, waiting for it: for the Mac, whose menus and drags show
+    /// the change in the same frame.
+    public nonisolated static func updateBaseSettingsNow(
+        at base: URL, store: VaultStore, lock: (key: VaultKey, name: String)? = nil, _ change: (inout BaseConfig) -> Void
+    ) throws -> BaseConfig {
+        try writer.sync { try changeBaseSettings(at: base, store: store, lock: lock, change) }
     }
 
     /// Changes `vault.json` as it is on disk now, on the write queue.
@@ -43,17 +31,23 @@ extension VaultSession {
     public nonisolated static func updateVaultSettings(
         store: VaultStore, _ change: @escaping @Sendable (inout VaultConfig) -> Void
     ) async throws -> VaultConfig {
-        try await queuedWrite {
-            var config = try store.vaultConfig()
-            change(&config)
-            try store.saveVaultConfig(config)
-            return config
-        }
+        try await queuedWrite { try changeVaultSettings(store: store, change) }
     }
 
-    /// Writes `vault.json` now, on the write queue, waiting for it.
-    public nonisolated static func saveVaultSettingsNow(_ config: VaultConfig, store: VaultStore) throws {
-        try writer.sync { try store.saveVaultConfig(config) }
+    /// The same, waiting for it, for the Mac.
+    public nonisolated static func updateVaultSettingsNow(
+        store: VaultStore, _ change: (inout VaultConfig) -> Void
+    ) throws -> VaultConfig {
+        try writer.sync { try changeVaultSettings(store: store, change) }
+    }
+
+    private nonisolated static func changeVaultSettings(
+        store: VaultStore, _ change: (inout VaultConfig) -> Void
+    ) throws -> VaultConfig {
+        var config = try store.vaultConfig()
+        change(&config)
+        try store.saveVaultConfig(config)
+        return config
     }
 
     private nonisolated static func changeBaseSettings(

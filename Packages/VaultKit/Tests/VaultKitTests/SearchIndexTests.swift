@@ -116,6 +116,14 @@ import Testing
         #expect(try index.count() == 0)
     }
 
+    @Test func eachProgramKeepsItsOwnIndex() {
+        let root = URL(fileURLWithPath: "/tmp/V")
+        let app = SearchIndex.defaultLocation(forVault: root)
+        let mcp = SearchIndex.defaultLocation(forVault: root, reader: "mcp")
+        #expect(app != mcp)
+        #expect(app.deletingLastPathComponent() == mcp.deletingLastPathComponent())
+    }
+
     @Test func indexOnDiskSurvivesReopen() throws {
         let folder = try TemporaryFolder()
         let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))

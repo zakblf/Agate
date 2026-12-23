@@ -48,7 +48,7 @@ struct InlineTextField: View {
 
     private func commit() {
         let trimmed = draft.trimmingCharacters(in: .whitespaces)
-        if trimmed != text { onCommit(trimmed) }
+        if trimmed != text.trimmingCharacters(in: .whitespaces) { onCommit(trimmed) }
     }
 }
 

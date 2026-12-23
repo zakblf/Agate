@@ -84,7 +84,7 @@ import Testing
         #expect(try !Locker.verify(VaultKey(), in: second))
         let id = try #require(config.id)
         let newKeys = KeyStore()
-        try newKeys.save(typed, vaultID: id)
+        _ = try newKeys.save(typed, vaultID: id)
 
         // The note: its text opens with the typed key.
         let noteHere = same(note, from: first.root, in: copy)

@@ -19,7 +19,7 @@ enum CoverSource {
         if let field, let url = model.imageURL(for: ViewEngine.value(of: item, field: field)?.textValue, in: base) {
             return url
         }
-        return item.kind == .image || item.kind == .pdf ? item.url : nil
+        return item.isPicture ? item.url : nil
     }
 }
 

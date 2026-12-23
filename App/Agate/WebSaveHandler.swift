@@ -102,7 +102,8 @@ final class WebSaveHandler: NSObject {
         } else {
             // The key is used and dropped: the base stays as it was.
             giveFocusBack()
-            notify(saved: result.title, in: baseName, path: store.relativePath(of: result.url), space: space, note: stale)
+            // Its title is sealed with it: not in Notification Center.
+            notify(saved: opened == nil ? result.title : nil, in: baseName, path: store.relativePath(of: result.url), space: space, note: stale)
         }
     }
 
@@ -242,7 +243,7 @@ final class WebSaveHandler: NSObject {
         app.activate()
     }
 
-    private func notify(saved title: String, in baseName: String, path: String, space: Space, note: String?) {
+    private func notify(saved title: String?, in baseName: String, path: String, space: Space, note: String?) {
         let center = UNUserNotificationCenter.current()
         let content = UNMutableNotificationContent()
         content.title = String(localized: "Saved in \(baseName)")

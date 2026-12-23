@@ -39,11 +39,46 @@ public enum PropertyValue: Sendable, Hashable, Codable {
         return nil
     }
 
+    /// Its number, if it is one to count with: `nan` and `inf` are words.
     public var numberValue: Double? {
-        switch self {
+        let number: Double? = switch self {
         case .number(let n): n
         case .text(let s): Double(s)
         default: nil
+        }
+        return number.flatMap { $0.isFinite ? $0 : nil }
+    }
+
+    /// The stars a rating fills, from none to the most a field has. A note
+    /// can hold any number, even one past what an `Int` takes.
+    public static func stars(_ number: Double?) -> Int {
+        guard let number, number.isFinite else { return 0 }
+        return Int(min(max(number, 0), Double(FieldDefinition.starCounts.upperBound)))
+    }
+
+    public var stars: Int { Self.stars(numberValue) }
+
+    /// A structure Agate shows and never edits.
+    public var isNested: Bool {
+        if case .raw = self { true } else { false }
+    }
+
+    /// A nested value on one line, as a table, a card or a list shows it,
+    /// whatever the type of its field; nil for any other value.
+    public var nestedLine: String? {
+        guard case .raw(let yaml) = self else { return nil }
+        return yaml.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: " ")
+    }
+
+    /// No value, or one with nothing in it: its field shows as empty.
+    public static func isBlank(_ value: PropertyValue?) -> Bool {
+        switch value {
+        case nil, .null?: true
+        case .text(let text)?: text.trimmingCharacters(in: .whitespaces).isEmpty
+        case .list(let list)?: list.isEmpty
+        default: false
         }
     }
 
@@ -89,6 +124,18 @@ public struct Property: Sendable, Hashable, Codable {
     public init(key: String, value: PropertyValue) {
         self.key = key
         self.value = value
+    }
+
+    /// The field it is shown and edited as when its base defines none: the
+    /// one that keeps the shape of its value.
+    public var impliedField: FieldDefinition {
+        let type: FieldType = switch value {
+        case .list: .multiSelect
+        case .bool: .checkbox
+        case .number: .number
+        case .text, .null, .raw: .text
+        }
+        return FieldDefinition(id: key, name: key, type: type)
     }
 }
 

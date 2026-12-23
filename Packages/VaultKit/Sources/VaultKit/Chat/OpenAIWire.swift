@@ -140,7 +140,7 @@ enum OpenAIWire: ChatWire {
                     events.append(.text(piece))
                 }
                 for call in delta["tool_calls"]?.array ?? [] {
-                    let index = call["index"]?.number.map { Int($0) } ?? calls.count
+                    let index = call["index"]?.number.flatMap { Int(exactly: $0) } ?? calls.count
                     var current = calls[index] ?? (id: "", name: "", arguments: "")
                     if let id = call["id"]?.string, !id.isEmpty { current.id = id }
                     if let name = call["function"]?["name"]?.string { current.name += name }

@@ -156,9 +156,7 @@ public enum NoteCodec {
         case "false", "False", "FALSE": return .bool(false)
         default: break
         }
-        if looksNumeric(text), isExactNumber(text), let number = Double(text) {
-            return .number(number)
-        }
+        if let number = Self.number(text) { return .number(number) }
         return .text(text)
     }
 
@@ -171,6 +169,12 @@ public enum NoteCodec {
     /// text, which a Number field still sorts and adds up as a number.
     private static func isExactNumber(_ text: String) -> Bool {
         !text.hasPrefix("+") && text.utf8.count { (48...57).contains($0) } <= 15
+    }
+
+    /// The number `text` is, when written as one it loses nothing: `0612`
+    /// is a text, as is `+33 6`.
+    static func number(_ text: String) -> Double? {
+        looksNumeric(text) && isExactNumber(text) ? Double(text) : nil
     }
 
     private static func isNullWord(_ text: String) -> Bool {
@@ -237,6 +241,28 @@ public enum NoteCodec {
             // Read from frontmatter that was within `YAMLLimits`.
             return try Yams.compose(yaml: yaml) ?? Node("null")
         }
+    }
+
+    /// A raw value with `mark` replaced in its texts, so that what goes in
+    /// can't be read as YAML.
+    static func replacing(_ mark: String, with text: String, inYAML yaml: String) -> String {
+        func replaced(_ node: Node) -> Node {
+            switch node {
+            case .scalar(let scalar):
+                guard scalar.string.contains(mark) else { return node }
+                let string = scalar.string.replacingOccurrences(of: mark, with: text)
+                return Node(string, Tag(.implicit), needsQuoting(string) ? .doubleQuoted : .plain)
+            case .sequence(var sequence):
+                for index in sequence.indices { sequence[index] = replaced(sequence[index]) }
+                return .sequence(sequence)
+            case .mapping(let mapping):
+                return .mapping(Node.Mapping(mapping.map { (replaced($0.key), replaced($0.value)) }, mapping.tag, mapping.style))
+            default:
+                return node
+            }
+        }
+        guard yaml.contains(mark), let node = YAMLLimits.compose(yaml) else { return yaml }
+        return (try? Yams.serialize(node: replaced(node), width: -1, allowUnicode: true)) ?? yaml
     }
 
     /// True when a plain scalar would be read back as something other than

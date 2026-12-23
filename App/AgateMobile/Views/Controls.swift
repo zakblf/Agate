@@ -74,22 +74,6 @@ extension View {
     }
 }
 
-/// The title above a group of rows, as the Mac's sidebar sections.
-struct SectionTitle: View {
-    let title: String
-
-    init(_ title: String) {
-        self.title = title
-    }
-
-    var body: some View {
-        Text(title)
-            .font(Theme.sectionTitle)
-            .foregroundStyle(Theme.tertiaryText)
-            .lineLimit(1)
-    }
-}
-
 /// The ✕ that closes a sheet of settings: Options, Settings, an icon, an
 /// import's report. A sheet that makes something has Cancel and its
 /// action instead.
@@ -167,32 +151,6 @@ nonisolated private struct GrayField<Field: View>: View {
             .padding(.horizontal, 12)
             .frame(minHeight: Theme.buttonSize)
             .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
-    }
-}
-
-/// The app's checkbox, as on the Mac: checked, a box of the accent color
-/// with a white check; unchecked, a gray outline.
-struct CheckBox: View {
-    let isOn: Bool
-    var size = Theme.boxSize
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 4 * size / 14, style: .continuous)
-        let unit = size / 15
-        ZStack {
-            if isOn {
-                shape.inset(by: 0.75).fill(Theme.accent)
-                Path { path in
-                    path.move(to: CGPoint(x: 4 * unit, y: size / 2 + 0.5 * unit))
-                    path.addLine(to: CGPoint(x: 6.5 * unit, y: size / 2 + 3 * unit))
-                    path.addLine(to: CGPoint(x: size - 3.5 * unit, y: size / 2 - 3 * unit))
-                }
-                .stroke(Theme.onAccent, style: StrokeStyle(lineWidth: 1.8 * unit, lineCap: .round, lineJoin: .round))
-            } else {
-                shape.strokeBorder(Theme.tertiaryText, lineWidth: 1.5)
-            }
-        }
-        .frame(width: size, height: size)
     }
 }
 

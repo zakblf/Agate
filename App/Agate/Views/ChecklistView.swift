@@ -12,7 +12,7 @@ import VaultKit
 /// Feeds the list: the notes (to do, then the checked ones under
 /// "Done"), or the view's groups.
 @MainActor
-final class ChecklistController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSource, NSTableViewDelegate {
     /// Left and right of the lines, as the other views' cards and rows;
     /// each line leaves its own margin inside.
     static let inset = Theme.wellPadding
@@ -60,30 +60,12 @@ final class ChecklistController: NSObject, NSTableViewDataSource, NSTableViewDel
         self.model = model
         self.window = window
         super.init()
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("checklist"))
-        column.resizingMask = .autoresizingMask
-        table.addTableColumn(column)
-        table.controller = self
+        table.useOneColumn()
+        table.pointer = self
         table.dataSource = self
         table.delegate = self
-        table.headerView = nil
-        table.style = .plain
-        table.backgroundColor = CellDrawing.well
-        table.gridStyleMask = []
-        table.intercellSpacing = .zero
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        table.selectionHighlightStyle = .none
-        table.allowsTypeSelect = false
-        table.focusRingType = .none
-        table.rowSizeStyle = .custom
+        table.fill(scrollView, background: CellDrawing.well)
         table.registerForDraggedTypes([.fileURL])
-
-        scrollView.documentView = table
-        scrollView.hasVerticalScroller = true
-        scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = CellDrawing.well
-        scrollView.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(clipViewScrolled(_:)), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView)
@@ -308,14 +290,7 @@ final class ChecklistController: NSObject, NSTableViewDataSource, NSTableViewDel
         _ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
         proposedDropOperation dropOperation: NSTableView.DropOperation
     ) -> NSDragOperation {
-        let operation = FileDrop.operation(for: info, base: base)
-        if operation.isEmpty {
-            table.hideDropHighlight()
-        } else {
-            tableView.setDropRow(-1, dropOperation: .on)
-            table.showDropHighlight()
-        }
-        return operation
+        table.answerFiles(info, base: base)
     }
 
     func tableView(
@@ -363,9 +338,7 @@ final class ChecklistController: NSObject, NSTableViewDataSource, NSTableViewDel
     // MARK: Actions
 
     @objc private func clipViewScrolled(_ notification: Notification) {
-        guard let window = table.window else { return }
-        let point = table.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        hover(at: table.visibleRect.contains(point) ? point : nil)
+        table.hoverUnderPointer()
     }
 
     /// The item's line under a point of the table.
@@ -396,7 +369,7 @@ final class ChecklistController: NSObject, NSTableViewDataSource, NSTableViewDel
     /// The box checks the item, a link opens in the browser, the rest of
     /// its line opens it, a drag carries it; "Done" folds the checked
     /// items.
-    func mouseDown(_ event: NSEvent) {
+    func click(_ event: NSEvent) {
         let point = table.convert(event.locationInWindow, from: nil)
         table.window?.makeFirstResponder(table)
         let row = table.row(at: point)
@@ -425,7 +398,7 @@ final class ChecklistController: NSObject, NSTableViewDataSource, NSTableViewDel
         model.open(item)
     }
 
-    func menu(for event: NSEvent) -> NSMenu? {
+    func rowMenu(for event: NSEvent) -> NSMenu? {
         let point = table.convert(event.locationInWindow, from: nil)
         if let row = itemRow(at: point), case .item(let item, _) = lines[row] {
             return MenuBuilder.menu(model.noteMenu(for: item))
@@ -451,49 +424,8 @@ extension ChecklistController: NSDraggingSource {
 /// The list's table: clicks, the menu and the pointer go to the
 /// controller.
 final class ChecklistTableView: DropTableView {
-    weak var controller: ChecklistController?
-    private var tracking: NSTrackingArea?
-
     override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
         true
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        if let controller {
-            controller.mouseDown(event)
-        } else {
-            super.mouseDown(with: event)
-        }
-    }
-
-    override func rightMouseDown(with event: NSEvent) {
-        if let menu = menu(for: event) {
-            NSMenu.popUpContextMenu(menu, with: event, for: self)
-        }
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        controller?.menu(for: event)
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(
-            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self,
-            userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        controller?.hover(at: convert(event.locationInWindow, from: nil))
-        updateLinkCursor(for: event)
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        controller?.hover(at: nil)
-        updateLinkCursor(for: nil)
     }
 }
 

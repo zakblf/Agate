@@ -50,10 +50,6 @@ struct SearchTab: View {
     private var showsPictures: Bool { scope == .all || scope == .pictures }
     private var showsNotes: Bool { scope == .all || scope == .notes }
 
-    private static func isPicture(_ item: BaseItem) -> Bool {
-        item.kind == .image || item.kind == .pdf
-    }
-
     private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
             CapsulePicker(SearchScope.allCases, selection: $search.scope) { $0.title }
@@ -68,8 +64,8 @@ struct SearchTab: View {
         if trimmed.isEmpty {
             // What was opened last, in the scope picked.
             let recent = model.recentItems
-            let pictures = showsPictures ? Array(recent.filter(Self.isPicture).prefix(9)) : []
-            let notes = showsNotes ? Array(recent.filter { !Self.isPicture($0) }.prefix(6)) : []
+            let pictures = showsPictures ? Array(recent.filter(\.isPicture).prefix(9)) : []
+            let notes = showsNotes ? Array(recent.filter { !$0.isPicture }.prefix(6)) : []
             let bases = scope == .bases ? Array(model.allBases.filter { $0.kind == .base }.prefix(20)) : []
             VStack(alignment: .leading, spacing: 16) {
                 if !pictures.isEmpty { pictureGrid(pictures) }
@@ -77,8 +73,8 @@ struct SearchTab: View {
                 if !bases.isEmpty { basesSection(bases) }
             }
         } else {
-            let pictures = showsPictures ? Array(results.filter(Self.isPicture).prefix(15)) : []
-            let notes = showsNotes ? results.filter { !Self.isPicture($0) } : []
+            let pictures = showsPictures ? Array(results.filter(\.isPicture).prefix(15)) : []
+            let notes = showsNotes ? results.filter { !$0.isPicture } : []
             let bases = matchingBases
             if pictures.isEmpty && notes.isEmpty && bases.isEmpty {
                 if searched == trimmed {
@@ -366,20 +362,6 @@ struct SearchKeys: View {
 /// What the # and Base keys list.
 enum SearchList {
     case tags, bases
-}
-
-/// What search finds, as ⌘K's scopes on the Mac.
-enum SearchScope: CaseIterable {
-    case all, pictures, notes, bases
-
-    var title: String {
-        switch self {
-        case .all: String(localized: "All")
-        case .pictures: String(localized: "Pictures")
-        case .notes: String(localized: "Notes")
-        case .bases: String(localized: "Bases")
-        }
-    }
 }
 
 /// A picture of the results at its own shape, its name under it.

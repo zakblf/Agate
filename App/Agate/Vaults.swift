@@ -144,8 +144,8 @@ final class Vaults {
                 for space in others {
                     // Each window opened comes in front: once the last one
                     // has, the vault in front at quit comes back in front.
-                    openInNewWindow(space, then: space == others.last ? { [weak model] in
-                        DispatchQueue.main.async { model?.bringToFront() }
+                    openInNewWindow(space, then: space == others.last ? {
+                        DispatchQueue.main.async { model.bringToFront() }
                     } : nil)
                 }
             } else {

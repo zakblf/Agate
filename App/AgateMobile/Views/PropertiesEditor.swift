@@ -42,14 +42,7 @@ struct PropertiesEditor: View {
         let known = Set((config?.fields ?? []).map(\.id) + ["created"])
         let extra = document.note.frontmatter.properties
             .filter { !known.contains($0.key) }
-            .map { property -> FieldDefinition in
-                switch property.value {
-                case .list: FieldDefinition(id: property.key, name: property.key, type: .multiSelect)
-                case .bool: FieldDefinition(id: property.key, name: property.key, type: .checkbox)
-                case .number: FieldDefinition(id: property.key, name: property.key, type: .number)
-                case .text, .null, .raw: FieldDefinition(id: property.key, name: property.key, type: .text)
-                }
-            }
+            .map(\.impliedField)
         return own + extra
     }
 

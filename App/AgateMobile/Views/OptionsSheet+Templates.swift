@@ -10,6 +10,7 @@ struct TemplatesPage: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
     @Binding var path: [OptionsPage]
+    @State private var deleting: NamedTemplate?
 
     var body: some View {
         let templates = model.config(of: node)?.templates ?? []
@@ -35,9 +36,10 @@ struct TemplatesPage: View {
                             }
                         }
                         .swipeActions {
-                            Button("Delete", role: .destructive) {
-                                Task { await model.deleteTemplate(template.id, in: node) }
-                            }
+                            // Not a destructive role: the row would leave
+                            // before the answer.
+                            Button("Delete") { deleting = template }
+                                .tint(.red)
                             if index > 0 {
                                 Button("Default") {
                                     Task { await model.makeDefaultTemplate(template.id, in: node) }
@@ -71,6 +73,9 @@ struct TemplatesPage: View {
         .panelBackground()
         .labelStyle(.row)
         .navigationTitle("Templates")
+        .confirmsDeleting($deleting) { template in
+            Task { await model.deleteTemplate(template.id, in: node) }
+        }
     }
 
     /// The values it sets, then its first lines, on one line.
@@ -83,6 +88,22 @@ struct TemplatesPage: View {
         let lines = note.body.split(separator: "\n").map { Excerpt.plain($0.trimmingCharacters(in: .whitespaces)) }.filter { !$0.isEmpty }
         let text = (values + lines).prefix(3).joined(separator: " · ")
         return text.isEmpty ? String(localized: "Empty") : text
+    }
+}
+
+private extension View {
+    /// Asks before a template goes: its text goes with it.
+    func confirmsDeleting(_ template: Binding<NamedTemplate?>, perform: @escaping (NamedTemplate) -> Void) -> some View {
+        alert(
+            "Delete the template “\(template.wrappedValue?.name ?? "")”?",
+            isPresented: Binding { template.wrappedValue != nil } set: { if !$0 { template.wrappedValue = nil } },
+            presenting: template.wrappedValue
+        ) { template in
+            Button("Delete Template", role: .destructive) { perform(template) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The notes made from it stay as they are.")
+        }
     }
 }
 
@@ -101,6 +122,7 @@ struct TemplateEditorPage: View {
     @State private var title = ""
     @State private var isLoaded = false
     @State private var saveTask: Task<Void, Never>?
+    @State private var deleting: NamedTemplate?
     @FocusState private var focused: Field?
 
     private enum Field { case name, title }
@@ -183,10 +205,7 @@ struct TemplateEditorPage: View {
                     .foregroundStyle(Color.primary)
                 }
                 Button(role: .destructive) {
-                    saveTask?.cancel()
-                    isLoaded = false
-                    if !path.isEmpty { path.removeLast() }
-                    Task { await model.deleteTemplate(id, in: node) }
+                    deleting = template
                 } label: {
                     DestructiveLabel(String(localized: "Delete Template"))
                 }
@@ -196,6 +215,12 @@ struct TemplateEditorPage: View {
         .panelBackground()
         .labelStyle(.row)
         .navigationTitle(template?.name ?? String(localized: "Template"))
+        .confirmsDeleting($deleting) { _ in
+            saveTask?.cancel()
+            isLoaded = false
+            if !path.isEmpty { path.removeLast() }
+            Task { await model.deleteTemplate(id, in: node) }
+        }
         .onAppear(perform: load)
         .onChange(of: text) { _, _ in scheduleSave() }
         .onChange(of: focused) { old, _ in
@@ -317,10 +342,10 @@ struct TemplateValue: View {
                 }
             }
         case .rating:
-            let current = value?.numberValue.map { Int($0) } ?? 0
+            let current = value?.stars ?? 0
             Picker(field.name, selection: Binding(get: { current }, set: { value = $0 == 0 ? nil : .number(Double($0)) })) {
                 Text("Empty").tag(0)
-                ForEach(1...max(field.max ?? 5, 1), id: \.self) { stars in
+                ForEach(1...field.starCount, id: \.self) { stars in
                     Text(String(repeating: "★", count: stars)).tag(stars)
                 }
             }

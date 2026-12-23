@@ -34,12 +34,7 @@ struct PropertiesView: View {
         let known = Set((base?.config?.fields ?? []).map(\.id) + ["created"])
         return document.note.frontmatter.properties
             .filter { !known.contains($0.key) }
-            .map { property in
-                if case .list = property.value {
-                    return FieldDefinition(id: property.key, name: property.key, type: .multiSelect)
-                }
-                return FieldDefinition(id: property.key, name: property.key, type: .text)
-            }
+            .map(\.impliedField)
     }
 }
 
@@ -75,13 +70,7 @@ struct FilePropertiesView: View {
             extra.append(FieldDefinition(id: "tags", name: "tags", type: .multiSelect))
         }
         known.insert("tags")
-        for property in current.properties.properties where !known.contains(property.key) {
-            if case .list = property.value {
-                extra.append(FieldDefinition(id: property.key, name: property.key, type: .multiSelect))
-            } else {
-                extra.append(FieldDefinition(id: property.key, name: property.key, type: .text))
-            }
-        }
+        extra += current.properties.properties.filter { !known.contains($0.key) }.map(\.impliedField)
         return extra
     }
 }
@@ -442,87 +431,16 @@ private struct FieldEditor: View {
 
     var body: some View {
         Group {
-            switch field.type {
-            case .checkbox:
-                Toggle(field.name, isOn: Binding(get: { value?.boolValue == true }, set: { onChange(.bool($0)) }))
-                    .toggleStyle(.box)
+            if case .raw(let yaml) = value {
+                // A nested structure Agate does not edit: shown, kept as is.
+                Text(yaml)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(3)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 28)
-            case .select:
-                Button { isEditing = true } label: {
-                    chooser {
-                        if let text = value?.textValue {
-                            TagChip(tag: text, color: model.tagColor(text))
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $isEditing, arrowEdge: .bottom) {
-                    ValuePicker(values: value?.textValue.map { [$0] } ?? [], suggestions: field.options ?? [], allowsMany: false) { values in
-                        isEditing = false
-                        onChange(values.first.map { .text($0) })
-                    }
-                }
-            case .multiSelect:
-                Button { isEditing = true } label: {
-                    chooser {
-                        HStack(spacing: 4) {
-                            ForEach(value?.listValue ?? [], id: \.self) { text in
-                                TagChip(tag: text, color: model.tagColor(text))
-                            }
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $isEditing, arrowEdge: .bottom) {
-                    ValuePicker(values: value?.listValue ?? [], suggestions: model.suggestions(for: field)) { values in
-                        onChange(values.isEmpty ? nil : .list(values))
-                    }
-                }
-            case .rating:
-                StarsView(value: Int(value?.numberValue ?? 0), max: field.max ?? 5) { star in
-                    onChange(star.map { .number(Double($0)) })
-                }
-                .padding(.horizontal, 8)
-                .frame(minHeight: 28)
-            case .image:
-                ImageFieldControl(value: value?.textValue, base: folder, isLocked: isLocked) { text in
-                    onChange(text.map { .text($0) })
-                }
-                .id(note)
-                .frame(maxWidth: 360, alignment: .leading)
-            case .date:
-                Button { isEditing = true } label: {
-                    chooser {
-                        if let text = value?.textValue {
-                            Text(DateParsing.parse(text)?.shortLabel ?? text)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $isEditing, arrowEdge: .bottom) {
-                    DateEditor(date: value?.textValue.flatMap(DateParsing.parse)) { date in
-                        isEditing = false
-                        onChange(date.map { .text(DateParsing.dayString($0)) })
-                    }
-                }
-            case .url:
-                // The address to type, and an arrow that opens it, as on
-                // the iPhone.
-                HStack(spacing: 4) {
-                    textField
-                    if let url = PropertyLink.url(for: value?.textValue ?? "") {
-                        Link(destination: url) {
-                            Image(systemName: "arrow.up.right.square")
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Theme.accent)
-                        .help("Open \(url.host() ?? url.absoluteString)")
-                        .pointerStyle(.link)
-                    }
-                }
-            default:
-                textField
+            } else {
+                editor
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -534,6 +452,92 @@ private struct FieldEditor: View {
             case .checkbox, .rating, .image: break
             default: focusToken = 1
             }
+        }
+    }
+
+    @ViewBuilder
+    private var editor: some View {
+        switch field.type {
+        case .checkbox:
+            Toggle(field.name, isOn: Binding(get: { value?.boolValue == true }, set: { onChange(.bool($0)) }))
+                .toggleStyle(.box)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 28)
+        case .select:
+            Button { isEditing = true } label: {
+                chooser {
+                    if let text = value?.textValue {
+                        TagChip(tag: text, color: model.tagColor(text))
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $isEditing, arrowEdge: .bottom) {
+                ValuePicker(values: value?.textValue.map { [$0] } ?? [], suggestions: field.options ?? [], allowsMany: false) { values in
+                    isEditing = false
+                    onChange(values.first.map { .text($0) })
+                }
+            }
+        case .multiSelect:
+            Button { isEditing = true } label: {
+                chooser {
+                    HStack(spacing: 4) {
+                        ForEach(value?.listValue ?? [], id: \.self) { text in
+                            TagChip(tag: text, color: model.tagColor(text))
+                        }
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $isEditing, arrowEdge: .bottom) {
+                ValuePicker(values: value?.listValue ?? [], suggestions: model.suggestions(for: field)) { values in
+                    onChange(values.isEmpty ? nil : .list(values))
+                }
+            }
+        case .rating:
+            StarsView(value: value?.stars ?? 0, max: field.starCount) { star in
+                onChange(star.map { .number(Double($0)) })
+            }
+            .padding(.horizontal, 8)
+            .frame(minHeight: 28)
+        case .image:
+            ImageFieldControl(value: value?.textValue, base: folder, isLocked: isLocked) { text in
+                onChange(text.map { .text($0) })
+            }
+            .id(note)
+            .frame(maxWidth: 360, alignment: .leading)
+        case .date:
+            Button { isEditing = true } label: {
+                chooser {
+                    if let text = value?.textValue {
+                        Text(DateParsing.parse(text)?.shortLabel ?? text)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $isEditing, arrowEdge: .bottom) {
+                DateEditor(date: value?.textValue.flatMap(DateParsing.parse)) { date in
+                    isEditing = false
+                    onChange(date.map { .text(DateParsing.dayString($0)) })
+                }
+            }
+        case .url:
+            // The address to type, and an arrow that opens it, as on
+            // the iPhone.
+            HStack(spacing: 4) {
+                textField
+                if let url = PropertyLink.url(for: value?.textValue ?? "") {
+                    Link(destination: url) {
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.accent)
+                    .help("Open \(url.host() ?? url.absoluteString)")
+                    .pointerStyle(.link)
+                }
+            }
+        default:
+            textField
         }
     }
 
@@ -568,18 +572,6 @@ private struct FieldEditor: View {
         switch field.type {
         case .url: "https://"
         default: String(localized: "Empty")
-        }
-    }
-}
-
-private extension PropertyValue {
-    /// No value, or one with nothing in it: the field shows as empty.
-    static func isBlank(_ value: PropertyValue?) -> Bool {
-        switch value {
-        case nil, .null?: true
-        case .text(let text)?: text.trimmingCharacters(in: .whitespaces).isEmpty
-        case .list(let list)?: list.isEmpty
-        default: false
         }
     }
 }

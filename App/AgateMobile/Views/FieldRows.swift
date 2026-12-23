@@ -236,6 +236,19 @@ struct FieldEditor: View {
     let onChange: (PropertyValue?) -> Void
 
     var body: some View {
+        if case .raw(let yaml) = value {
+            // A nested structure Agate does not edit: shown, kept as is.
+            Text(yaml)
+                .font(.system(.footnote, design: .monospaced))
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(3)
+        } else {
+            editor
+        }
+    }
+
+    @ViewBuilder
+    private var editor: some View {
         switch field.type {
         case .checkbox:
             let checked = value?.boolValue == true
@@ -250,7 +263,7 @@ struct FieldEditor: View {
             .accessibilityLabel(field.name)
             .accessibilityValue(Text(verbatim: checked ? String(localized: "Checked") : String(localized: "Unchecked")))
         case .rating:
-            StarsView(value: Int(value?.numberValue ?? 0), max: field.max ?? 5, size: 17) { stars in
+            StarsView(value: value?.stars ?? 0, max: field.starCount, size: 17) { stars in
                 onChange(stars.map { .number(Double($0)) })
             }
         case .date:
@@ -278,16 +291,8 @@ struct FieldEditor: View {
         case .image:
             ImageFieldEditor(value: value?.textValue, onChange: onChange)
         case .text, .link:
-            if case .raw(let yaml) = value {
-                // A nested structure Agate does not edit: shown, kept as is.
-                Text(yaml)
-                    .font(.system(.footnote, design: .monospaced))
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(3)
-            } else {
-                CommitTextField(text: value?.textValue ?? "", placeholder: String(localized: "Empty"), keyboard: .default, startsFocused: startsEditing) { text in
-                    onChange(text.isEmpty ? nil : .text(text))
-                }
+            CommitTextField(text: value?.textValue ?? "", placeholder: String(localized: "Empty"), keyboard: .default, startsFocused: startsEditing) { text in
+                onChange(text.isEmpty ? nil : .text(text))
             }
         }
     }
@@ -428,7 +433,7 @@ struct CommitTextField: View {
 
     private func commit() {
         let clean = draft.trimmingCharacters(in: .whitespaces)
-        if clean != text { onCommit(clean) }
+        if clean != text.trimmingCharacters(in: .whitespaces) { onCommit(clean) }
     }
 }
 
@@ -517,18 +522,6 @@ private struct FieldFlow: Layout {
             lineHeight = max(lineHeight, size.height)
         }
         return frames
-    }
-}
-
-extension PropertyValue {
-    /// No value, or one with nothing in it: the field shows as empty.
-    static func isBlank(_ value: PropertyValue?) -> Bool {
-        switch value {
-        case nil, .null?: true
-        case .text(let text)?: text.trimmingCharacters(in: .whitespaces).isEmpty
-        case .list(let list)?: list.isEmpty
-        default: false
-        }
     }
 }
 

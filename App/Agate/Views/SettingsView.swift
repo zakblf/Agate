@@ -1393,6 +1393,7 @@ private struct ShortcutsPane: View {
             (String(localized: "New Vault"), "⌥⌘N"),
             (String(localized: "Switch to vault 1 to 9"), "⌃1 … ⌃9"),
             (String(localized: "Show or hide the sidebar"), "⌃⌘S"),
+            (String(localized: "Show or hide the chat"), chatKeys),
         ]),
         (String(localized: "Notes and Bases"), [
             (String(localized: "New Note"), "⌘N"),
@@ -1445,11 +1446,15 @@ private struct ShortcutsPane: View {
         ]),
     ]
 
+    /// Listed while AI is on.
+    private static let chatKeys = "⌘J"
+
     var body: some View {
+        let hasChat = AISettings.shared.isOn
         SettingsPage {
             ForEach(Self.groups, id: \.title) { group in
                 SettingsGroup(title: group.title) {
-                    ForEach(group.keys, id: \.0) { name, keys in
+                    ForEach(group.keys.filter { hasChat || $0.1 != Self.chatKeys }, id: \.0) { name, keys in
                         LabeledContent(name) {
                             Text(keys)
                                 .foregroundStyle(Theme.secondaryText)

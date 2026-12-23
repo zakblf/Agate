@@ -148,29 +148,6 @@ struct IconGlyph: View {
     }
 }
 
-/// A card or a pill that gives a little under a press and comes back
-/// to rest when let go, as in the Search app. Still with Reduce Motion.
-struct PressableStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Pressed(configuration: configuration)
-    }
-
-    private struct Pressed: View {
-        let configuration: ButtonStyleConfiguration
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        var body: some View {
-            configuration.label
-                .scaleEffect(configuration.isPressed && !reduceMotion ? Theme.pressScale : 1)
-                .animation(configuration.isPressed ? Theme.quick : Theme.settle, value: configuration.isPressed)
-        }
-    }
-}
-
-extension ButtonStyle where Self == PressableStyle {
-    static var pressable: PressableStyle { PressableStyle() }
-}
-
 /// The grey capsule of a secondary action.
 struct SecondaryCapsuleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -354,7 +331,14 @@ struct FieldValueView: View {
 
     var body: some View {
         if let value = ViewEngine.value(of: item, field: field.id) {
-            content(value)
+            if let line = value.nestedLine {
+                Text(line)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+            } else {
+                content(value)
+            }
         } else if showsUnsetCheckbox && field.type == .checkbox {
             CheckBox(isOn: false, size: 14)
         }
@@ -372,7 +356,7 @@ struct FieldValueView: View {
                 }
             }
         case .rating:
-            StarsView(value: Int(value.numberValue ?? 0), max: field.max ?? 5, size: 11)
+            StarsView(value: value.stars, max: field.starCount, size: 11)
         case .checkbox:
             CheckBox(isOn: value.boolValue == true, size: 14)
         case .date:

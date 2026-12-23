@@ -109,6 +109,11 @@ public struct BaseItem: Sendable, Hashable, Identifiable {
         url.deletingLastPathComponent().pathExtension == VaultLayout.lockedBaseExtension
     }
 
+    /// Whether its fields can be given values. A PDF or an image of a locked
+    /// base has none to keep them in, and nothing shows of a note locked by
+    /// the first builds.
+    public var takesValues: Bool { kind == .note || (kind != .locked && !isInLockedBase) }
+
     /// The small tag after a file's title: "PDF" on a PDF, its extension
     /// on an image ("PNG", "JPG", "HEIC"); nil for a note.
     public var fileBadge: String? {

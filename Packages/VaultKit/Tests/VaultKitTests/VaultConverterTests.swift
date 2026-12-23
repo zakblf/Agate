@@ -126,6 +126,29 @@ import Testing
         #expect(config.category(ofBase: "SciFi") == "Books")
     }
 
+    @Test func aListOfOneValueKeepsAllItSays() {
+        func single(_ text: String) -> PropertyValue? { VaultImporter.single(.list([text])) }
+        #expect(single("4") == .number(4) && single("-2.5") == .number(-2.5) && single("0") == .number(0) && single("0.5") == .number(0.5))
+        for text in ["0612345678", "+33612345678", "12345678901234567890", "nan", "1e5", "2026-10-04"] {
+            #expect(single(text) == .text(text))
+        }
+    }
+
+    @Test func aFailedImportLeavesNothingBehind() throws {
+        let folder = try TemporaryFolder()
+        let source = try makeObsidianVault(in: folder)
+        let store = try VaultStore.create(at: folder.url.appendingPathComponent("New", isDirectory: true))
+        let before = try FileManager.default.contentsOfDirectory(atPath: store.root.path).sorted()
+        #expect(throws: (any Error).self) {
+            try VaultConverter.convert(source, into: store) { done, _ in
+                // Planned, and gone when its turn to be copied comes.
+                if done == 0 { try? FileManager.default.removeItem(at: source.appendingPathComponent("Books/Notes.md")) }
+            }
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: store.root.path).sorted() == before)
+        #expect(FileManager.default.fileExists(atPath: source.appendingPathComponent("Books/Dune.md").path))
+    }
+
     @Test func theCopySaysHowFarItHasGone() throws {
         let folder = try TemporaryFolder()
         let source = try makeObsidianVault(in: folder)

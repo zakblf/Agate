@@ -197,7 +197,9 @@ private struct ChatText: View {
             .tint(Theme.accent)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.openURL, OpenURLAction { url in
-                guard url.scheme == Self.noteScheme else { return .systemAction }
+                // A model may write any link, one that opens a file or an
+                // app too: only the web's and a mail's open, as in a note.
+                guard url.scheme == Self.noteScheme else { return MarkdownStyler.opensOnClick(url) ? .systemAction : .discarded }
                 host.openNote(titled: String(url.path(percentEncoded: false).dropFirst()))
                 return .handled
             })

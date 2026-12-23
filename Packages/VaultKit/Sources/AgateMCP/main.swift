@@ -62,9 +62,9 @@ guard FileManager.default.fileExists(atPath: config.path) || FileManager.default
 let server: MCPServer
 do {
     let store = try VaultStore(root: root)
-    // Its own index, out of the vault, as the app keeps one: rebuilt from
+    // Its own index, out of the vault and next to the app's: rebuilt from
     // the files when missing.
-    let index = try SearchIndex(url: SearchIndex.defaultLocation(forVault: root))
+    let index = try SearchIndex(url: SearchIndex.defaultLocation(forVault: root, reader: "mcp"))
     server = MCPServer(tools: AgateTools(store: store, index: index), readOnly: readOnly)
 } catch {
     fail("Can't open the vault at \(root.path): \(error.localizedDescription)", code: 66)

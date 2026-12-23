@@ -17,6 +17,7 @@ public enum LockError: LocalizedError, Equatable {
     case baseLeftInClear(String)
     case sharedInClear([String])
     case earlyLock
+    case changedMeanwhile(String)
 
     public var errorDescription: String? {
         switch self {
@@ -31,6 +32,8 @@ public enum LockError: LocalizedError, Equatable {
         case .locked: L10n.string("This note is locked. Unlock it to change its text.")
         case .earlyLock:
             L10n.string("This was locked by an early build of Agate, which this version no longer opens. Choose Remove Lock to put it back in clear, then lock it again.")
+        case .changedMeanwhile(let name):
+            L10n.string("Another app or device changed “\(name)” at the same moment, so nothing was done. Try again.")
         case .sharedInClear(let paths):
             L10n.string("The note is locked, but these images stay readable, since other notes show them too: \(paths.joined(separator: ", ")). To hide them, keep each image in one locked note only.")
         case .baseLeftInClear(let path):
@@ -299,20 +302,13 @@ public enum VaultKeychain {
     /// Whether the device has a passcode or password to confirm the owner.
     private static var hasPasscode: Bool {
         var error: NSError?
-        if LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) { return true }
-        return error?.code != LAError.Code.passcodeNotSet.rawValue
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) || !DeviceOwner.hasNoPasscode(error)
     }
 
     private static func ownerConfirmed(with context: LAContext) -> Bool {
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            // Nothing to check the owner with: a Mac without a password, or
-            // an iPhone without a passcode.
-            #if os(macOS)
-            return true
-            #else
-            return error?.code == LAError.Code.passcodeNotSet.rawValue
-            #endif
+            return DeviceOwner.hasNoPasscode(error)
         }
         final class Answer: @unchecked Sendable { var confirmed = false }
         let answer = Answer()
@@ -323,5 +319,23 @@ public enum VaultKeychain {
         }
         done.wait()
         return answer.confirmed
+    }
+}
+
+/// The owner of the Mac or iPhone, confirmed by Touch ID, Face ID, Apple
+/// Watch, or the password or passcode.
+public enum DeviceOwner {
+    /// True once the owner is confirmed. A device without a password or
+    /// passcode has nothing to check against, so it passes; any other
+    /// reason for not asking doesn't.
+    public static func authenticate(reason: String) async -> Bool {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return hasNoPasscode(error) }
+        return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    }
+
+    static func hasNoPasscode(_ error: NSError?) -> Bool {
+        error?.code == LAError.Code.passcodeNotSet.rawValue
     }
 }

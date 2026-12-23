@@ -515,29 +515,7 @@ private struct NoteHeader: View {
                 if !isStacked {
                     Spacer()
                 }
-                // The properties show or go at once, nothing sliding as
-                // they show; as they go, the text slides up into the room.
-                // Animated here, the rows and the line under them would
-                // slide inside the header.
-                Button {
-                    showsProperties.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("Properties")
-                        Image(systemName: "chevron.down")
-                            .rotationEffect(.degrees(showsProperties ? 0 : -90))
-                            .animation(Theme.motion, value: showsProperties)
-                    }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.secondaryText)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
-                    .frame(minHeight: Theme.pillHeight)
-                    // As tall as its text, whatever the line above offers.
-                    .fixedSize(horizontal: false, vertical: true)
-                    .background(Theme.fill, in: .capsule)
-                }
-                .buttonStyle(StillButtonStyle())
+                PropertiesSwitch(isOn: $showsProperties)
             }
             .padding(.horizontal, Theme.margin)
             .padding(.top, 6)
@@ -550,6 +528,35 @@ private struct NoteHeader: View {
         }
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Shows or folds the properties. They show or go at once, nothing sliding
+/// as they show; as they go, the text slides up into the room. Animated
+/// here, the rows and the line under them would slide inside the header.
+private struct PropertiesSwitch: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Text("Properties")
+                Image(systemName: "chevron.down")
+                    .rotationEffect(.degrees(isOn ? 0 : -90))
+                    .animation(Theme.motion, value: isOn)
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Theme.secondaryText)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+            .frame(minHeight: Theme.pillHeight)
+            // As tall as its text, whatever the line above offers.
+            .fixedSize(horizontal: false, vertical: true)
+            .background(Theme.fill, in: .capsule)
+        }
+        .buttonStyle(StillButtonStyle())
     }
 }
 
@@ -592,24 +599,7 @@ private struct FileHeader: View {
                     Spacer()
                 }
                 if hasProperties {
-                    Button {
-                        showsProperties.toggle()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("Properties")
-                            Image(systemName: "chevron.down")
-                                .rotationEffect(.degrees(showsProperties ? 0 : -90))
-                                .animation(Theme.motion, value: showsProperties)
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Theme.secondaryText)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
-                        .frame(minHeight: Theme.pillHeight)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .background(Theme.fill, in: .capsule)
-                    }
-                    .buttonStyle(StillButtonStyle())
+                    PropertiesSwitch(isOn: $showsProperties)
                 }
             }
             .padding(.horizontal, Theme.margin)

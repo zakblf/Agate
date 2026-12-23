@@ -43,6 +43,8 @@ public struct FieldDefinition: Sendable, Hashable, Codable, Identifiable {
 
     /// The stars a Rating field can have, `max`; 5 when not picked.
     public static let starCounts: ClosedRange<Int> = 1...10
+    /// How many stars it shows, whatever `base.json` says.
+    public var starCount: Int { Swift.min(Swift.max(max ?? 5, Self.starCounts.lowerBound), Self.starCounts.upperBound) }
 
     /// Hidden from its notes' properties, under the others.
     public var isHidden: Bool { visibility == .never }

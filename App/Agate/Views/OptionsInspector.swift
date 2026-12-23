@@ -735,8 +735,10 @@ private struct LayoutSettings: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 ForEach(ViewType.layouts, id: \.self) { type in
-                    LayoutTile(type: type, isOn: view.type == type) {
+                    PreviewTile(title: type.defaultName, isOn: view.type == type) {
                         withAnimation(Theme.motion) { model.setLayout(type, of: view) }
+                    } preview: { isOn in
+                        LayoutPreview(type: type, isOn: isOn)
                     }
                 }
             }
@@ -865,38 +867,6 @@ private struct LayoutSettings: View {
     }
 }
 
-/// A layout as a tile: the view drawn in small, as a window of the page,
-/// over its name; outlined in the accent and its marks in the accent
-/// when chosen, a darker gray under the pointer.
-private struct LayoutTile: View {
-    let type: ViewType
-    let isOn: Bool
-    let pick: () -> Void
-
-    var body: some View {
-        Button(action: pick) {
-            VStack(spacing: 6) {
-                LayoutPreview(type: type, isOn: isOn)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(Theme.page, in: .rect(cornerRadius: Theme.cellRadius, style: .continuous))
-                Text(type.defaultName)
-                    .font(Theme.smallMedium)
-                    .foregroundStyle(isOn ? Inspector.text : Inspector.secondary)
-                    .lineLimit(1)
-            }
-            .padding(6)
-            .modifier(TileFill())
-            .choiceOutline(isOn, cornerRadius: Theme.controlRadius, lineWidth: 1.5)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .menuItem(pick)
-        .accessibilityLabel(type.defaultName)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
 /// A tile's fill: the card's gray, darker when lit by the pointer or the
 /// keys.
 private struct TileFill: ViewModifier {
@@ -937,7 +907,8 @@ private struct OpenNotesSettings: View {
     }
 }
 
-/// A tile of a choice drawn small, its name under it, outlined once chosen.
+/// A choice drawn small on the page's color, its name under it: outlined
+/// in the accent once chosen, a darker gray under the pointer.
 private struct PreviewTile<Preview: View>: View {
     let title: String
     let isOn: Bool

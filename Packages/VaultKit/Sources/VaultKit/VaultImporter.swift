@@ -183,7 +183,7 @@ public enum VaultImporter {
     static func single(_ value: PropertyValue) -> PropertyValue? {
         guard case .list(let list) = value, list.count <= 1 else { return value == .null ? nil : value }
         guard let only = list.first, !only.isEmpty else { return nil }
-        if let number = Double(only) { return .number(number) }
+        if let number = NoteCodec.number(only) { return .number(number) }
         if only == "true" || only == "false" { return .bool(only == "true") }
         return .text(only)
     }

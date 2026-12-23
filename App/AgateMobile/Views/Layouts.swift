@@ -19,6 +19,8 @@ struct GroupHeader: View {
                 case .checkbox:
                     Text(value == "true" ? "Checked" : "Unchecked")
                         .font(.subheadline.weight(.semibold))
+                case .rating:
+                    StarsView(value: PropertyValue.stars(Double(value)), max: field.starCount, size: 14)
                 default:
                     Text(value)
                         .font(.subheadline.weight(.semibold))
@@ -190,8 +192,9 @@ struct TableLayout: View {
                     .foregroundStyle(Theme.secondaryText)
                     .onTapGesture { router.open(.note(item.id)) }
             default:
-                if field.type == .checkbox {
-                    let checked = ViewEngine.value(of: item, field: field.id)?.boolValue == true
+                let value = ViewEngine.value(of: item, field: field.id)
+                if field.type == .checkbox, value?.isNested != true {
+                    let checked = value?.boolValue == true
                     Button {
                         Task { await model.setValue(.bool(!checked), field: field.id, for: item) }
                     } label: {
@@ -200,14 +203,14 @@ struct TableLayout: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .disabled(item.kind == .locked)
+                    .disabled(!item.takesValues)
                     .accessibilityLabel(field.name)
                     .accessibilityValue(Text(verbatim: checked ? String(localized: "Checked") : String(localized: "Unchecked")))
-                } else if !ViewEngine.isBuiltIn(field.id), item.kind == .note {
+                } else if !ViewEngine.isBuiltIn(field.id), item.takesValues {
                     // Edited in the cell itself, as in a note's
                     // properties: a menu for a Select, stars, a date, or
                     // the text to type.
-                    FieldEditor(field: field, value: ViewEngine.value(of: item, field: field.id)) { value in
+                    FieldEditor(field: field, value: value) { value in
                         Task { await model.setValue(value, field: field.id, for: item) }
                     }
                     .environment(\.imageFieldBase, item.isLocked || item.isInLockedBase ? nil : item.url.deletingLastPathComponent())
@@ -477,7 +480,7 @@ struct KanbanLayout: View {
 
     /// Notes dropped on a column, or on one of its cards, take its option.
     private func drop(_ ids: [String], on group: ItemGroup, field: FieldDefinition) {
-        let moved = items.filter { ids.contains($0.id) && $0.kind != .locked }
+        let moved = items.filter { ids.contains($0.id) && $0.takesValues }
         let value: PropertyValue? = group.value.map { .text($0) }
         let changed = moved.filter { ViewEngine.value(of: $0, field: field.id)?.textValue != group.value }
         Task {
@@ -500,7 +503,7 @@ struct KanbanLayout: View {
                 .environment(model)
         }
         .contextMenu {
-            if item.kind != .locked {
+            if item.takesValues {
                 // Named and drawn as the field the board is split by, its
                 // column checked.
                 Picker(selection: Binding(
@@ -658,7 +661,7 @@ struct ChecklistLayout: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .disabled(item.kind == .locked)
+                .disabled(!item.takesValues)
                 .accessibilityLabel(Text(verbatim: checked ? String(localized: "Uncheck") : String(localized: "Check")))
             }
 

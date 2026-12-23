@@ -1,24 +1,6 @@
 import AppKit
-import LocalAuthentication
 import SwiftUI
 import VaultKit
-
-/// Touch ID, Apple Watch or the Mac's password, whichever the Mac offers.
-enum DeviceOwner {
-    static func authenticate(reason: String) async -> Bool {
-        let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            // A Mac without any way to authenticate has nothing to check.
-            return true
-        }
-        return await withCheckedContinuation { continuation in
-            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
-                continuation.resume(returning: success)
-            }
-        }
-    }
-}
 
 // MARK: Encryption
 
@@ -401,10 +383,11 @@ extension AppModel {
         }
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            _ = workspace.addObserver(forName: name, object: nil, queue: .main, using: away)
+            absenceObservers.append((workspace, workspace.addObserver(forName: name, object: nil, queue: .main, using: away)))
         }
-        _ = DistributedNotificationCenter.default().addObserver(
-            forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: away)
+        let system = DistributedNotificationCenter.default()
+        absenceObservers.append((system, system.addObserver(
+            forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: away)))
         idleTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(20))
@@ -423,6 +406,8 @@ extension AppModel {
         for monitor in [activityMonitor, keyMonitor, pointerMonitor].compactMap({ $0 }) {
             NSEvent.removeMonitor(monitor)
         }
+        for (center, token) in absenceObservers { center.removeObserver(token) }
+        absenceObservers = []
         activityMonitor = nil
         keyMonitor = nil
         pointerMonitor = nil

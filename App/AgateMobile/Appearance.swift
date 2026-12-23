@@ -1,37 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// The app's look, chosen in Settings, as on the Mac: the system's, or
-/// always light or always dark. It is set on the app's windows, so sheets,
-/// menus and the keyboard follow it.
-enum AppAppearance: String, CaseIterable, Identifiable {
-    case auto, light, dark
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .auto: String(localized: "Auto")
-        case .light: String(localized: "Light")
-        case .dark: String(localized: "Dark")
-        }
-    }
-
-    /// Its symbol in Settings' capsule, as on the Mac: the device's own
-    /// look, the sun, the moon.
-    var symbol: String {
-        switch self {
-        case .auto: "iphone"
-        case .light: "sun.max"
-        case .dark: "moon"
-        }
-    }
-
-    /// The choice saved in Settings.
-    static var saved: AppAppearance {
-        UserDefaults.standard.string(forKey: "appearance").flatMap(AppAppearance.init(rawValue:)) ?? .auto
-    }
-
+/// The look is set on the app's windows, so sheets, menus and the keyboard
+/// follow it.
+extension AppAppearance {
     private var style: UIUserInterfaceStyle {
         switch self {
         case .auto: .unspecified

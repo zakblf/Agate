@@ -378,7 +378,7 @@ final class MobileModel {
 
     func authenticateApp() async {
         guard isAppLocked else { return }
-        if await Biometrics.authenticate(reason: String(localized: "Unlock Agate.")) {
+        if await DeviceOwner.authenticate(reason: String(localized: "Unlock Agate.")) {
             isAppLocked = false
         }
     }
@@ -391,12 +391,14 @@ final class MobileModel {
     func reloadSidebar(countingNotes: Bool = false) async {
         guard let store else { return }
         do {
-            let loaded: ([SidebarNode], VaultConfig) = try await runInBackground {
-                try (store.sidebar(countItems: countingNotes), (try? store.vaultConfig()) ?? VaultConfig())
+            let loaded: ([SidebarNode], VaultConfig?) = try await runInBackground {
+                try (store.sidebar(countItems: countingNotes), try? store.vaultConfig())
             }
             guard self.store === store else { return }
             sidebar = loaded.0
-            vaultConfig = loaded.1
+            // Unreadable, still coming from iCloud maybe, it leaves those
+            // shown.
+            if let config = loaded.1 { vaultConfig = config }
             let files = await Task.detached(priority: .utility) { store.imageFilesByName() }.value
             if self.store === store, files != imageFiles { imageFiles = files }
             await loadLockedHeaders()

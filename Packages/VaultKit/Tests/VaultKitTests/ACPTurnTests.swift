@@ -92,8 +92,12 @@ struct ACPTurnTests {
         #expect(try picked(edit, canEdit: true) == "once")
         #expect(try picked(edit, canEdit: false, denied: [note]) == "no")
         #expect(try picked(#"{"toolCallId":"c","kind":"read","locations":[{"path":"\#(note)"}]}"#, canEdit: false) == "once")
-        // Out of the vault, by the way of it, in its settings, or nowhere said.
-        for path in ["/etc/hosts", vault.path + "/../other.md", vault.path + "/.agate/space.json"] {
+        let image = vault.path + "/Reads/.assets/dune.jpg"
+        #expect(try picked(#"{"toolCallId":"c","kind":"edit","locations":[{"path":"\#(image)"}]}"#, canEdit: true) == "once")
+        // Out of the vault, by the way of it, in its settings or another
+        // app's, or nowhere said.
+        for path in ["/etc/hosts"] + ["/../other.md", "/.agate/space.json", "/.Agate/space.json", "/.git/hooks/pre-commit", "/Reads/.claude/x"]
+            .map({ vault.path + $0 }) {
             #expect(try picked(#"{"toolCallId":"c","kind":"edit","locations":[{"path":"\#(path)"}]}"#, canEdit: true, denied: [path]) == "no")
         }
         #expect(try picked(#"{"toolCallId":"c","kind":"edit"}"#, canEdit: true) == "no")

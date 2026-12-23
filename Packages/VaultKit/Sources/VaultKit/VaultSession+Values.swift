@@ -6,12 +6,12 @@ extension VaultSession {
     /// Sets `field` of `item` to `value`: shown at once in its base's notes
     /// in memory, then written on the write queue, after the open note's
     /// pending edits, so neither change overwrites the other. A built-in
-    /// field, or a file of a locked base whose key is closed, is left as
-    /// it is.
+    /// field, or an item that takes no values, is left as it is, as is a
+    /// note of a locked base whose key is closed.
     public func setValue(_ value: PropertyValue?, field: String, of item: BaseItem) async throws {
         guard !ViewEngine.isBuiltIn(field) else { return }
         let key = keyring.key(for: item.lockID)
-        guard !item.isInLockedBase || (key != nil && item.kind == .note) else { return }
+        guard item.takesValues, !item.isInLockedBase || key != nil else { return }
         // Queued before the value's own write below, so it lands first.
         document(at: item.url)?.save()
         let content = content(of: (item.id as NSString).deletingLastPathComponent)

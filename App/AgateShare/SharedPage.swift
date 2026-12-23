@@ -54,11 +54,21 @@ enum SharedPage {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return WebPage(url: url.absoluteString) }
         var request = URLRequest(url: url, timeoutInterval: 8)
         request.setValue("text/html", forHTTPHeaderField: "Accept")
-        guard let loaded = try? await URLSession.shared.data(for: request),
-              let response = loaded.1 as? HTTPURLResponse, (200..<300).contains(response.statusCode)
+        guard let (bytes, answer) = try? await URLSession.shared.bytes(for: request),
+              let response = answer as? HTTPURLResponse, (200..<300).contains(response.statusCode)
         else { return WebPage(url: url.absoluteString) }
-        // The head is near the top: a long page is read no further.
-        let head = loaded.0.prefix(512 * 1024)
+        // The head is near the top: a long page is downloaded no further,
+        // as iOS closes an extension that takes much memory.
+        var head = Data()
+        do {
+            for try await byte in bytes {
+                head.append(byte)
+                if head.count == 512 * 1024 { break }
+            }
+        } catch {
+            return WebPage(url: url.absoluteString)
+        }
+        bytes.task.cancel()
         guard let html = String(data: head, encoding: .utf8) ?? String(data: head, encoding: .isoLatin1) else {
             return WebPage(url: url.absoluteString)
         }
