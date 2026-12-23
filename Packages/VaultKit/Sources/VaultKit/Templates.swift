@@ -15,12 +15,23 @@ public enum NoteTemplate {
 
     public static func render(_ template: String?, title: String, now: Date = Date()) -> Note {
         guard let template, !template.isEmpty else { return Note() }
-        let filled = fill(normalize(template), now: now)
-            .replacingOccurrences(of: titleToken, with: title)
-        let parsed = NoteCodec.decode(filled)
+        // The title goes in once the values are read: "Dune: Part Two"
+        // written in the YAML would break it, and lose every value.
+        let mark = "\u{E000}title\u{E001}"
+        func titled(_ text: String) -> String { text.replacingOccurrences(of: mark, with: title) }
+        let parsed = NoteCodec.decode(fill(normalize(template), now: now).replacingOccurrences(of: titleToken, with: mark))
         // A new note gets its own YAML, written from the values, not the
         // template's text with its placeholders.
-        return Note(frontmatter: parsed.frontmatter, body: parsed.body)
+        let properties = parsed.frontmatter.properties.map { property in
+            let value: PropertyValue = switch property.value {
+            case .text(let text): .text(titled(text))
+            case .raw(let yaml): .raw(NoteCodec.replacing(mark, with: title, inYAML: yaml))
+            case .list(let items): .list(items.map(titled))
+            default: property.value
+            }
+            return Property(key: titled(property.key), value: value)
+        }
+        return Note(frontmatter: Frontmatter(properties), body: titled(parsed.body))
     }
 }
 

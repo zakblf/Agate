@@ -70,6 +70,8 @@ extension AppModel {
         vaultConfig.favorites.compactMap(base(id:))
     }
 
+    /// Changes `vault.json` as it is on disk and keeps what was written,
+    /// so what another device changed since it was read stays.
     func updateVaultConfig(_ change: (inout VaultConfig) -> Void) {
         guard let store else { return }
         var config = vaultConfig
@@ -78,8 +80,7 @@ extension AppModel {
         do {
             // A favorite or a tag's color reads no file back.
             ownWrites[store.vaultConfigURL.path] = Date()
-            try VaultSession.saveVaultSettingsNow(config, store: store)
-            vaultConfig = config
+            vaultConfig = try VaultSession.updateVaultSettingsNow(store: store, change)
         } catch {
             show(error)
         }
@@ -190,25 +191,18 @@ extension AppModel {
 
     // MARK: Settings
 
-    /// Changes a base's `base.json` and puts the new settings in the
-    /// sidebar, which carries them to the views.
+    /// Changes a base's `base.json` as it is on disk and puts the settings
+    /// written in the sidebar, which carries them to the views. `change`
+    /// runs twice, on the settings shown and on those on disk: it finds a
+    /// view, a field or a template by its id, never by its place.
     func updateConfig(of base: SidebarNode, _ change: (inout BaseConfig) -> Void) {
         // The caller may hold a copy from before the last change.
         let base = self.base(id: base.id) ?? base
-        guard base.isOpen else { return }
-        guard let store else { return }
-        var config: BaseConfig
-        if let shown = base.config {
-            config = shown
-        } else {
-            // They could not be read when the sidebar was: read now, never
-            // replaced with empty ones.
-            do { config = try store.baseConfig(at: base.url) } catch {
-                return show(VaultError.unreadableSettings(base.name))
-            }
+        guard base.isOpen, let store else { return }
+        if var config = base.config {
+            change(&config)
+            guard config != base.config else { return }
         }
-        change(&config)
-        guard config != base.config else { return }
         // A locked base's settings are sealed with its key.
         var lock: (key: VaultKey, name: String)?
         if base.kind == .lockedBase {
@@ -217,10 +211,8 @@ extension AppModel {
         }
         do {
             ownWrites[base.url.appendingPathComponent(VaultLayout.baseConfigFile).path] = Date()
-            // On the write queue, after the values set before it, which
-            // are kept as they are on disk (`saveBaseSettingsNow`).
-            try VaultSession.saveBaseSettingsNow(config, at: base.url, store: store, lock: lock)
-            replaceConfig(config, ofBase: base.id)
+            let written = try VaultSession.updateBaseSettingsNow(at: base.url, store: store, lock: lock, change)
+            replaceConfig(written, ofBase: base.id)
         } catch {
             show(error)
         }
@@ -250,22 +242,16 @@ extension AppModel {
     /// Changes the categories or the order of the bases; ⌘Z, or the
     /// toast's Undo when there is one, puts them back.
     func changeCategories(_ action: String, toast: String? = nil, _ change: (inout VaultConfig) -> Void) {
-        var config = vaultConfig
-        change(&config)
-        setCategories(config.categories, baseOrder: config.baseOrder, action: action, toast: toast)
-    }
-
-    private func setCategories(_ categories: [VaultCategory], baseOrder: [String], action: String, toast: String? = nil) {
-        let before = (categories: vaultConfig.categories, baseOrder: vaultConfig.baseOrder)
-        guard store != nil, before.categories != categories || before.baseOrder != baseOrder else { return }
-        updateVaultConfig {
-            $0.categories = categories
-            $0.baseOrder = baseOrder
-        }
+        let before = vaultConfig
+        updateVaultConfig(change)
+        guard vaultConfig.categories != before.categories || vaultConfig.baseOrder != before.baseOrder else { return }
         reloadSidebar()
         // Undoing registers the redo the same way.
         let undo: @MainActor (AppModel) -> Void = { model in
-            model.setCategories(before.categories, baseOrder: before.baseOrder, action: action)
+            model.changeCategories(action) {
+                $0.categories = before.categories
+                $0.baseOrder = before.baseOrder
+            }
         }
         if let toast {
             offerUndo(toast, action: action, undo)

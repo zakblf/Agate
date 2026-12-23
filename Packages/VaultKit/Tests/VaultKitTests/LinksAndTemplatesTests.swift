@@ -18,6 +18,19 @@ import Testing
         #expect(NoteTemplate.render(nil, title: "x").body == "")
     }
 
+    @Test func aTitleNeverBreaksATemplatesValues() {
+        let template = "---\nsource: {{title}}\nstatus: To read\naliases: [\"{{title}}\"]\nlinks:\n  main: {{title}}\n---\n# {{title}}\n"
+        for title in ["Dune: Part Two", "[Draft] #1", "\"Quoted\"", "---"] {
+            let note = NoteTemplate.render(template, title: title)
+            #expect(note.frontmatter["source"] == .text(title))
+            #expect(note.frontmatter["status"] == .text("To read"))
+            #expect(note.frontmatter["aliases"] == .list([title]))
+            #expect(note.body == "# \(title)\n")
+            let written = (try? NoteCodec.encode(note)) ?? ""
+            #expect(NoteCodec.decode(written).frontmatter == note.frontmatter)
+        }
+    }
+
     @Test func templateFencesTypedAsDashesStillWork() {
         let note = NoteTemplate.render("\u{2014}-\nstatus: To read\n\u{2014}\nBody", title: "x")
         #expect(note.frontmatter["status"] == .text("To read"))

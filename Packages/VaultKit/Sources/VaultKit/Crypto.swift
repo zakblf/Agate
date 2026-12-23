@@ -302,20 +302,13 @@ public enum VaultKeychain {
     /// Whether the device has a passcode or password to confirm the owner.
     private static var hasPasscode: Bool {
         var error: NSError?
-        if LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) { return true }
-        return error?.code != LAError.Code.passcodeNotSet.rawValue
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) || !DeviceOwner.hasNoPasscode(error)
     }
 
     private static func ownerConfirmed(with context: LAContext) -> Bool {
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            // Nothing to check the owner with: a Mac without a password, or
-            // an iPhone without a passcode.
-            #if os(macOS)
-            return true
-            #else
-            return error?.code == LAError.Code.passcodeNotSet.rawValue
-            #endif
+            return DeviceOwner.hasNoPasscode(error)
         }
         final class Answer: @unchecked Sendable { var confirmed = false }
         let answer = Answer()
@@ -326,5 +319,23 @@ public enum VaultKeychain {
         }
         done.wait()
         return answer.confirmed
+    }
+}
+
+/// The owner of the Mac or iPhone, confirmed by Touch ID, Face ID, Apple
+/// Watch, or the password or passcode.
+public enum DeviceOwner {
+    /// True once the owner is confirmed. A device without a password or
+    /// passcode has nothing to check against, so it passes; any other
+    /// reason for not asking doesn't.
+    public static func authenticate(reason: String) async -> Bool {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return hasNoPasscode(error) }
+        return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+    }
+
+    static func hasNoPasscode(_ error: NSError?) -> Bool {
+        error?.code == LAError.Code.passcodeNotSet.rawValue
     }
 }

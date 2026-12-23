@@ -239,6 +239,28 @@ public enum NoteCodec {
         }
     }
 
+    /// A raw value with `mark` replaced in its texts, so that what goes in
+    /// can't be read as YAML.
+    static func replacing(_ mark: String, with text: String, inYAML yaml: String) -> String {
+        func replaced(_ node: Node) -> Node {
+            switch node {
+            case .scalar(let scalar):
+                guard scalar.string.contains(mark) else { return node }
+                let string = scalar.string.replacingOccurrences(of: mark, with: text)
+                return Node(string, Tag(.implicit), needsQuoting(string) ? .doubleQuoted : .plain)
+            case .sequence(var sequence):
+                for index in sequence.indices { sequence[index] = replaced(sequence[index]) }
+                return .sequence(sequence)
+            case .mapping(let mapping):
+                return .mapping(Node.Mapping(mapping.map { (replaced($0.key), replaced($0.value)) }, mapping.tag, mapping.style))
+            default:
+                return node
+            }
+        }
+        guard yaml.contains(mark), let node = YAMLLimits.compose(yaml) else { return yaml }
+        return (try? Yams.serialize(node: replaced(node), width: -1, allowUnicode: true)) ?? yaml
+    }
+
     /// True when a plain scalar would be read back as something other than
     /// the same string (a bool, a number, null, a link…), or is not valid as
     /// a plain scalar inside a flow sequence.

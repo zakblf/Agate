@@ -117,7 +117,7 @@ enum AnthropicWire: ChatWire {
 
         mutating func read(_ data: String) throws -> [ChatStreamEvent] {
             let event = try ToolValue.parse(Data(data.utf8))
-            let index = event["index"]?.number.map { Int($0) } ?? -1
+            let index = event["index"]?.number.flatMap { Int(exactly: $0) } ?? -1
             switch event["type"]?.string {
             case "content_block_start":
                 guard var block = event["content_block"]?.object else { return [] }

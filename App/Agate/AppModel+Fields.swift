@@ -122,7 +122,7 @@ extension AppModel {
     func deleteTemplate(_ id: String, in base: SidebarNode) {
         guard let templates = base.config?.templates, let index = templates.firstIndex(where: { $0.id == id }) else { return }
         let template = templates[index]
-        updateConfig(of: base) { $0.templates.remove(at: index) }
+        updateConfig(of: base) { $0.templates.removeAll { $0.id == id } }
         offerUndo(String(localized: "Deleted the template “\(template.name)”"), action: String(localized: "Delete Template")) { model in
             guard let base = model.base(id: base.id) else { return }
             model.updateConfig(of: base) { config in

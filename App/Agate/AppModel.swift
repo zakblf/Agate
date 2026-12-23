@@ -146,6 +146,7 @@ final class AppModel {
     @ObservationIgnored var lastActivity = Date()
     @ObservationIgnored var idleTask: Task<Void, Never>?
     @ObservationIgnored var activityMonitor: Any?
+    @ObservationIgnored var absenceObservers: [(center: NotificationCenter, token: any NSObjectProtocol)] = []
 
     // MARK: Caches and services
 
@@ -305,6 +306,7 @@ final class AppModel {
         unsavedSorts = [:]
         keyring = Keyring()
         store = nil
+        vaultConfig = VaultConfig()
         currentSpaceID = nil
         session = nil
         chats = nil
@@ -434,8 +436,9 @@ final class AppModel {
             // Assigned only when they changed: every view that reads them
             // is drawn again, and the image cache is kept.
             if nodes != sidebar { sidebar = nodes }
-            let config = (try? store.vaultConfig()) ?? VaultConfig()
-            if config != vaultConfig { vaultConfig = config }
+            // Unreadable, still coming from iCloud maybe, it leaves those
+            // shown.
+            if let config = try? store.vaultConfig(), config != vaultConfig { vaultConfig = config }
             // A base that is gone, deleted here or elsewhere, leaves Home.
             for window in windows {
                 if let id = window.selectedBaseID, basesByID[id] == nil { window.selectedBaseID = nil }

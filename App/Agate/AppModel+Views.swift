@@ -130,7 +130,7 @@ extension AppModel {
         guard let base = selectedBase, let views = base.config?.views, views.count > 1,
               let index = views.firstIndex(where: { $0.id == view.id })
         else { return }
-        updateConfig(of: base) { _ = $0.views.remove(at: index) }
+        updateConfig(of: base) { $0.views.removeAll { $0.id == view.id } }
         offerUndo(String(localized: "Deleted the view “\(view.name)”"), action: String(localized: "Delete View")) { model in
             guard let base = model.base(id: base.id) else { return }
             model.updateConfig(of: base) { config in

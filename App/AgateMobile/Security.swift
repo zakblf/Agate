@@ -2,24 +2,8 @@ import LocalAuthentication
 import SwiftUI
 import VaultKit
 
-/// Face ID, Touch ID or the device passcode, before the vault key is read
-/// from the keychain or the app is shown.
+/// How this device confirms its owner.
 enum Biometrics {
-    /// True once the owner of the device is confirmed. A device without a
-    /// passcode has nothing to check against, so it passes.
-    static func authenticate(reason: String) async -> Bool {
-        let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            return error?.code == LAError.Code.passcodeNotSet.rawValue
-        }
-        do {
-            return try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
-        } catch {
-            return false
-        }
-    }
-
     /// "Face ID", "Touch ID", "Optic ID" or "Passcode", for labels.
     static var methodName: String {
         let context = LAContext()

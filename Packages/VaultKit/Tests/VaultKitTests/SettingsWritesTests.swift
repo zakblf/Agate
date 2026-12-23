@@ -3,19 +3,28 @@ import Testing
 @testable import VaultKit
 
 @Suite struct SettingsWritesTests {
-    /// Audit D7: the Mac writes settings read before a PDF was tagged.
-    @Test func settingsWrittenFromAnOlderCopyKeepAPDFsNewTag() async throws {
+    /// Audit D7: what the Mac changes keeps a PDF's tag, and what another
+    /// device wrote since the settings were read.
+    @Test func aChangeOnTheMacKeepsWhatWasWrittenSince() async throws {
         let folder = try TemporaryFolder()
         let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
         let pdf = store.inboxURL.appendingPathComponent("Lease.pdf")
         try Data("%PDF-test".utf8).write(to: pdf)
-        var settings = try store.baseConfig(at: store.inboxURL)
         try await VaultSession.queuedWrite { try store.updateProperties(at: pdf) { $0.tags = ["housing"] } }
-        settings.color = "blue"
-        try VaultSession.saveBaseSettingsNow(settings, at: store.inboxURL, store: store)
+        var fromElsewhere = try store.baseConfig(at: store.inboxURL)
+        fromElsewhere.icon = "book"
+        try store.saveBaseConfig(fromElsewhere, at: store.inboxURL)
+        let returned = try VaultSession.updateBaseSettingsNow(at: store.inboxURL, store: store) { $0.color = "blue" }
         let written = try store.baseConfig(at: store.inboxURL)
+        #expect(written == returned)
         #expect(written.color == "blue")
+        #expect(written.icon == "book")
         #expect(written.files["Lease.pdf"]?.tags == ["housing"])
+
+        try store.saveVaultConfig(VaultConfig(tagColors: ["work": "blue"]))
+        let vault = try VaultSession.updateVaultSettingsNow(store: store) { $0.favorites = ["Inbox"] }
+        #expect(vault.tagColors["work"] == "blue")
+        #expect(try store.vaultConfig() == vault)
     }
 
     /// Audit D7 and D8 on the iPhone: a change applies to the file as it
@@ -62,7 +71,7 @@ import Testing
             _ = try await VaultSession.updateBaseSettings(at: base, store: store) { $0.color = "red" }
         }
         #expect(throws: VaultError.unreadableSettings("Inbox")) {
-            try VaultSession.saveBaseSettingsNow(BaseConfig(), at: base, store: store)
+            _ = try VaultSession.updateBaseSettingsNow(at: base, store: store) { $0.color = "red" }
         }
         #expect(try FileIO.readString(file) == text)
         // Said to be unread, so no one saves empty ones over them.
