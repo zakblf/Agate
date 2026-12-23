@@ -58,6 +58,11 @@ public enum PropertyValue: Sendable, Hashable, Codable {
 
     public var stars: Int { Self.stars(numberValue) }
 
+    /// A structure Agate shows and never edits.
+    public var isNested: Bool {
+        if case .raw = self { true } else { false }
+    }
+
     /// No value, or one with nothing in it: its field shows as empty.
     public static func isBlank(_ value: PropertyValue?) -> Bool {
         switch value {

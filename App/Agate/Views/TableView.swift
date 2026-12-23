@@ -324,9 +324,9 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
 
     /// Notes hold any value, and so do PDFs and images, in `base.json`. A
     /// PDF or image of a locked base has no `base.json` of its own to write
-    /// to.
+    /// to. A nested structure Agate does not edit is kept as it is.
     static func isEditable(_ item: BaseItem, _ field: FieldDefinition) -> Bool {
-        !ViewEngine.isBuiltIn(field.id) && item.takesValues
+        !ViewEngine.isBuiltIn(field.id) && item.takesValues && ViewEngine.value(of: item, field: field.id)?.isNested != true
     }
 
     // MARK: Data source
@@ -648,8 +648,6 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
                 onChange: { [weak self] text in self?.set(text.map { .text($0) }, field: field, item: item) }
             ), row: row, column: column)
         default:
-            // A nested structure Agate does not edit: kept as is.
-            if case .raw = value { return }
             beginTextEditing(item, field: field, row: row, column: column, caret: caret)
         }
     }
@@ -1241,6 +1239,11 @@ final class GridCell: NSView, DrawsLinks {
             return
         }
         let value = ViewEngine.value(of: item, field: field.id)
+        if case .raw(let yaml) = value {
+            let line = yaml.split(whereSeparator: \.isNewline).joined(separator: " ")
+            CellDrawing.text(line, font: CellDrawing.body, color: .secondaryLabelColor, x: x, midY: midY, maxX: maxX)
+            return
+        }
         if field.type == .rating, editable || value != nil {
             // An editable rating shows its empty stars, to be clicked.
             let rects = CellDrawing.stars(value?.stars ?? 0, max: field.starCount, size: CellDrawing.starSize, x: x, midY: midY)

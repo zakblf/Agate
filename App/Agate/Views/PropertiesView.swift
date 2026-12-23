@@ -431,97 +431,16 @@ private struct FieldEditor: View {
 
     var body: some View {
         Group {
-            switch field.type {
-            case .checkbox:
-                Toggle(field.name, isOn: Binding(get: { value?.boolValue == true }, set: { onChange(.bool($0)) }))
-                    .toggleStyle(.box)
+            if case .raw(let yaml) = value {
+                // A nested structure Agate does not edit: shown, kept as is.
+                Text(yaml)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(3)
                     .padding(.horizontal, 8)
                     .frame(minHeight: 28)
-            case .select:
-                Button { isEditing = true } label: {
-                    chooser {
-                        if let text = value?.textValue {
-                            TagChip(tag: text, color: model.tagColor(text))
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $isEditing, arrowEdge: .bottom) {
-                    ValuePicker(values: value?.textValue.map { [$0] } ?? [], suggestions: field.options ?? [], allowsMany: false) { values in
-                        isEditing = false
-                        onChange(values.first.map { .text($0) })
-                    }
-                }
-            case .multiSelect:
-                Button { isEditing = true } label: {
-                    chooser {
-                        HStack(spacing: 4) {
-                            ForEach(value?.listValue ?? [], id: \.self) { text in
-                                TagChip(tag: text, color: model.tagColor(text))
-                            }
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $isEditing, arrowEdge: .bottom) {
-                    ValuePicker(values: value?.listValue ?? [], suggestions: model.suggestions(for: field)) { values in
-                        onChange(values.isEmpty ? nil : .list(values))
-                    }
-                }
-            case .rating:
-                StarsView(value: value?.stars ?? 0, max: field.starCount) { star in
-                    onChange(star.map { .number(Double($0)) })
-                }
-                .padding(.horizontal, 8)
-                .frame(minHeight: 28)
-            case .image:
-                ImageFieldControl(value: value?.textValue, base: folder, isLocked: isLocked) { text in
-                    onChange(text.map { .text($0) })
-                }
-                .id(note)
-                .frame(maxWidth: 360, alignment: .leading)
-            case .date:
-                Button { isEditing = true } label: {
-                    chooser {
-                        if let text = value?.textValue {
-                            Text(DateParsing.parse(text)?.shortLabel ?? text)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $isEditing, arrowEdge: .bottom) {
-                    DateEditor(date: value?.textValue.flatMap(DateParsing.parse)) { date in
-                        isEditing = false
-                        onChange(date.map { .text(DateParsing.dayString($0)) })
-                    }
-                }
-            case .url:
-                // The address to type, and an arrow that opens it, as on
-                // the iPhone.
-                HStack(spacing: 4) {
-                    textField
-                    if let url = PropertyLink.url(for: value?.textValue ?? "") {
-                        Link(destination: url) {
-                            Image(systemName: "arrow.up.right.square")
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Theme.accent)
-                        .help("Open \(url.host() ?? url.absoluteString)")
-                        .pointerStyle(.link)
-                    }
-                }
-            default:
-                if case .raw(let yaml) = value {
-                    // A nested structure Agate does not edit: shown, kept as is.
-                    Text(yaml)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Theme.secondaryText)
-                        .lineLimit(3)
-                        .padding(.horizontal, 8)
-                        .frame(minHeight: 28)
-                } else {
-                    textField
-                }
+            } else {
+                editor
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -533,6 +452,92 @@ private struct FieldEditor: View {
             case .checkbox, .rating, .image: break
             default: focusToken = 1
             }
+        }
+    }
+
+    @ViewBuilder
+    private var editor: some View {
+        switch field.type {
+        case .checkbox:
+            Toggle(field.name, isOn: Binding(get: { value?.boolValue == true }, set: { onChange(.bool($0)) }))
+                .toggleStyle(.box)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 28)
+        case .select:
+            Button { isEditing = true } label: {
+                chooser {
+                    if let text = value?.textValue {
+                        TagChip(tag: text, color: model.tagColor(text))
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $isEditing, arrowEdge: .bottom) {
+                ValuePicker(values: value?.textValue.map { [$0] } ?? [], suggestions: field.options ?? [], allowsMany: false) { values in
+                    isEditing = false
+                    onChange(values.first.map { .text($0) })
+                }
+            }
+        case .multiSelect:
+            Button { isEditing = true } label: {
+                chooser {
+                    HStack(spacing: 4) {
+                        ForEach(value?.listValue ?? [], id: \.self) { text in
+                            TagChip(tag: text, color: model.tagColor(text))
+                        }
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $isEditing, arrowEdge: .bottom) {
+                ValuePicker(values: value?.listValue ?? [], suggestions: model.suggestions(for: field)) { values in
+                    onChange(values.isEmpty ? nil : .list(values))
+                }
+            }
+        case .rating:
+            StarsView(value: value?.stars ?? 0, max: field.starCount) { star in
+                onChange(star.map { .number(Double($0)) })
+            }
+            .padding(.horizontal, 8)
+            .frame(minHeight: 28)
+        case .image:
+            ImageFieldControl(value: value?.textValue, base: folder, isLocked: isLocked) { text in
+                onChange(text.map { .text($0) })
+            }
+            .id(note)
+            .frame(maxWidth: 360, alignment: .leading)
+        case .date:
+            Button { isEditing = true } label: {
+                chooser {
+                    if let text = value?.textValue {
+                        Text(DateParsing.parse(text)?.shortLabel ?? text)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $isEditing, arrowEdge: .bottom) {
+                DateEditor(date: value?.textValue.flatMap(DateParsing.parse)) { date in
+                    isEditing = false
+                    onChange(date.map { .text(DateParsing.dayString($0)) })
+                }
+            }
+        case .url:
+            // The address to type, and an arrow that opens it, as on
+            // the iPhone.
+            HStack(spacing: 4) {
+                textField
+                if let url = PropertyLink.url(for: value?.textValue ?? "") {
+                    Link(destination: url) {
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.accent)
+                    .help("Open \(url.host() ?? url.absoluteString)")
+                    .pointerStyle(.link)
+                }
+            }
+        default:
+            textField
         }
     }
 

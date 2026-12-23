@@ -236,6 +236,19 @@ struct FieldEditor: View {
     let onChange: (PropertyValue?) -> Void
 
     var body: some View {
+        if case .raw(let yaml) = value {
+            // A nested structure Agate does not edit: shown, kept as is.
+            Text(yaml)
+                .font(.system(.footnote, design: .monospaced))
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(3)
+        } else {
+            editor
+        }
+    }
+
+    @ViewBuilder
+    private var editor: some View {
         switch field.type {
         case .checkbox:
             let checked = value?.boolValue == true
@@ -278,16 +291,8 @@ struct FieldEditor: View {
         case .image:
             ImageFieldEditor(value: value?.textValue, onChange: onChange)
         case .text, .link:
-            if case .raw(let yaml) = value {
-                // A nested structure Agate does not edit: shown, kept as is.
-                Text(yaml)
-                    .font(.system(.footnote, design: .monospaced))
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(3)
-            } else {
-                CommitTextField(text: value?.textValue ?? "", placeholder: String(localized: "Empty"), keyboard: .default, startsFocused: startsEditing) { text in
-                    onChange(text.isEmpty ? nil : .text(text))
-                }
+            CommitTextField(text: value?.textValue ?? "", placeholder: String(localized: "Empty"), keyboard: .default, startsFocused: startsEditing) { text in
+                onChange(text.isEmpty ? nil : .text(text))
             }
         }
     }

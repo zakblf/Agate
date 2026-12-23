@@ -192,8 +192,9 @@ struct TableLayout: View {
                     .foregroundStyle(Theme.secondaryText)
                     .onTapGesture { router.open(.note(item.id)) }
             default:
-                if field.type == .checkbox {
-                    let checked = ViewEngine.value(of: item, field: field.id)?.boolValue == true
+                let value = ViewEngine.value(of: item, field: field.id)
+                if field.type == .checkbox, value?.isNested != true {
+                    let checked = value?.boolValue == true
                     Button {
                         Task { await model.setValue(.bool(!checked), field: field.id, for: item) }
                     } label: {
@@ -209,7 +210,7 @@ struct TableLayout: View {
                     // Edited in the cell itself, as in a note's
                     // properties: a menu for a Select, stars, a date, or
                     // the text to type.
-                    FieldEditor(field: field, value: ViewEngine.value(of: item, field: field.id)) { value in
+                    FieldEditor(field: field, value: value) { value in
                         Task { await model.setValue(value, field: field.id, for: item) }
                     }
                     .environment(\.imageFieldBase, item.isLocked || item.isInLockedBase ? nil : item.url.deletingLastPathComponent())
