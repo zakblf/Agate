@@ -169,6 +169,7 @@ targets:
       - path: App/AgateMobile/Views/FieldRows.swift
       - path: App/AgateMobile/Views/CoverImage.swift
       - path: App/Shared/AccentChoice.swift
+      - path: App/Shared/SharedControls.swift
       - path: App/Shared/PageTint.swift
       - path: App/Shared/BaseColor.swift
       - path: App/Shared/FieldSymbols.swift
