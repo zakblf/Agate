@@ -24,8 +24,9 @@ struct Dock: View {
     /// The system's bar: its height, and its distance to the screen's edges.
     private static let height: CGFloat = 60
     private static let inset: CGFloat = 21
-    /// Home and Bases on their own.
-    private static let pairWidth: CGFloat = 196
+    /// Home and Bases on their own, and Search by itself, as the system's.
+    private static let pairWidth: CGFloat = 188
+    private static let circle: CGFloat = 62
     /// What a page leaves it at the bottom, and what the results leave the
     /// search row.
     static let room: CGFloat = 49
@@ -36,7 +37,8 @@ struct Dock: View {
 
     var body: some View {
         let isChatting = model.showsChat
-        let isSplit = !AISettings.shared.isOn && !isSearching && !isChatting
+        let hasChat = AISettings.shared.isOn
+        let isSplit = !hasChat && !isSearching && !isChatting
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let screen = proxy.size.height + insets.top + insets.bottom
@@ -45,7 +47,7 @@ struct Dock: View {
             let half = (screen * 0.53).rounded()
             let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
             let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
-                : isSearching ? Theme.buttonSize : Self.height
+                : isSearching ? Theme.buttonSize : isSplit ? Self.circle : Self.height
             let glass = RoundedRectangle(cornerRadius: isChatting ? Self.panelRadius : height / 2, style: .continuous)
             // The whole screen: past the safe area, a taller panel would move
             // up by what it lacks there.
@@ -56,14 +58,6 @@ struct Dock: View {
                         SearchListPanel(search: search)
                     }
                     HStack(spacing: 8) {
-                        if isSplit {
-                            pages
-                                .frame(width: Self.pairWidth)
-                                .glassEffect(.regular.interactive(), in: .capsule)
-                                .geometryGroup()
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .transition(.scale(scale: 0.7, anchor: .leading).combined(with: .opacity))
-                        }
                         ZStack(alignment: .bottom) {
                             if isChatting {
                                 ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
@@ -77,7 +71,8 @@ struct Dock: View {
                                     .transition(Self.relay)
                             } else if isSplit {
                                 item("Search", "magnifyingglass", tab: .search, isAlone: true)
-                                    .frame(width: Self.height, height: Self.height)
+                                    .frame(width: Self.circle, height: Self.circle)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
                                     .transition(Self.relay)
                             } else {
                                 tabs
@@ -90,16 +85,27 @@ struct Dock: View {
                         .frame(height: page + Self.panelInset, alignment: .bottom)
                         .geometryGroup()
                         .frame(height: height, alignment: .bottom)
-                        .frame(maxWidth: isSplit ? Self.height : .infinity)
+                        .frame(maxWidth: .infinity)
                         .clipShape(glass)
                         .contentShape(glass)
                         .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
+                        // From the right alone to the whole width.
+                        .padding(.leading, isSplit ? proxy.size.width - Self.inset * 2 - Self.circle : 0)
                         if isSearching {
                             HStack(spacing: 8) {
                                 SearchKeys(search: search, close: closeSearch)
                             }
                             .geometryGroup()
-                            .transition(.offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity))
+                            .transition(hasChat ? Self.keys : .asymmetric(insertion: Self.keys, removal: Self.relay))
+                        }
+                    }
+                    .background(alignment: .leading) {
+                        if isSplit {
+                            pages
+                                .frame(width: Self.pairWidth)
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .geometryGroup()
+                                .transition(Self.relay)
                         }
                     }
                 }
@@ -132,6 +138,9 @@ struct Dock: View {
     private static let relay = AnyTransition.asymmetric(
         insertion: .opacity.animation(Theme.quick.delay(Theme.quickDuration)),
         removal: .opacity.animation(Theme.quick))
+
+    /// The search row's keys, out of its field.
+    private static let keys = AnyTransition.offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity)
 
     private var motion: Animation { reduceMotion ? Theme.quick : Theme.motion }
 
@@ -208,11 +217,13 @@ struct Dock: View {
     private func button(
         _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, isAlone: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
+        // Smaller when four share the bar.
+        let isSmall = AISettings.shared.isOn
+        return Button(action: action) {
+            VStack(spacing: isSmall ? 2 : 5) {
                 Image(systemName: symbol)
-                    .font(.system(size: isAlone ? 22 : 19, weight: .medium))
-                    .frame(height: 24)
+                    .font(.system(size: isAlone ? 24 : isSmall ? 19 : 23, weight: .medium))
+                    .frame(height: isSmall ? 24 : 21)
                     // The magnifier goes to the head of the field, the
                     // sparkles to the stone.
                     .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
