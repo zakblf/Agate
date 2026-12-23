@@ -56,16 +56,23 @@ struct Dock: View {
                                 ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
                                     release(at: $0, half: half, page: page)
                                 }
+                                .frame(height: height)
                                 .transition(Self.relay)
                             } else if isSearching {
                                 SearchField(search: search, shapes: shapes)
+                                    .frame(height: Theme.buttonSize)
                                     .transition(Self.relay)
                             } else {
                                 tabs
                                     .transition(Self.relay)
                             }
                         }
-                        .frame(height: height)
+                        // Glass places what comes and goes from its top,
+                        // which moves: from its bottom, all is at its place
+                        // at once, and the glass uncovers it.
+                        .frame(height: page + Self.panelInset, alignment: .bottom)
+                        .geometryGroup()
+                        .frame(height: height, alignment: .bottom)
                         .frame(maxWidth: .infinity)
                         .clipShape(glass)
                         .contentShape(glass)
@@ -79,9 +86,7 @@ struct Dock: View {
                         }
                     }
                 }
-                // As one, the height of the screen: what comes in is at its
-                // place at once, wherever the top of the glass is, and rides
-                // over the keyboard too.
+                // As one: what comes and goes rides over the keyboard too.
                 .frame(height: screen, alignment: .bottom)
                 .geometryGroup()
                 .padding(.horizontal, isChatting ? Self.panelInset : isSearching ? Theme.margin : Self.inset)
@@ -107,7 +112,7 @@ struct Dock: View {
 
     /// One out, then the other in, while the glass is on its way.
     private static let relay = AnyTransition.asymmetric(
-        insertion: .opacity.animation(Theme.quick.delay(Theme.quickDuration / 2)),
+        insertion: .opacity.animation(Theme.quick.delay(Theme.quickDuration)),
         removal: .opacity.animation(Theme.quick))
 
     private var motion: Animation { reduceMotion ? Theme.quick : Theme.motion }
