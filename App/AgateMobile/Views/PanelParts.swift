@@ -82,6 +82,11 @@ struct PanelValue: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether the line is held to be moved: off, not dimmed.
+    @Entry var isPanelLineHeld = false
+}
+
 /// A line pressed takes the gray the Mac's takes under the pointer.
 struct PanelButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -92,11 +97,12 @@ struct PanelButtonStyle: ButtonStyle {
 private struct PanelButton: View {
     let configuration: ButtonStyleConfiguration
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isPanelLineHeld) private var isHeld
 
     var body: some View {
         configuration.label
             .background(configuration.isPressed ? Theme.fill : .clear, in: PanelLook.lineShape)
-            .opacity(isEnabled ? 1 : 0.4)
+            .opacity(isEnabled || isHeld ? 1 : 0.4)
             .padding(.horizontal, PanelLook.inset)
     }
 }
@@ -455,12 +461,16 @@ struct PanelReorderList<Item: Identifiable, Line: View>: View where Item.ID == S
                     }
                 }
                 .zIndex(isDragged ? 1 : 0)
+                // The line held lets go of its tap, so lifting it does not
+                // open it, and keeps its look.
+                .disabled(isDragged)
+                .environment(\.isPanelLineHeld, isDragged)
                 .gesture(HoldGesture(isEnabled: items.count > 1) {
                     drag.begin(item.id, in: items.map(\.id))
                 } moved: { distance in
                     if drag.id == item.id { drag.update(translation: distance, step: step) }
-                } ended: {
-                    drop()
+                } ended: { isLetGo in
+                    drop(isMove: isLetGo)
                 })
                 .accessibilityActions {
                     if let index = items.firstIndex(where: { $0.id == item.id }) {
@@ -472,9 +482,10 @@ struct PanelReorderList<Item: Identifiable, Line: View>: View where Item.ID == S
         .sensoryFeedback(.impact, trigger: drag.id) { _, id in id != nil }
     }
 
-    private func drop() {
+    /// A finger taken away by the system, as by a call, moves nothing.
+    private func drop(isMove: Bool) {
         guard drag.id != nil else { return }
-        if drag.didMove { move(drag.order) }
+        if isMove, drag.didMove { move(drag.order) }
         // Once the items have their new order, a turn later.
         Task { withAnimation(Theme.motion) { drag = PanelReorder() } }
     }
@@ -487,16 +498,24 @@ struct PanelReorderList<Item: Identifiable, Line: View>: View where Item.ID == S
 }
 
 /// A finger held still, then moved: UIKit's own, which leaves a scroll
-/// view its drags and a button its taps.
+/// view its drags and a button its taps. It runs beside the button's own
+/// gesture, and lets a scroll that began first keep the finger.
 struct HoldGesture: UIGestureRecognizerRepresentable {
     var isEnabled = true
     let began: () -> Void
     /// How far the finger is from where it was held, downward.
     var moved: (CGFloat) -> Void = { _ in }
-    var ended: () -> Void = {}
+    /// Whether the finger let go, rather than the system taking it away.
+    var ended: (Bool) -> Void = { _ in }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var start: CGFloat = 0
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            !(other is UIPanGestureRecognizer)
+        }
     }
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
@@ -504,6 +523,7 @@ struct HoldGesture: UIGestureRecognizerRepresentable {
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let recognizer = UILongPressGestureRecognizer()
         recognizer.minimumPressDuration = 0.35
+        recognizer.delegate = context.coordinator
         return recognizer
     }
 
@@ -519,7 +539,8 @@ struct HoldGesture: UIGestureRecognizerRepresentable {
             context.coordinator.start = place
             began()
         case .changed: moved(place - context.coordinator.start)
-        case .ended, .cancelled, .failed: ended()
+        case .ended: ended(true)
+        case .cancelled, .failed: ended(false)
         default: break
         }
     }
