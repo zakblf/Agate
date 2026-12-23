@@ -485,9 +485,7 @@ private struct CardHeader: View {
     }
 
     var body: some View {
-        Text(title)
-            .font(Theme.sectionTitle)
-            .foregroundStyle(Theme.secondaryText)
+        SectionTitle(title)
             .padding(.horizontal, 16)
             .padding(.top, 24)
             .padding(.bottom, 8)

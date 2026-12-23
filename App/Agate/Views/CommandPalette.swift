@@ -306,9 +306,7 @@ struct CommandPalette: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(Theme.smallMedium)
-            .foregroundStyle(Theme.secondaryText)
+        SectionTitle(title)
             .padding(.horizontal, 8)
             .padding(.top, 8)
             .padding(.bottom, 4)

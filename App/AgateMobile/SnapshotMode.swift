@@ -1,5 +1,18 @@
-import Foundation
+import UIKit
 import VaultKit
+
+/// True while a script drives the app, for screenshots or to time it:
+/// nothing of the AI's settings is saved then.
+@MainActor
+enum ScriptedRun {
+    static var isActive: Bool {
+        #if DEBUG || SCRIPTED_RUNS
+        SnapshotMode.screen != nil || BenchmarkMode.isActive
+        #else
+        false
+        #endif
+    }
+}
 
 /// Lets a script take screenshots of the iPhone app in the simulator. A
 /// debug build launched with `AGATE_SNAPSHOT` set to a screen's name opens
@@ -11,10 +24,15 @@ import VaultKit
 /// The screens: `home`, `bases`, `search`, Reads as a `list`, `table`,
 /// `cards` or `kanban`, Reminders as a `checklist` or a
 /// `table-checkboxes`, `empty` (Cryptocurrency, once the script has
-/// emptied its folder), `note` (Dune), `note-checkbox` (a reminder),
+/// emptied its folder), `note` (Dune), `note-edit` (Dune, its last line
+/// written in, the keyboard up), `note-checkbox` (a reminder),
 /// `options` and `options-fields` over Reads, `settings`, `icon` (Reads'
-/// icon), `lock`, `import` (an import's report), `conflict` (the banner)
-/// and `welcome`.
+/// icon), `lock`, `import` (an import's report), `conflict` (the banner),
+/// `welcome`, and the chat over Reads: `chat` (empty), `chat-none` (no
+/// model), `chat-answer`, `chat-mention`, `chat-shortcuts`, `chat-models`,
+/// `chat-history`, `chat-edit` and `settings-ai`. `motion` opens and closes
+/// the chat, then search, every two seconds, to film them. With `AGATE_AI`
+/// set to `off`, AI is off, and `motion` films search alone.
 enum SnapshotMode {
     /// The screen asked for; nil in a normal launch.
     static let screen: String? = {
@@ -24,6 +42,9 @@ enum SnapshotMode {
         nil
         #endif
     }()
+
+    /// Whether AI is on, in a scripted run.
+    private static let hasAI = ProcessInfo.processInfo.environment["AGATE_AI"] != "off"
 
     /// Where a screen is: its tab, what the Bases tab shows on top of its
     /// list, the base's view, and the page of Options open over it.
@@ -51,12 +72,15 @@ enum SnapshotMode {
             Scene(tab: .bases, path: [.base("Reminders")], view: (base: "Reminders", id: "table"))
         case "empty":
             Scene(tab: .bases, path: [.base("Cryptocurrency")], view: (base: "Cryptocurrency", id: "list"))
-        case "note":
+        case "note", "note-edit":
             Scene(tab: .bases, path: [.base("Reads"), .note("Reads/Dune.md")])
         case "note-checkbox":
             Scene(tab: .bases, path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
         case "options":
             Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [])
+        case let name where name.hasPrefix("chat") || name == "settings-ai":
+            // Its panel, about what Bases shows.
+            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "table"))
         case "options-fields":
             Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [.fields])
         default:
@@ -80,6 +104,7 @@ enum SnapshotMode {
         guard let screen, screen != "welcome",
               let vault = ProcessInfo.processInfo.environment["AGATE_DEMO_VAULT"]
         else { return }
+        AISettings.shared.isOn = hasAI
         await model.openPicked(URL(fileURLWithPath: vault, isDirectory: true))
         // The bases are read once the vault is open.
         for _ in 0..<50 where model.sidebar.isEmpty {
@@ -114,8 +139,107 @@ enum SnapshotMode {
             model.importReport = report
         case "conflict":
             model.conflictNotice = ["Reads/Dune (conflict iPhone 2026-10-04).md"]
+        #if DEBUG
+        case "note-edit":
+            // Once the note is on screen.
+            try? await Task.sleep(for: .seconds(1.5))
+            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            if let editor = windows.lazy.compactMap(editor(in:)).first {
+                editor.becomeFirstResponder()
+                editor.selectedRange = NSRange(location: editor.textStorage.length, length: 0)
+            }
+        case "motion":
+            if hasAI { await showChat("chat", model) }
+            for _ in 0..<2 {
+                for step in [{ model.showsChat = false }, { model.tab = .search }, { model.tab = .home },
+                             { model.showsChat = hasAI }] {
+                    try? await Task.sleep(for: .seconds(2))
+                    step()
+                }
+            }
+        case let name where name.hasPrefix("chat") || name.hasPrefix("settings-ai"):
+            await showChat(name, model)
+        #endif
         default:
             break
         }
     }
+
+    #if DEBUG
+    @MainActor
+    private static func editor(in view: UIView) -> PastingTextView? {
+        view as? PastingTextView ?? view.subviews.lazy.compactMap(editor(in:)).first
+    }
+
+    /// The chat filled as it would be: nothing is asked of a model.
+    @MainActor
+    private static func showChat(_ screen: String, _ model: MobileModel) async {
+        let chat = model.chat
+        let anthropic = ChatProvider.presets[0], openAI = ChatProvider.presets[1]
+        let ollama = ChatProvider(id: "custom-preview", name: "Ollama", format: .openAI,
+                                  baseURL: URL(string: "http://my-mac.local:11434/v1")!, needsKey: false)
+        let levels = ["low", "medium", "high", "xhigh", "max"]
+        let opus = ChatModelRef(provider: anthropic.id, model: "claude-opus-5-6")
+        let hasModels = screen != "chat-none"
+        AISettings.shared.isOn = true
+        AISettings.shared.preview(
+            providers: hasModels ? [anthropic, openAI, ollama] : [],
+            models: hasModels ? [
+                anthropic.id: [ChatModelInfo(id: "claude-opus-5-6", name: "Claude Opus 5.6", efforts: levels),
+                               ChatModelInfo(id: "claude-haiku-5-5", name: "Claude Haiku 5.5", efforts: levels)],
+                openAI.id: [ChatModelInfo(id: "gpt-6.3", name: "GPT-6.3", efforts: levels)],
+                ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")],
+            ] : [:],
+            model: hasModels ? opus : nil, favorites: hasModels ? [opus] : [], efforts: hasModels ? [opus: "high"] : [:])
+        if screen == "chat-answer" {
+            let (conversation, changes) = ChatSamples.chat(model: opus)
+            chat.preview(conversation, pending: changes)
+        }
+        model.showsChat = true
+        if screen.hasPrefix("settings") {
+            try? await Task.sleep(for: .seconds(1))
+            model.showsAISettings = true
+            return
+        }
+        try? await Task.sleep(for: .seconds(2))
+        switch screen {
+        case "chat-mention":
+            await type("Compare @")
+        case "chat-shortcuts":
+            await type("/")
+        case "chat-models":
+            chat.models.toggle()
+        case "chat-history":
+            // Those of the last time.
+            model.chats?.conversations.forEach { model.chats?.delete($0.id) }
+            ChatSamples.chats().forEach { model.chats?.save($0) }
+            if let first = model.chats?.conversations.first { chat.open(first) }
+            chat.showAll()
+        case "chat-edit":
+            chat.edit(ChatShortcut(title: "Five Stars", question: "Which books of @This did I rate five stars?"))
+        default:
+            break
+        }
+    }
+
+    /// Types `text` in the chat's field, its keyboard up. Tried again until
+    /// both stay: just after a launch, the sheet may still be settling.
+    @MainActor
+    private static func type(_ text: String) async {
+        func find(_ view: UIView) -> UITextView? {
+            if let field = view as? UITextView, field.delegate is ChatField.Coordinator { return field }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        for _ in 0..<10 {
+            if let field = AppAppearance.windows.lazy.compactMap(find).first {
+                if field.text == text, field.isFirstResponder { return }
+                field.becomeFirstResponder()
+                field.selectAll(nil)
+                field.insertText(text)
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        print("snapshot: the chat's field did not keep “\(text)”")
+    }
+    #endif
 }

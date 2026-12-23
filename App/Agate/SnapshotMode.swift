@@ -113,6 +113,16 @@ enum SnapshotMode {
             model.selectedItemID = item.id
         }
         try? await Task.sleep(for: .seconds(2))
+        // Real questions to the apps named, when asked.
+        if let apps = env["AGATE_TRY_CHAT"] {
+            await tryChat(apps, window, windowModel: windowModel, model: model, output: output)
+            exit(0)
+        }
+        // The chat's set alone, when asked.
+        if env["AGATE_SNAPSHOT_CHAT"] != nil {
+            await captureChat(window, windowModel: windowModel, model: model, output: output)
+            exit(0)
+        }
         capture(window, to: output.appendingPathComponent("1-note-light.png"))
 
         NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -474,9 +484,11 @@ enum SnapshotMode {
             .max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
     }
 
-    /// The popover shown over the window, if any.
+    /// The panel or the popover shown over the window, if any.
     private static func shownPopover(besides window: NSWindow) -> NSWindow? {
-        NSApp.windows.first { $0 !== window && $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
+        NSApp.windows.first {
+            $0 !== window && $0.isVisible && ($0 is MenuPanel || String(describing: type(of: $0)).contains("Popover"))
+        }
     }
 
     private static func captureSheet(of window: NSWindow, to url: URL) {
@@ -489,7 +501,7 @@ enum SnapshotMode {
 
     /// Asks the window server for the window as it is on screen, Liquid
     /// Glass included; falls back to drawing the views when that fails.
-    private static func capture(_ window: NSWindow, to url: URL) {
+    static func capture(_ window: NSWindow, to url: URL) {
         try? FileManager.default.removeItem(at: url)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")

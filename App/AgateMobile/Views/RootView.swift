@@ -8,19 +8,16 @@ enum AppTab: Hashable {
     case search
 }
 
-/// The welcome screen until a vault is open, then the tab bar: Home,
-/// Bases and Search. A note is made in its base, from the base's +.
+/// The welcome screen until a vault is open, then its pages over one bar:
+/// Home, Bases, Chat and Search. A note is made in its base, from the base's +.
 struct RootView: View {
     @Environment(MobileModel.self) private var model
-    @State private var tab = SnapshotMode.tab
-    /// The tab search was opened from, shown blurred behind it.
-    @State private var lastPage = SnapshotMode.tab == .bases ? AppTab.bases : .home
 
     var body: some View {
         let promptTitle = model.encryptionPrompt == .enterRecoveryKey ? String(localized: "Recovery Key Needed") : String(localized: "Encryption Is Off")
         ZStack {
             if model.isVaultOpen {
-                tabs
+                MainTabs()
             } else if model.isSwitching {
                 // A vault new to this iPhone may wait on iCloud a while:
                 // the words say something is under way.
@@ -45,6 +42,7 @@ struct RootView: View {
         .onChange(of: model.isAppLocked) { _, locked in
             // Nothing stays above the lock screen.
             if locked {
+                model.showsAISettings = false
                 model.showsSettings = false
                 model.showsRecoveryEntry = false
             }
@@ -52,15 +50,7 @@ struct RootView: View {
         .overlay(alignment: .top) {
             ConflictBanner()
         }
-        // Over the tab bar.
-        .overlay(alignment: .bottom) {
-            if let toast = model.toast, model.isVaultOpen {
-                ToastView(toast: toast)
-                    .padding(.bottom, 72)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(Theme.motion, value: model.toast)
+        .modifier(ToastOverlay())
         .modifier(ErrorAlert())
         .modifier(BasePrompts())
         .alert(
@@ -98,26 +88,111 @@ struct RootView: View {
             ImportReportSheet(report: box.report)
         }
     }
+}
 
-    private var tabs: some View {
-        TabView(selection: $tab) {
-            Tab("Home", systemImage: "house", value: AppTab.home) {
-                HomeTab()
+/// The pages of the open vault, and the bar over them. Search blurs the
+/// page it was opened from; the chat is a panel that grows from the bar.
+private struct MainTabs: View {
+    @Environment(MobileModel.self) private var model
+    /// The page in front, or behind search.
+    @State private var page = SnapshotMode.basesPath.isEmpty ? AppTab.home : .bases
+    @State private var home = Router()
+    @State private var bases = Router(path: SnapshotMode.basesPath)
+    @State private var found = Router()
+    @State private var search = SearchQuery()
+    /// What the keyboard covers of the screen.
+    @State private var keyboard: CGFloat = 0
+    /// The pages, and the results, ignore a keyboard that is not theirs,
+    /// until it has left: told sooner, they would jump.
+    @State private var isPageStill = false
+    @State private var isFoundStill = false
+    /// The results while they fade: taken out at once, they would vanish.
+    @State private var keepsResults = false
+
+    var body: some View {
+        let isSearch = model.tab == .search
+        let isCovered = isSearch || model.showsChat
+        let isListing = found.path.isEmpty
+        let room = keyboard > 0 ? 0 : Dock.room
+        let pageRoom = isCovered || isPageStill ? Dock.room : room
+        ZStack {
+            Theme.page
+                .ignoresSafeArea()
+            TabView(selection: $page) {
+                Tab("Home", systemImage: "house", value: AppTab.home) {
+                    HomeTab(router: home).overDock(pageRoom)
+                }
+                Tab("Bases", systemImage: "square.stack.3d.up", value: AppTab.bases) {
+                    BasesTab(router: bases).overDock(pageRoom)
+                }
             }
-            Tab("Bases", systemImage: "square.stack.3d.up", value: AppTab.bases) {
-                BasesTab()
+            .blur(radius: isSearch ? 20 : 0)
+            .ignoresSafeArea(isCovered || isPageStill ? .keyboard : [], edges: .bottom)
+            // Without it, the page jumps by the height of the status bar as
+            // a keyboard leaves.
+            .geometryGroup()
+            .allowsHitTesting(!isCovered)
+            .accessibilityHidden(isCovered)
+            if isSearch || keepsResults {
+                SearchTab(search: search, router: found)
+                    .overDock(isListing ? Dock.searchRoom + keyboard : room)
+                    .ignoresSafeArea(isListing || isFoundStill ? .keyboard : [], edges: .bottom)
+                    .geometryGroup()
+                    .opacity(isSearch ? 1 : 0)
+                    .allowsHitTesting(isSearch)
+                    .accessibilityHidden(!isSearch)
+                    .transition(.opacity)
             }
-            Tab(value: AppTab.search, role: .search) {
-                SearchTab(behind: lastPage) { tab = lastPage }
+            Dock(isSearching: isSearch && isListing, search: search, pick: pick) {
+                model.tab = page
             }
         }
-        .tabViewSearchActivation(.searchTabSelection)
-        .onChange(of: tab) { _, tab in
-            if tab != .search { lastPage = tab }
+        .animation(Theme.motion, value: isSearch)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.safeAreaInsets.bottom > 100 ? $0.safeAreaInsets.bottom : 0
+        } action: { keyboard = $0 }
+        .task(id: isCovered) { await follow(isCovered, $isPageStill) }
+        .task(id: isListing) { await follow(isListing, $isFoundStill) }
+        .task(id: isSearch) { await follow(isSearch, $keepsResults) }
+        .onChange(of: model.tab, initial: true) { _, tab in
+            if tab != .search {
+                page = tab
+                // For the next time, unless a note is open over the results.
+                search.opensKeyboard = found.path.isEmpty
+            }
+            model.router = router(of: tab)
+        }
+        .onChange(of: AISettings.shared.isOn) { _, isOn in
+            if !isOn { model.showsChat = false }
         }
         // A note "Agate" in Share saved opens on Home.
         .onChange(of: model.openRequest) { _, path in
-            if path != nil { tab = .home }
+            guard path != nil else { return }
+            model.showsChat = false
+            model.tab = .home
+        }
+    }
+
+    /// On at once, off once the keyboard and the fades are over.
+    private func follow(_ isOn: Bool, _ state: Binding<Bool>) async {
+        if !isOn { try? await Task.sleep(for: .milliseconds(500)) }
+        if !Task.isCancelled { state.wrappedValue = isOn }
+    }
+
+    private func router(of tab: AppTab) -> Router {
+        switch tab {
+        case .home: home
+        case .bases: bases
+        case .search: found
+        }
+    }
+
+    /// The tab in front, picked again, goes back to its first page.
+    private func pick(_ tab: AppTab) {
+        if tab == model.tab {
+            router(of: tab).path = []
+        } else {
+            model.tab = tab
         }
     }
 }

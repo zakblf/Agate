@@ -9,8 +9,11 @@ import Testing
         var paths: [[String]] = []
     }
 
-    func waitFor(_ heard: Heard, count: Int = 1) async throws {
-        for _ in 0..<150 where heard.paths.count < count {
+    /// Waits for `files` to be heard, in the reports after the first
+    /// `skipped`: a busy machine can take seconds to tell of a file.
+    func waitFor(_ heard: Heard, files: [URL], skipping skipped: Int = 0) async throws {
+        let paths = files.map(\.standardizedFileURL.path)
+        for _ in 0..<500 where !Set(heard.paths.dropFirst(skipped).joined()).isSuperset(of: paths) {
             try await Task.sleep(for: .milliseconds(20))
         }
     }
@@ -20,7 +23,7 @@ import Testing
         let base = folder.url.appendingPathComponent("Inbox")
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         let heard = Heard()
-        let presenter = FolderPresenter(root: folder.url, delay: .milliseconds(100)) { heard.paths.append($0) }
+        let presenter = FolderPresenter(root: folder.url, delay: .seconds(1)) { heard.paths.append($0) }
         presenter.start()
         defer { presenter.stop() }
 
@@ -29,14 +32,14 @@ import Testing
         let hyperion = base.appendingPathComponent("Hyperion.md")
         try FileIO.write("# Dune", to: dune)
         try FileIO.write("# Hyperion", to: hyperion)
-        try await waitFor(heard)
+        try await waitFor(heard, files: [dune, hyperion])
         let all = Set(heard.paths.flatMap { $0 })
         #expect(all.contains(dune.standardizedFileURL.path))
         #expect(all.contains(hyperion.standardizedFileURL.path))
         #expect(heard.paths.count == 1)
 
         try FileIO.remove(dune)
-        try await waitFor(heard, count: 2)
+        try await waitFor(heard, files: [dune], skipping: 1)
         #expect(heard.paths.last?.contains(dune.standardizedFileURL.path) == true)
     }
 

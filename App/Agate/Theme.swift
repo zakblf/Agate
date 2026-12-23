@@ -47,7 +47,8 @@ enum Theme {
     /// Secondary text and icons: the same gray as on the iPhone, darker
     /// than the system's (3.9:1 on white) so it reads at 5.3:1.
     static let secondaryText = Color(nsColor: Palette.secondaryText)
-    /// Placeholders, chevrons, what is disabled: never text to be read.
+    /// Titles of groups, details at a row's end, placeholders, chevrons,
+    /// what is disabled: never a sentence to be read.
     static let tertiaryText = Color(nsColor: Palette.tertiaryText)
     /// Lines between areas, rows and columns.
     static let border = Color(nsColor: .separatorColor)
@@ -144,11 +145,19 @@ enum Theme {
     static let bodySemibold = Font.body.weight(.semibold)
     static let small = Font.subheadline
     static let smallMedium = Font.subheadline.weight(.medium)
-    /// Above a group of rows, as the sidebar's sections: small, semibold,
-    /// gray, not in capitals.
+    /// Above a group of rows (`SectionTitle`): small, semibold, in the
+    /// faint gray, not in capitals.
     static let sectionTitle = Font.subheadline.weight(.semibold)
     /// Counters and numbers in tables.
     static let smallNumber = Font.subheadline.monospacedDigit()
+
+    /// The chat and the menus of glass: what is read, then what is said
+    /// beside it.
+    static let chatSize: CGFloat = 13.5
+    static let chat = Font.system(size: chatSize)
+    static let chatSmall = Font.system(size: 12)
+    /// On the chat's buttons, its pills and its effort.
+    static let chatControl = Font.system(size: 13)
 
     // MARK: Icons
 

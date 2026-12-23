@@ -28,13 +28,11 @@ struct RootView: View {
                     }
                     PageView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(alignment: .bottom) {
-                            if isFront, let toast = model.toast {
-                                ToastView(toast: toast)
-                                    .padding(.bottom, 24)
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                            }
-                        }
+                        .overlay(alignment: .bottom) { if !window.isChatWide { toast(over: 24) } }
+                        .animation(Theme.motion, value: model.toast)
+                        .modifier(ChatBeside(isShown: window.isChatVisible && AISettings.shared.isOn))
+                        // Over the field of the chat open as a page.
+                        .overlay(alignment: .bottom) { if window.isChatWide { toast(over: 72) } }
                         .animation(Theme.motion, value: model.toast)
                 }
                 .background(Theme.page.ignoresSafeArea())
@@ -132,6 +130,16 @@ struct RootView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? "")
+        }
+    }
+
+    /// What was just done, with Undo, that far from the bottom.
+    @ViewBuilder
+    private func toast(over bottom: CGFloat) -> some View {
+        if isFront, let toast = model.toast {
+            ToastView(toast: toast)
+                .padding(.bottom, bottom)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 

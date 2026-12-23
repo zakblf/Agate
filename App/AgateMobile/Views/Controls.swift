@@ -85,7 +85,7 @@ struct SectionTitle: View {
     var body: some View {
         Text(title)
             .font(Theme.sectionTitle)
-            .foregroundStyle(Theme.secondaryText)
+            .foregroundStyle(Theme.tertiaryText)
             .lineLimit(1)
     }
 }

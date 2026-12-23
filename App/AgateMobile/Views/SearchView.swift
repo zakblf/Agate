@@ -3,25 +3,15 @@ import VaultKit
 
 /// Search the whole vault: titles, text and properties, with `#tag` and
 /// `in:Base` filters, and All, Pictures, Notes or Bases above the results,
-/// as ⌘K on the Mac: pictures as a grid of thumbnails at their own shape. The page search was opened from stays behind,
-/// blurred, and the results float over it on glass, as ⌘K on the Mac. In
-/// the tab bar's place, one row holds the field, the # and Base keys,
-/// which list the tags and the bases to filter by, and ✕, which goes back.
+/// as ⌘K on the Mac: pictures as a grid of thumbnails at their own shape.
+/// The results float on glass over the page search was opened from, which
+/// `MainTabs` blurs. The field and its keys are in the bar's place (`Dock`).
 struct SearchTab: View {
-    /// The tab search was opened from.
-    let behind: AppTab
-    /// Goes back to the tab search was opened from.
-    let close: () -> Void
+    @Bindable var search: SearchQuery
+    @Bindable var router: Router
     @Environment(MobileModel.self) private var model
-    @State private var router = Router()
-    @State private var query = ""
     @State private var results: [BaseItem] = []
     @State private var searched = ""
-    @State private var tags: [TagCount] = []
-    /// The list opened with a key, as opposed to by typing.
-    @State private var opened: SearchList?
-    @State private var scope = SearchScope.all
-    @FocusState private var isFocused: Bool
 
     var body: some View {
         NavigationStack(path: $router.path) {
@@ -31,23 +21,17 @@ struct SearchTab: View {
                     .padding(.vertical, 12)
             }
             .scrollDismissesKeyboard(.immediately)
-            .background { backdrop }
+            // The page behind shows through.
+            .containerBackground(.clear, for: .navigation)
             .toolbar(.hidden, for: .navigationBar)
-            // The search row takes the tab bar's place.
-            .toolbar(.hidden, for: .tabBar)
             .agateDestinations()
         }
-        // Outside the stack, so that it rides over the keyboard; a note
-        // opened from the results has its own bars.
-        .safeAreaInset(edge: .bottom) {
-            if router.path.isEmpty { searchRow }
+        .task {
+            let tags = await model.tagCounts()
+            if tags != search.tags { search.tags = tags }
         }
-        // The field opens with the keyboard up as the tab is picked.
-        .onAppear { isFocused = true }
-        .onChange(of: query) { opened = nil }
-        .task { tags = await model.tagCounts() }
-        .task(id: searchText) {
-            let text = searchText
+        .task(id: search.words) {
+            let text = search.words
             guard !text.isEmpty else {
                 results = []
                 return
@@ -62,32 +46,7 @@ struct SearchTab: View {
         .environment(router)
     }
 
-    /// The page search was opened from, blurred: it cannot be touched.
-    private var backdrop: some View {
-        ZStack {
-            Theme.page
-            Group {
-                if behind == .bases {
-                    BasesPage()
-                } else {
-                    HomePage()
-                }
-            }
-            .environment(Router())
-            .blur(radius: 20)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .ignoresSafeArea()
-    }
-
-    /// The query without a "#" or "in:" still waiting for its name.
-    private var searchText: String {
-        query.split(separator: " ")
-            .filter { !["#", "in:", "in:\""].contains($0.lowercased()) }
-            .joined(separator: " ")
-    }
-
+    private var scope: SearchScope { search.scope }
     private var showsPictures: Bool { scope == .all || scope == .pictures }
     private var showsNotes: Bool { scope == .all || scope == .notes }
 
@@ -97,7 +56,7 @@ struct SearchTab: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
-            CapsulePicker(SearchScope.allCases, selection: $scope) { $0.title }
+            CapsulePicker(SearchScope.allCases, selection: $search.scope) { $0.title }
                 .frame(maxWidth: .infinity)
             found
         }
@@ -105,7 +64,7 @@ struct SearchTab: View {
 
     @ViewBuilder
     private var found: some View {
-        let trimmed = searchText
+        let trimmed = search.words
         if trimmed.isEmpty {
             // What was opened last, in the scope picked.
             let recent = model.recentItems
@@ -169,7 +128,7 @@ struct SearchTab: View {
     /// filter is not a word of a name.
     private var matchingBases: [SidebarNode] {
         guard scope == .all || scope == .bases else { return [] }
-        let words = searchText.split(separator: " ").map(String.init)
+        let words = search.words.split(separator: " ").map(String.init)
             .filter { !$0.hasPrefix("#") && !$0.lowercased().hasPrefix("in:") }
         guard !words.isEmpty else { return [] }
         return Array(model.allBases.filter { node in
@@ -261,60 +220,100 @@ struct SearchTab: View {
             for: item, field: model.config(of: node)?.views.first { $0.cover != nil }?.cover,
             base: node.url, model: model)
     }
+}
 
-    // MARK: Search row
+/// What is searched, kept while search is closed: the results and the row
+/// in the bar's place share it.
+@MainActor
+@Observable
+final class SearchQuery {
+    var text = "" {
+        didSet { if text != oldValue { opened = nil } }
+    }
+    var scope = SearchScope.all
+    var tags: [TagCount] = []
+    /// The keyboard comes up with the field: when search opens, not when a
+    /// note goes back to its results.
+    var opensKeyboard = true
+    /// The list opened with a key, as opposed to by typing.
+    private var opened: SearchList?
 
-    /// The field, the # and Base keys and ✕, on one row in the tab bar's
-    /// place, with the list a key opens just above it.
-    private var searchRow: some View {
-        let typing = self.typing
-        let shown = opened ?? typing?.list
-        let prefix = typing?.list == shown ? typing?.prefix ?? "" : ""
-        return VStack(spacing: 8) {
-            SearchListPanel(shown: shown, prefix: prefix, tags: tags, add: add)
-            HStack(spacing: 8) {
-                // Its width is what the keys leave: it stops growing, as
-                // the system's search field does.
-                field
-                    .dynamicTypeSize(...Theme.controlTypeLimit)
-                // Without a tag in the vault, there is nothing to list.
-                if !tags.isEmpty {
-                    Button { toggle(.tags, shown: shown) } label: {
-                        RoundIcon(systemImage: "number", isActive: shown == .tags)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Tags")
-                    .accessibilityAddTraits(shown == .tags ? .isSelected : [])
-                }
-                Button { toggle(.bases, shown: shown) } label: {
-                    RoundIcon(systemImage: "square.stack.3d.up", isActive: shown == .bases)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Bases")
-                .accessibilityAddTraits(shown == .bases ? .isSelected : [])
-                RoundButton(systemImage: "xmark", label: String(localized: "Close Search")) {
-                    isFocused = false
-                    close()
-                }
-            }
-        }
-        .padding(.horizontal, Theme.margin)
-        .padding(.bottom, 8)
-        .animation(Theme.motion, value: shown)
+    /// The text without a "#" or "in:" still waiting for its name.
+    var words: String {
+        text.split(separator: " ")
+            .filter { !["#", "in:", "in:\""].contains($0.lowercased()) }
+            .joined(separator: " ")
     }
 
-    private var field: some View {
+    /// The list shown over the row, and what was typed to narrow it.
+    var shown: SearchList? { opened ?? typing?.list }
+    var prefix: String {
+        guard let typing, typing.list == shown else { return "" }
+        return typing.prefix
+    }
+
+    /// The word being typed, when it starts a tag or a base: its list
+    /// opens, narrowed to what follows "#" or "in:".
+    private var typing: (list: SearchList, prefix: String, range: Range<String.Index>)? {
+        guard let last = text.last, !last.isWhitespace else { return nil }
+        var start = text.lastIndex(where: \.isWhitespace).map(text.index(after:)) ?? text.startIndex
+        // A quoted base name holds spaces: `in:"Reading l`.
+        if text.filter({ $0 == "\"" }).count % 2 == 1,
+           let quote = text.range(of: "in:\"", options: [.backwards, .caseInsensitive]) {
+            start = quote.lowerBound
+        }
+        let word = text[start...]
+        if word.hasPrefix("#") {
+            return (.tags, word.dropFirst().lowercased(), start..<text.endIndex)
+        }
+        if word.lowercased().hasPrefix("in:") {
+            return (.bases, word.dropFirst(3).replacingOccurrences(of: "\"", with: "").lowercased(), start..<text.endIndex)
+        }
+        return nil
+    }
+
+    /// Puts a tag or a base in the text, in place of the one being typed.
+    func add(_ token: String) {
+        if let typing {
+            text.replaceSubrange(typing.range, with: token + " ")
+        } else {
+            if let last = text.last, !last.isWhitespace { text += " " }
+            text += token + " "
+        }
+        opened = nil
+    }
+
+    /// Opens a list, or closes it, with the "#" or "in:" typed for it.
+    func toggle(_ list: SearchList) {
+        if shown == list {
+            if let typing, typing.list == list { text.removeSubrange(typing.range) }
+            opened = nil
+        } else {
+            opened = list
+        }
+    }
+}
+
+/// The field, on the glass the bar leaves it.
+struct SearchField: View {
+    @Bindable var search: SearchQuery
+    /// Where the bar's magnifier comes from.
+    let shapes: Namespace.ID
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(Theme.secondaryText)
+                .matchedGeometryEffect(id: "magnifyingglass", in: shapes, properties: .position)
                 .accessibilityHidden(true)
-            TextField("Search", text: $query)
+            TextField("Search", text: $search.text)
                 .focused($isFocused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-            if !query.isEmpty {
-                Button { query = "" } label: {
+            if !search.text.isEmpty {
+                Button { search.text = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Theme.tertiaryText)
                         .frame(width: Theme.buttonSize, height: Theme.buttonSize)
@@ -325,62 +324,52 @@ struct SearchTab: View {
             }
         }
         .padding(.leading, 14)
-        .padding(.trailing, query.isEmpty ? 14 : 0)
-        .frame(minHeight: Theme.buttonSize)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .padding(.trailing, search.text.isEmpty ? 14 : 0)
+        .frame(maxHeight: .infinity)
+        // Its width is what the keys leave: it stops growing, as the
+        // system's search field does.
+        .dynamicTypeSize(...Theme.controlTypeLimit)
         .contentShape(.capsule)
         .onTapGesture { isFocused = true }
+        .onAppear {
+            isFocused = search.opensKeyboard
+            search.opensKeyboard = false
+        }
+    }
+}
+
+/// The # and Base keys, which list the tags and the bases to filter by,
+/// and ✕, which goes back.
+struct SearchKeys: View {
+    let search: SearchQuery
+    let close: () -> Void
+
+    var body: some View {
+        // Without a tag in the vault, there is nothing to list.
+        if !search.tags.isEmpty {
+            key(.tags, "number", String(localized: "Tags"))
+        }
+        key(.bases, "square.stack.3d.up", String(localized: "Bases"))
+        RoundButton(systemImage: "xmark", label: String(localized: "Close Search"), action: close)
     }
 
-    /// The word being typed, when it starts a tag or a base: its list
-    /// opens, narrowed to what follows "#" or "in:".
-    private var typing: (list: SearchList, prefix: String, range: Range<String.Index>)? {
-        guard let last = query.last, !last.isWhitespace else { return nil }
-        var start = query.lastIndex(where: \.isWhitespace).map(query.index(after:)) ?? query.startIndex
-        // A quoted base name holds spaces: `in:"Reading l`.
-        if query.filter({ $0 == "\"" }).count % 2 == 1,
-           let quote = query.range(of: "in:\"", options: [.backwards, .caseInsensitive]) {
-            start = quote.lowerBound
+    private func key(_ list: SearchList, _ symbol: String, _ label: String) -> some View {
+        Button { search.toggle(list) } label: {
+            RoundIcon(systemImage: symbol, isActive: search.shown == list)
         }
-        let word = query[start...]
-        if word.hasPrefix("#") {
-            return (.tags, word.dropFirst().lowercased(), start..<query.endIndex)
-        }
-        if word.lowercased().hasPrefix("in:") {
-            return (.bases, word.dropFirst(3).replacingOccurrences(of: "\"", with: "").lowercased(), start..<query.endIndex)
-        }
-        return nil
-    }
-
-    /// Puts a tag or a base in the query, in place of the one being typed.
-    private func add(_ token: String) {
-        if let typing {
-            query.replaceSubrange(typing.range, with: token + " ")
-        } else {
-            if let last = query.last, !last.isWhitespace { query += " " }
-            query += token + " "
-        }
-        opened = nil
-    }
-
-    /// Opens a list, or closes it, with the "#" or "in:" typed for it.
-    private func toggle(_ list: SearchList, shown: SearchList?) {
-        if shown == list {
-            if let typing, typing.list == list { query.removeSubrange(typing.range) }
-            opened = nil
-        } else {
-            opened = list
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(search.shown == list ? .isSelected : [])
     }
 }
 
 /// What the # and Base keys list.
-private enum SearchList {
+enum SearchList {
     case tags, bases
 }
 
 /// What search finds, as ⌘K's scopes on the Mac.
-private enum SearchScope: CaseIterable {
+enum SearchScope: CaseIterable {
     case all, pictures, notes, bases
 
     var title: String {
@@ -430,22 +419,19 @@ private struct SearchThumbnail: View {
 /// of the tags property or written in the text, or the bases. Typing "#"
 /// or "in:" opens it too, narrowed to what was typed. A choice completes
 /// the query.
-private struct SearchListPanel: View {
+struct SearchListPanel: View {
     @Environment(MobileModel.self) private var model
-    let shown: SearchList?
-    /// What was typed after "#" or "in:".
-    let prefix: String
-    let tags: [TagCount]
-    let add: (String) -> Void
+    let search: SearchQuery
 
     var body: some View {
+        let shown = search.shown, prefix = search.prefix
         Group {
             if shown == .tags {
-                let rows = tags.filter { prefix.isEmpty || $0.name.lowercased().hasPrefix(prefix) }
+                let rows = search.tags.filter { prefix.isEmpty || $0.name.lowercased().hasPrefix(prefix) }
                 if !rows.isEmpty {
                     BarPanel(rows: rows.count) {
                         ForEach(rows, id: \.self) { tag in
-                            row(count: tag.count) { add("#" + tag.name) } label: {
+                            row(count: tag.count) { search.add("#" + tag.name) } label: {
                                 TagChip(tag: "#" + tag.name, color: model.tagColor(tag.name))
                             }
                         }
@@ -457,7 +443,7 @@ private struct SearchListPanel: View {
                 if !rows.isEmpty {
                     BarPanel(rows: rows.count) {
                         ForEach(rows) { node in
-                            row(count: node.itemCount) { add(node.name.contains(" ") ? "in:\"\(node.name)\"" : "in:" + node.name) } label: {
+                            row(count: node.itemCount) { search.add(node.name.contains(" ") ? "in:\"\(node.name)\"" : "in:" + node.name) } label: {
                                 HStack(spacing: 12) {
                                     BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 17)
                                         .frame(width: 32, height: 32)

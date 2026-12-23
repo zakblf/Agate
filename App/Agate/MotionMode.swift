@@ -10,7 +10,9 @@ import VaultKit
 /// `AGATE_DEMO_VAULT`, plays each motion of the Cards, Board and List views
 /// (the cards arriving, the card under the pointer rising, a sort, a note
 /// opening) and writes what the window shows every 1/30 s as PNGs, from
-/// the layers as they are on screen at that moment, then quits.
+/// the layers as they are on screen at that moment, then quits. With
+/// `AGATE_MOTION_CHAT`, only the chat's, then `AGATE_MOTION_LOOPS` times
+/// between its card and the page.
 @MainActor
 enum MotionMode {
     static let isActive = ProcessInfo.processInfo.environment["AGATE_MOTION_DIR"] != nil
@@ -44,6 +46,42 @@ enum MotionMode {
         model.selectedBaseID = env["AGATE_MOTION_BASE"] ?? "Reads"
         model.selectView("table")
         try? await Task.sleep(for: .seconds(2))
+
+        // The chat alone: its card opening, growing into the page and back.
+        if env["AGATE_MOTION_CHAT"] != nil {
+            let (conversation, changes) = ChatSamples.chat(model: SnapshotMode.previewModels())
+            windowModel.chat.preview(conversation, pending: changes)
+            windowModel.isChatVisible = true
+            await film(window, "15-chat-open", seconds: 0.6, to: output)
+            windowModel.isChatWide = true
+            await film(window, "16-chat-page", seconds: 0.8, to: output)
+            windowModel.isChatWide = false
+            await film(window, "17-chat-back", seconds: 0.8, to: output)
+            windowModel.chat.startNew()
+            try? await Task.sleep(for: .milliseconds(500))
+            windowModel.isChatWide = true
+            await film(window, "19-chat-empty-page", seconds: 0.8, to: output)
+            windowModel.isChatWide = false
+            try? await Task.sleep(for: .milliseconds(500))
+            windowModel.isChatVisible = false
+            await film(window, "18-chat-close", seconds: 0.6, to: output)
+            windowModel.chat.preview(conversation, pending: changes)
+            // The same without the filming, which slows them.
+            for (name, change) in [("open", { windowModel.isChatVisible = true }),
+                                   ("page", { windowModel.isChatWide = true }),
+                                   ("back", { windowModel.isChatWide = false })] as [(String, () -> Void)] {
+                change()
+                await pace(name)
+            }
+            // Again and again, while a profiler looks.
+            for _ in 0..<(Int(env["AGATE_MOTION_LOOPS"] ?? "") ?? 0) {
+                windowModel.isChatWide.toggle()
+                await pace("again")
+            }
+            print("motion: done")
+            NSApp.terminate(nil)
+            return
+        }
 
         // The cards arriving as the Cards view shows.
         model.selectView("cards")
@@ -175,6 +213,23 @@ enum MotionMode {
         // How long taking a frame took: past 33 ms, frames repeat because
         // of the filming itself.
         print("motion: filmed \(name), frames took \(total / max(count, 1)) on average, \(slowest) at most")
+    }
+
+    /// How long the main thread kept a motion waiting, at worst: past
+    /// 16 ms, a frame was late.
+    private static func pace(_ name: String) async {
+        var longest = Duration.zero
+        var late = 0
+        var last = ContinuousClock.now
+        let end = last + .milliseconds(700)
+        while last < end {
+            try? await Task.sleep(for: .milliseconds(2))
+            let now = ContinuousClock.now
+            longest = max(longest, now - last)
+            if now - last > .milliseconds(16) { late += 1 }
+            last = now
+        }
+        print("motion: chat \(name), \(late) waits past 16 ms, \(longest) at most")
     }
 
     /// What the window shows now: its layers as they are on screen, in

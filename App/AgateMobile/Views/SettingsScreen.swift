@@ -28,9 +28,15 @@ struct SettingsScreen: View {
     /// The folders of this vault that could become bases, while the sheet
     /// that converts them shows.
     @State private var convertCandidates: [ImportCandidate]?
+    @State private var path: NavigationPath
+
+    /// On its first page, or on the one of `category`.
+    init(opensOn category: SettingsCategory? = nil) {
+        _path = State(initialValue: category.map { NavigationPath([$0]) } ?? NavigationPath())
+    }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 vaultsSection
                 // Each kind of setting on its own page, as in iOS Settings.
@@ -60,6 +66,7 @@ struct SettingsScreen: View {
                     case .sharing: ShareSettingsSections()
                     case .importing: importSections
                     case .security: securitySections
+                    case .ai: AISettingsSections()
                     }
                 }
                 .pageBackground()
@@ -667,8 +674,8 @@ private struct ConvertFoldersSheet: View {
 
 /// The pages of Settings under the vaults, each a row of its first page,
 /// in the Mac's order.
-private enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
-    case appearance, sharing, security, importing
+enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
+    case appearance, sharing, security, ai, importing
 
     var id: Self { self }
 
@@ -678,6 +685,7 @@ private enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .sharing: String(localized: "Save to Agate")
         case .importing: String(localized: "Import")
         case .security: String(localized: "Security")
+        case .ai: String(localized: "AI")
         }
     }
 
@@ -687,6 +695,7 @@ private enum SettingsCategory: String, CaseIterable, Identifiable, Hashable {
         case .sharing: "square.and.arrow.up"
         case .importing: "square.and.arrow.down"
         case .security: "lock.shield"
+        case .ai: "sparkles"
         }
     }
 }

@@ -62,6 +62,12 @@ struct SidebarView: View {
             }
 
             groups(selected: selected)
+
+            if AISettings.shared.isOn, let chats = model.chats, !chats.conversations.isEmpty {
+                Section("Chats", isExpanded: expanded("💬")) {
+                    ChatRows(chats: chats)
+                }
+            }
         }
         .listStyle(.sidebar)
         // On the page's color, as the page around it.
@@ -624,6 +630,42 @@ struct ListTuner: NSViewRepresentable {
                 table.selectionHighlightStyle = .none
             }
             enclosingScrollView?.tuneScrollEdges()
+        }
+    }
+}
+
+/// The last five chats kept for this vault, which a click opens in the
+/// chat, then All Chats, for the list there.
+private struct ChatRows: View {
+    @Environment(WindowModel.self) private var window
+    let chats: ChatLibrary
+
+    private static let limit = 5
+
+    var body: some View {
+        let all = chats.conversations
+        ForEach(all.prefix(Self.limit)) { conversation in
+            Button {
+                window.chat.open(conversation)
+                window.chat.history.close()
+                window.isChatVisible = true
+            } label: {
+                Label(conversation.displayTitle, systemImage: "bubble.left")
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .listRowBackground(SelectionPill(isOn: window.isChatVisible && window.chat.conversation.id == conversation.id))
+            .contextMenu { ChatMenu(conversation: conversation) }
+        }
+        if all.count > Self.limit {
+            Button("All Chats") {
+                window.isChatVisible = true
+                window.chat.showAll()
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.secondaryText)
         }
     }
 }

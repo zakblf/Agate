@@ -71,6 +71,18 @@ final class MobileModel {
         didSet { VaultList.save(vaults) }
     }
     var currentVaultID: UUID?
+    /// The chat, and the vault's chats.
+    let chat = ChatSession()
+    private(set) var chats: ChatLibrary?
+    /// Settings › AI, opened from the chat to connect a model.
+    var showsAISettings = false
+    /// The chat's panel.
+    var showsChat = false
+    /// The tab in front, and where it is: the page the chat is about.
+    var tab = SnapshotMode.tab
+    var router: Router?
+    /// The bases and notes renamed or moved since the vault opened.
+    var moves: [(old: String, new: String)] = []
     /// A note to show on Home, by its path: one "Agate" in Share saved
     /// and asked to open (`openSharedNote`). Home opens it and clears it.
     var openRequest: String?
@@ -235,6 +247,11 @@ final class MobileModel {
         presenter = nil
         store = nil
         session = nil
+        // The vault's chats go with it.
+        router = nil
+        chat.startNew()
+        chats = nil
+        moves = []
         sidebar = []
         vaultConfig = VaultConfig()
         syncStatus = SyncStatus()
@@ -272,6 +289,8 @@ final class MobileModel {
         let session = VaultSession(store: store, index: index)
         session.onEvent = { [weak self] event in self?.noteEvent(event) }
         self.session = session
+        // Kept by the vault's place, as its index is.
+        chats = ChatLibrary(spaceID: SearchIndex.defaultLocation(forVault: store.root).deletingPathExtension().lastPathComponent)
         Task {
             // Older vaults kept bases in group folders: they come to the
             // top of the vault, each in the category of its folder.

@@ -6,13 +6,23 @@ import VaultKit
 /// containers on the page's own color. General (the vaults with their
 /// iCloud state, what opens at launch, the language), Appearance (the
 /// theme, the accent color, the app's icon), the security of the open
-/// vault and the app lock, importing notes, connecting an AI, and the
+/// vault and the app lock, importing notes, the chat and its models, and the
 /// keyboard shortcuts. As the main window, the
 /// sidebar and the pane are one surface of the page's color, under a bar
 /// that is only that color too: no split view panel, no bar of its own.
 struct SettingsView: View {
     /// Not remembered: Settings always opens on General.
-    @State private var pane: SettingsPane? = .general
+    @State private var pane: SettingsPane?
+    /// What the AI pane is adding when it opens, for screenshots.
+    private let aiEntry: SourceEntry?
+    /// The menu open in it, for screenshots too.
+    private let aiMenu: String?
+
+    init(pane: SettingsPane = .general, aiEntry: SourceEntry? = nil, aiMenu: String? = nil) {
+        _pane = State(initialValue: pane)
+        self.aiEntry = aiEntry
+        self.aiMenu = aiMenu
+    }
 
     var body: some View {
         let shown = pane ?? .general
@@ -33,7 +43,7 @@ struct SettingsView: View {
                 case .appearance: AppearancePane()
                 case .security: SecurityPane()
                 case .importing: ImportPane()
-                case .ai: AIPane()
+                case .ai: AIPane(entry: aiEntry, shownMenu: aiMenu)
                 case .shortcuts: ShortcutsPane()
                 case .webExtension: WebExtensionPane()
                 }
@@ -50,11 +60,25 @@ struct SettingsView: View {
         // The window is kept when closed, so its state too: back to
         // General each time it closes, to open on it again.
         .onDisappear { pane = .general }
+        .onChange(of: SettingsRoute.shared.pane, initial: true) { _, asked in
+            guard let asked else { return }
+            pane = asked
+            SettingsRoute.shared.pane = nil
+        }
     }
 }
 
+/// The pane Settings opens on when something else opens it, as the chat
+/// does on AI.
+@MainActor
+@Observable
+final class SettingsRoute {
+    static let shared = SettingsRoute()
+    var pane: SettingsPane?
+}
+
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, appearance, security, importing, ai, shortcuts, webExtension
+    case general, appearance, security, ai, importing, shortcuts, webExtension
 
     var id: Self { self }
 
@@ -107,14 +131,30 @@ private struct SettingsPage<Content: View>: View {
 /// explains a setting is a second line of its row, not a note below.
 private struct SettingsGroup<Content: View>: View {
     var title: String?
+    /// What the group's list can do, at the end of its title's line.
+    var action: SettingsGroupAction?
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let title {
-                Text(title)
-                    .font(Theme.bodySemibold)
-                    .padding(.horizontal, 4)
+                HStack {
+                    Text(title)
+                        .font(Theme.bodySemibold)
+                    Spacer()
+                    if let action {
+                        Button(action: action.run) {
+                            Label(action.title, systemImage: action.symbol)
+                                .font(Theme.small)
+                                .foregroundStyle(Theme.secondaryText)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(action.isRunning)
+                        .opacity(action.isRunning ? 0.4 : 1)
+                    }
+                }
+                .padding(.horizontal, 4)
             }
             VStack(alignment: .leading, spacing: 0) {
                 Group(subviews: content) { rows in
@@ -135,6 +175,13 @@ private struct SettingsGroup<Content: View>: View {
             .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
         }
     }
+}
+
+private struct SettingsGroupAction {
+    let title: String
+    let symbol: String
+    var isRunning = false
+    let run: () -> Void
 }
 
 /// A row: its label on the left, a second line of it in gray, what it
@@ -776,10 +823,444 @@ private struct ImportPane: View {
 
 // MARK: AI
 
-/// How to let an AI work on the open vault with agate-mcp, Agate's own
-/// tools over MCP (docs/mcp.md): where to get it, and what to give each
-/// client to start it on this vault, to copy.
+/// All the chat can answer with, on one page: the apps of this Mac, which
+/// Agate looks for only once it is allowed to, the providers with a key,
+/// and the person's own servers, each with a switch. One is added and
+/// changed on its row, nowhere else. Off, Use AI is alone.
 private struct AIPane: View {
+    /// What is being added or changed.
+    @State private var entry: SourceEntry?
+    @State private var asking: Asking?
+    /// The provider whose key goes with it, asked about first.
+    @State private var removing: ChatProvider?
+    /// agate-mcp, for Claude and Codex in their own apps.
+    @State private var showsOtherApps = false
+
+    /// What is asked over the pane.
+    private enum Asking: String, Identifiable {
+        case find, stop
+        var id: Self { self }
+    }
+
+    /// What Add… and “…” offer.
+    @State private var menu = GlassMenu()
+    private let shownMenu: String?
+
+    init(entry: SourceEntry? = nil, shownMenu: String? = nil) {
+        _entry = State(initialValue: entry)
+        self.shownMenu = shownMenu
+    }
+
+    var body: some View {
+        if showsOtherApps {
+            SettingsPage {
+                Button { showsOtherApps = false } label: { Label("AI", systemImage: "chevron.left") }
+                    .buttonBorderShape(.capsule)
+                OtherAppsGroups()
+            }
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
+        @Bindable var settings = AISettings.shared
+        return SettingsPage {
+            SettingsGroup {
+                toggleRow(Text("Use AI"), isOn: $settings.isOn)
+            }
+            // Off, what is set stays in sight, only dimmed.
+            Group {
+                apps
+                keys
+                servers
+                SettingsGroup {
+                    toggleRow(Text("Ask Before Changing Notes"),
+                              detail: settings.asksBeforeChanging ? nil : Text("Only moving a note to the Trash is still asked."),
+                              isOn: $settings.asksBeforeChanging)
+                    SettingsLinkRow(title: String(localized: "Use Agate from Claude or Codex")) { showsOtherApps = true }
+                }
+            }
+            .disabled(!settings.isOn)
+            .opacity(settings.isOn ? 1 : 0.4)
+        }
+        .animation(Theme.quick, value: settings.isOn)
+        .animation(Theme.quick, value: settings.apps)
+        .animation(Theme.quick, value: settings.providers)
+        .animation(Theme.quick, value: entry?.source.id)
+        .glassMenu(menu)
+        .onChange(of: settings.isOn) { close() }
+        // Again when AI, or one of them, is turned on: nothing was asked while
+        // it was off.
+        .task(id: settings.isOn) { await settings.lookForApps() }
+        .task(id: settings.isOn ? settings.sources : []) { await settings.loadModels() }
+        .sheet(item: $asking) { asking in
+            switch asking {
+            case .find: FindAppsSheet()
+            case .stop: StopFindingSheet()
+            }
+        }
+        .confirmationDialog(
+            "Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { provider in
+            Button("Remove", role: .destructive) { settings.remove(provider) }
+        } message: { _ in
+            Text("Its key is deleted from this Mac.")
+        }
+        .onDisappear { close() }
+    }
+
+    // MARK: Apps
+
+    private var apps: some View {
+        let settings = AISettings.shared
+        let refresh = SettingsGroupAction(title: String(localized: "Refresh"), symbol: "arrow.clockwise", isRunning: settings.isLooking) {
+            Task { await settings.refresh() }
+        }
+        let others = CLITool.allCases.filter { !settings.apps.contains($0) }
+        let entry = entry?.isApp == true ? entry : nil
+        return VStack(alignment: .leading, spacing: 6) {
+            SettingsGroup(title: String(localized: "Apps"), action: settings.findsApps ? refresh : nil) {
+                if !settings.findsApps, !others.isEmpty {
+                    FindAppsRow(apps: others) { asking = .find }
+                }
+                ForEach(settings.apps) { app in
+                    let change = GlassMenu.Item(String(localized: "Change Location…"), symbol: "folder") {
+                        open(SourceEntry(.app(app), isChanging: true))
+                    }
+                    let remove = GlassMenu.Item(String(localized: "Remove"), symbol: "trash", isDestructive: true) { settings.remove(app) }
+                    // One Agate finds itself would come back.
+                    let canRemove = settings.addedApps.contains(app) && !settings.foundApps.contains(app)
+                    row(app.source, actions: canRemove ? [change, remove] : [change])
+                }
+                newRow(entry, besides: settings.apps.map(\.id))
+                if !others.isEmpty {
+                    addRow(String(localized: "Add App…"), opens: "app", others.map { app in
+                        GlassMenu.Item(app.source) {
+                            let new = SourceEntry(.app(app))
+                            open(new)
+                            // Often where Terminal finds it: nothing to type then.
+                            new.save { close() }
+                        }
+                    })
+                }
+            }
+            if let entry {
+                SourceEntryNote(entry: entry)
+            } else if let look = settings.lastLook {
+                HStack(spacing: 4) {
+                    Text(Calendar.current.isDateInToday(look)
+                         ? String(localized: "Checked today at \(look.formatted(date: .omitted, time: .shortened))")
+                         : String(localized: "Checked on \(look.formatted(date: .abbreviated, time: .omitted))"))
+                    Text(verbatim: "·")
+                    Button("Stop Finding…") { asking = .stop }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.primary)
+                }
+                .font(Theme.small)
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.horizontal, 4)
+            }
+        }
+    }
+
+    // MARK: Keys and servers
+
+    private var keys: some View {
+        let settings = AISettings.shared
+        let presets = ChatProvider.presets
+        let added = settings.providers.filter { provider in presets.contains { $0.id == provider.id } }
+        let others = presets.filter { settings.provider(id: $0.id) == nil }
+        let entry = entry?.isKey == true ? entry : nil
+        return VStack(alignment: .leading, spacing: 6) {
+            SettingsGroup(title: String(localized: "API Keys")) {
+                ForEach(added) { provider in
+                    row(provider.source, actions: [
+                        GlassMenu.Item(String(localized: "Change Key…"), symbol: "key") { open(SourceEntry(.key(provider))) },
+                        GlassMenu.Item(String(localized: "Remove…"), symbol: "trash", isDestructive: true) { removing = provider },
+                    ])
+                }
+                newRow(entry, besides: added.map(\.id))
+                if !others.isEmpty {
+                    addRow(String(localized: "Add Key…"), opens: "key", others.map { provider in
+                        GlassMenu.Item(provider.source) { open(SourceEntry(.key(provider))) }
+                    })
+                }
+            }
+            if let entry { SourceEntryNote(entry: entry) }
+        }
+    }
+
+    private var servers: some View {
+        let settings = AISettings.shared
+        let presets = ChatProvider.presets
+        let added = settings.providers.filter { provider in !presets.contains { $0.id == provider.id } }
+        let entry = entry?.isServer == true ? entry : nil
+        return VStack(alignment: .leading, spacing: 6) {
+            SettingsGroup(title: String(localized: "Local Models")) {
+                ForEach(added) { provider in
+                    row(provider.source, actions: [
+                        GlassMenu.Item(String(localized: "Change Address…"), symbol: "network") { open(SourceEntry(.server(provider))) },
+                        provider.needsKey
+                            ? GlassMenu.Item(String(localized: "Remove…"), symbol: "trash", isDestructive: true) { removing = provider }
+                            : GlassMenu.Item(String(localized: "Remove"), symbol: "trash", isDestructive: true) { settings.remove(provider) },
+                    ])
+                }
+                newRow(entry, besides: added.map(\.id))
+                addRow(String(localized: "Add Server…"), opens: "server", SourceEntry.servers.map { server in
+                    GlassMenu.Item(ModelSource(id: server.name, name: server.name, kind: .local)) {
+                        open(.server(name: server.name, address: server.address))
+                    }
+                } + [GlassMenu.Item(ModelSource(id: "other", name: String(localized: "Other…"), kind: .local)) { open(.server()) }])
+            }
+            if let entry { SourceEntryNote(entry: entry) }
+        }
+    }
+
+    // MARK: Rows
+
+    private func open(_ new: SourceEntry) {
+        entry?.cancel()
+        entry = new
+    }
+
+    private func close() {
+        entry?.cancel()
+        entry = nil
+    }
+
+    /// The menu a screenshot is of, its first row lit.
+    private func show(_ items: [GlassMenu.Item], from owner: String) {
+        guard shownMenu == owner else { return }
+        menu.open(items, from: owner)
+        menu.selection = items.first?.id
+    }
+
+    /// One listed, or what is typed for it while it is changed.
+    @ViewBuilder
+    private func row(_ source: ModelSource, actions: [GlassMenu.Item]) -> some View {
+        if let entry, entry.source.id == source.id {
+            SourceEntryRow(entry: entry, close: close).id(ObjectIdentifier(entry))
+        } else {
+            SourceRow(source: source, actions: actions, menu: menu)
+                .onAppear { show(actions, from: source.id) }
+        }
+    }
+
+    /// The one being added, after those listed.
+    @ViewBuilder
+    private func newRow(_ entry: SourceEntry?, besides listed: [String]) -> some View {
+        if let entry, !listed.contains(entry.source.id) {
+            SourceEntryRow(entry: entry, close: close).id(ObjectIdentifier(entry))
+        }
+    }
+
+    private func toggleRow(_ title: Text, detail: Text? = nil, isOn: Binding<Bool>) -> some View {
+        LabeledContent {
+            Toggle(isOn: isOn) { title }
+                .toggleStyle(.switch)
+                .switchTint()
+                .labelsHidden()
+        } label: {
+            title
+            detail
+        }
+    }
+
+    /// The last row of a group: a menu of what can be added to it.
+    private func addRow(_ title: String, opens owner: String, _ choices: [GlassMenu.Item]) -> some View {
+        Button { menu.open(choices, from: owner) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(width: 26, height: 26)
+                Text(title)
+                Spacer(minLength: 0)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .glassMenuOwner(owner, of: menu)
+        .onAppear { show(choices, from: owner) }
+    }
+}
+
+/// An app or a provider: its logo, its name, what can be done with it, and
+/// whether the chat uses it.
+private struct SourceRow: View {
+    let source: ModelSource
+    let actions: [GlassMenu.Item]
+    let menu: GlassMenu
+
+    var body: some View {
+        let settings = AISettings.shared
+        HStack(spacing: 10) {
+            ModelLogo(source: source)
+            Text(source.name)
+            if let error = settings.modelErrors[source.id], settings.isOn(source.id) {
+                Text(error)
+                    .font(Theme.small)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+                    .help(error)
+            }
+            Spacer(minLength: 8)
+            Button { menu.open(actions, from: source.id) } label: {
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(width: 26, height: 26)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .glassMenuOwner(source.id, of: menu)
+            .accessibilityLabel(String(localized: "Options for \(source.name)"))
+            Toggle(source.name, isOn: Binding(
+                get: { settings.isOn(source.id) }, set: { settings.setOn($0, source.id) }))
+                .toggleStyle(.switch)
+                .switchTint()
+                .labelsHidden()
+        }
+        .contentShape(.rect)
+        .contextMenu {
+            ForEach(actions) { Button($0.title, role: $0.isDestructive ? .destructive : nil, action: $0.action) }
+        }
+    }
+}
+
+/// Asked over the AI pane: the logos it is about, the question, what it
+/// means in a few words, then Cancel and the answer.
+private struct AskSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let apps: [CLITool]
+    let title: String
+    let message: String
+    let cancel: String
+    let confirm: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                ForEach(apps) { ModelLogo(source: $0.source, size: 34) }
+            }
+            .padding(.bottom, 6)
+            Text(title)
+                .font(Theme.bodySemibold)
+            Text(message)
+                .font(Theme.small)
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            SheetButtons(cancel: cancel, confirm: confirm) {
+                action()
+                dismiss()
+            }
+            .padding(.top, 10)
+        }
+        .padding(20)
+        .frame(width: 320)
+    }
+}
+
+/// Cancel and the answer, half the width each.
+private struct SheetButtons: View {
+    @Environment(\.dismiss) private var dismiss
+    let cancel: String
+    let confirm: String
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { dismiss() } label: { Text(cancel).frame(maxWidth: .infinity) }
+                .keyboardShortcut(.cancelAction)
+            Button(action: action) { Text(confirm).frame(maxWidth: .infinity) }
+                .buttonStyle(.borderedProminent)
+                .accentTint()
+                .keyboardShortcut(.defaultAction)
+        }
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+    }
+}
+
+/// Before Agate may look for apps: the ones it knows and Find…, which asks
+/// first. Once allowed, the apps found take its place.
+private struct FindAppsRow: View {
+    let apps: [CLITool]
+    let find: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                ForEach(apps) { ModelLogo(source: $0.source) }
+            }
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("AI Apps on This Mac")
+                Text("Agate can look for the ones you have.")
+                    .font(Theme.small)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Spacer(minLength: 8)
+            Button("Find…", action: find)
+                .buttonBorderShape(.capsule)
+        }
+    }
+}
+
+struct FindAppsSheet: View {
+    var body: some View {
+        AskSheet(
+            apps: CLITool.allCases,
+            title: String(localized: "Let Agate find AI apps?"),
+            message: String(localized: "It only checks which of these are on this Mac, and sends nothing."),
+            cancel: String(localized: "Not Now"), confirm: String(localized: "Allow")
+        ) {
+            Task { await AISettings.shared.startFindingApps() }
+        }
+    }
+}
+
+struct StopFindingSheet: View {
+    var body: some View {
+        let settings = AISettings.shared
+        AskSheet(
+            apps: settings.foundApps,
+            title: String(localized: "Stop finding apps?"),
+            message: String(localized: "Agate forgets the apps it found and stops checking. The apps you added, your chats and your API keys stay."),
+            cancel: String(localized: "Cancel"), confirm: String(localized: "Stop and Forget")
+        ) {
+            settings.stopFindingApps()
+        }
+    }
+}
+
+/// A row that opens a page: its title, a chevron.
+private struct SettingsLinkRow: View {
+    let title: String
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 10) {
+                Text(title)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.tertiaryText)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// agate-mcp, for an AI in another app (Claude, Codex) to work on the
+/// vault with Agate's tools (docs/mcp.md): installed once, then added to
+/// each app.
+private struct OtherAppsGroups: View {
     @Environment(AppModel.self) private var model
     @State private var readOnly = false
     /// What was copied last, for its button to say so a moment.
@@ -790,55 +1271,32 @@ private struct AIPane: View {
     static let install = "brew tap zakblf/agate https://github.com/zakblf/Agate\nbrew install --HEAD zakblf/agate/agate-mcp\n"
 
     var body: some View {
-        SettingsPage {
-            SettingsGroup {
-                HStack(spacing: 12) {
-                    SettingsSymbol(symbol: "sparkles")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Let an AI Work on Your Notes")
-                            .font(Theme.bodySemibold)
-                        Text("With agate-mcp, Claude, Codex or another AI reads and changes your vault through Agate's own tools. It sees your bases and views as Agate shows them, and never opens what is locked.")
-                            .font(Theme.small)
-                            .foregroundStyle(.secondary)
-                    }
+        SettingsGroup(title: String(localized: "Use Agate from Claude or Codex")) {
+            LabeledContent {
+                HStack(spacing: 8) {
+                    Button("Instructions") { NSWorkspace.shared.open(Self.instructions) }
+                    copyButton(Self.install, key: "install")
                 }
-                LabeledContent {
-                    HStack(spacing: 8) {
-                        Button("Instructions") { NSWorkspace.shared.open(Self.instructions) }
-                        copyButton(Self.install, key: "install")
-                    }
-                } label: {
-                    Text("Install agate-mcp")
-                    Text("A small command-line tool, built from Agate's code with Homebrew.")
-                }
+            } label: {
+                Text("Install agate-mcp")
+                Text("Paste it in Terminal, once. It never opens what is locked.")
             }
-            if let root = model.store?.root {
-                SettingsGroup(title: String(localized: "Connect")) {
+            LabeledContent("Read Only") {
+                Toggle("Read Only", isOn: $readOnly)
+                    .toggleStyle(.switch)
+                    .switchTint()
+                    .labelsHidden()
+            }
+        }
+        if let root = model.store?.root {
+            SettingsGroup(title: String(localized: "Add This Vault To")) {
+                ForEach(AIClient.allCases) { client in
                     LabeledContent {
-                        Toggle("Read Only", isOn: $readOnly)
-                            .toggleStyle(.switch)
-                            .switchTint()
-                            .labelsHidden()
+                        copyButton(client.setup(vault: root.path, readOnly: readOnly), key: client.rawValue)
                     } label: {
-                        Text("Read Only")
-                        Text("The AI can read the vault, but not change it.")
+                        Text(verbatim: client.name)
+                        Text(client.place)
                     }
-                    ForEach(AIClient.allCases) { client in
-                        LabeledContent {
-                            copyButton(client.setup(vault: root.path, readOnly: readOnly), key: client.rawValue)
-                        } label: {
-                            Text(verbatim: client.name)
-                            Text(verbatim: client.preview(vault: root.path, readOnly: readOnly))
-                                .monospaced()
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                    }
-                }
-            } else {
-                SettingsGroup {
-                    Text("Open a vault to connect an AI to it.")
-                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -858,7 +1316,7 @@ private struct AIPane: View {
     }
 }
 
-/// The MCP clients the AI pane gives a setup for, each in its own form.
+/// The MCP clients that page gives a setup for, each in its own form.
 private enum AIClient: String, CaseIterable, Identifiable {
     case claudeCode, claudeDesktop, codex
 
@@ -893,12 +1351,12 @@ private enum AIClient: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The line under the client's name: the command, or where the lines go.
-    func preview(vault: String, readOnly: Bool) -> String {
+    /// Where what is copied goes.
+    var place: String {
         switch self {
-        case .claudeCode: setup(vault: vault, readOnly: readOnly)
-        case .claudeDesktop: "claude_desktop_config.json › mcpServers"
-        case .codex: "~/.codex/config.toml"
+        case .claudeCode: String(localized: "Paste it in Terminal.")
+        case .claudeDesktop: String(localized: "Paste it in claude_desktop_config.json.")
+        case .codex: String(localized: "Paste it in ~/.codex/config.toml.")
         }
     }
 

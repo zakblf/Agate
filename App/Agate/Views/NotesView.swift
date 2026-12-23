@@ -131,7 +131,10 @@ private struct NotesHost: NSViewRepresentable {
         case .table(let view, let rows, let items, let tagColors):
             let controller = page(.table) { TableController(model: model, window: window) }
             container.show(controller)
-            controller.update(base: base, view: view, rows: rows, items: items, openItemID: selectedItemID, tagColors: tagColors)
+            // The notes the chat asks to change, lit until Apply or Discard.
+            let proposed = Set(window.chat.pending.compactMap { $0.call.arguments["path"]?.string })
+            controller.update(base: base, view: view, rows: rows, items: items, openItemID: selectedItemID,
+                              tagColors: tagColors, proposedItemIDs: proposed)
         case .list(let content):
             let controller = page(.list) { ChecklistController(model: model, window: window) }
             container.show(controller)
@@ -541,6 +544,12 @@ extension NSScrollView {
 }
 
 extension NSScrollView {
+    /// Where the view is scrolled to show its first row: below its insets
+    /// and, in a table, below its header, which covers the rows.
+    private var topOffset: CGFloat {
+        -(contentInsets.top + ((documentView as? NSTableView)?.headerView?.frame.height ?? 0))
+    }
+
     /// Leaves `top` free above what the view shows, which scrolls up into
     /// it, under the toolbar. A view at its top stays at its top.
     func setTopInset(_ top: CGFloat) {
@@ -548,17 +557,17 @@ extension NSScrollView {
         // the titlebar again, at every view shown.
         if automaticallyAdjustsContentInsets { automaticallyAdjustsContentInsets = false }
         guard contentInsets.top != top else { return }
-        let wasAtTop = contentView.bounds.minY <= -contentInsets.top + 0.5
+        let wasAtTop = contentView.bounds.minY <= topOffset + 0.5
         contentInsets.top = top
         if wasAtTop {
-            contentView.scroll(to: NSPoint(x: contentView.bounds.minX, y: -top))
+            contentView.scroll(to: NSPoint(x: contentView.bounds.minX, y: topOffset))
             reflectScrolledClipView(contentView)
         }
     }
 
-    /// Back to the top left of what the view shows, below its insets.
+    /// Back to the top left of what the view shows.
     func scrollToTop() {
-        contentView.scroll(to: NSPoint(x: -contentInsets.left, y: -contentInsets.top))
+        contentView.scroll(to: NSPoint(x: -contentInsets.left, y: topOffset))
         reflectScrolledClipView(contentView)
     }
 }

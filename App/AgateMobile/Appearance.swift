@@ -54,8 +54,7 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 }
 
 /// What the iPhone does with the accent color: the windows' tint, so
-/// what the system draws takes it (the tab bar's chosen tab, alerts,
-/// menus, the text's links and caret) in place of iOS's blue. The bars'
+/// what the system draws takes it (alerts, menus, the text's links and caret) in place of iOS's blue. The bars'
 /// glass buttons draw their symbols in the text's color (`RoundIcon`),
 /// so they stay neutral.
 extension AccentChoice {
