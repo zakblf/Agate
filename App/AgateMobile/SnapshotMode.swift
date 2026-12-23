@@ -31,7 +31,8 @@ enum ScriptedRun {
 /// `welcome`, and the chat over Reads: `chat` (empty), `chat-none` (no
 /// model), `chat-answer`, `chat-mention`, `chat-shortcuts`, `chat-models`,
 /// `chat-history`, `chat-edit` and `settings-ai`. `motion` opens and closes
-/// the chat, then search, every two seconds, to film them.
+/// the chat, then search, every two seconds, to film them. With `AGATE_AI`
+/// set to `off`, AI is off, and `motion` films search alone.
 enum SnapshotMode {
     /// The screen asked for; nil in a normal launch.
     static let screen: String? = {
@@ -41,6 +42,9 @@ enum SnapshotMode {
         nil
         #endif
     }()
+
+    /// Whether AI is on, in a scripted run.
+    private static let hasAI = ProcessInfo.processInfo.environment["AGATE_AI"] != "off"
 
     /// Where a screen is: its tab, what the Bases tab shows on top of its
     /// list, the base's view, and the page of Options open over it.
@@ -100,6 +104,7 @@ enum SnapshotMode {
         guard let screen, screen != "welcome",
               let vault = ProcessInfo.processInfo.environment["AGATE_DEMO_VAULT"]
         else { return }
+        AISettings.shared.isOn = hasAI
         await model.openPicked(URL(fileURLWithPath: vault, isDirectory: true))
         // The bases are read once the vault is open.
         for _ in 0..<50 where model.sidebar.isEmpty {
@@ -144,10 +149,10 @@ enum SnapshotMode {
                 editor.selectedRange = NSRange(location: editor.textStorage.length, length: 0)
             }
         case "motion":
-            await showChat("chat", model)
+            if hasAI { await showChat("chat", model) }
             for _ in 0..<2 {
                 for step in [{ model.showsChat = false }, { model.tab = .search }, { model.tab = .home },
-                             { model.showsChat = true }] {
+                             { model.showsChat = hasAI }] {
                     try? await Task.sleep(for: .seconds(2))
                     step()
                 }

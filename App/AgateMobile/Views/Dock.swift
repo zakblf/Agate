@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// The bar over every page: Home, Bases, Chat, while AI is on, and Search,
-/// on one glass. That glass is what opens: it grows into the chat's panel,
-/// and narrows to the search field, whose keys part from it. Our own rather
-/// than the system's, whose glass can do neither.
+/// The bar over every page: Home, Bases, Chat and Search on one glass. That
+/// glass is what opens: it grows into the chat's panel, and narrows to the
+/// search field, whose keys part from it. Our own rather than the system's,
+/// whose glass can do neither. While AI is off, it is as the system's: Home
+/// and Bases on the left, and Search alone on the right, the glass that
+/// opens.
 struct Dock: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -22,6 +24,8 @@ struct Dock: View {
     /// The system's bar: its height, and its distance to the screen's edges.
     private static let height: CGFloat = 60
     private static let inset: CGFloat = 21
+    /// Home and Bases on their own.
+    private static let pairWidth: CGFloat = 196
     /// What a page leaves it at the bottom, and what the results leave the
     /// search row.
     static let room: CGFloat = 49
@@ -32,6 +36,7 @@ struct Dock: View {
 
     var body: some View {
         let isChatting = model.showsChat
+        let isSplit = !AISettings.shared.isOn && !isSearching && !isChatting
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let screen = proxy.size.height + insets.top + insets.bottom
@@ -51,6 +56,14 @@ struct Dock: View {
                         SearchListPanel(search: search)
                     }
                     HStack(spacing: 8) {
+                        if isSplit {
+                            pages
+                                .frame(width: Self.pairWidth)
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                                .geometryGroup()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .transition(.scale(scale: 0.7, anchor: .leading).combined(with: .opacity))
+                        }
                         ZStack(alignment: .bottom) {
                             if isChatting {
                                 ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
@@ -61,6 +74,10 @@ struct Dock: View {
                             } else if isSearching {
                                 SearchField(search: search, shapes: shapes)
                                     .frame(height: Theme.buttonSize)
+                                    .transition(Self.relay)
+                            } else if isSplit {
+                                item("Search", "magnifyingglass", tab: .search, isAlone: true)
+                                    .frame(width: Self.height, height: Self.height)
                                     .transition(Self.relay)
                             } else {
                                 tabs
@@ -73,7 +90,7 @@ struct Dock: View {
                         .frame(height: page + Self.panelInset, alignment: .bottom)
                         .geometryGroup()
                         .frame(height: height, alignment: .bottom)
-                        .frame(maxWidth: .infinity)
+                        .frame(maxWidth: isSplit ? Self.height : .infinity)
                         .clipShape(glass)
                         .contentShape(glass)
                         .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
@@ -100,6 +117,7 @@ struct Dock: View {
         .animation(motion, value: isSearching)
         .animation(motion, value: isChatting)
         .animation(motion, value: search.shown)
+        .animation(motion, value: AISettings.shared.isOn)
         // At once: what is written in only leaves once it has faded.
         .onChange(of: isSearching) { if !isSearching { UIApplication.hideKeyboard() } }
         .onChange(of: isChatting) {
@@ -155,39 +173,54 @@ struct Dock: View {
     }
 
     private var tabs: some View {
-        HStack(spacing: 0) {
+        bar {
             item("Home", "house.fill", tab: .home)
             item("Bases", "square.stack.3d.up.fill", tab: .bases)
-            if AISettings.shared.isOn {
-                button("Chat", "sparkles", isOn: false) { model.showsChat = true }
-            }
+            button("Chat", "sparkles", isOn: false) { model.showsChat = true }
             item("Search", "magnifyingglass", tab: .search)
         }
-        .padding(4)
-        .frame(height: Self.height)
-        .animation(motion, value: model.tab)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isTabBar)
     }
 
-    private func item(_ title: LocalizedStringKey, _ symbol: String, tab: AppTab) -> some View {
-        button(title, symbol, isOn: model.tab == tab) { pick(tab) }
+    /// The bar's left, while AI is off.
+    private var pages: some View {
+        bar {
+            item("Home", "house.fill", tab: .home)
+            item("Bases", "square.stack.3d.up.fill", tab: .bases)
+        }
     }
 
+    private func bar(@ViewBuilder _ items: () -> some View) -> some View {
+        HStack(spacing: 0, content: items)
+            .padding(4)
+            .frame(height: Self.height)
+            .animation(motion, value: model.tab)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isTabBar)
+    }
+
+    private func item(
+        _ title: LocalizedStringKey, _ symbol: String, tab: AppTab, isAlone: Bool = false
+    ) -> some View {
+        button(title, symbol, isOn: !isAlone && model.tab == tab, isAlone: isAlone) { pick(tab) }
+    }
+
+    /// `isAlone`: a symbol on a glass of its own, without its name.
     private func button(
-        _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, action: @escaping () -> Void
+        _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, isAlone: Bool = false, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             VStack(spacing: 2) {
                 Image(systemName: symbol)
-                    .font(.system(size: 19, weight: .medium))
+                    .font(.system(size: isAlone ? 22 : 19, weight: .medium))
                     .frame(height: 24)
                     // The magnifier goes to the head of the field, the
                     // sparkles to the stone.
                     .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
-                Text(title)
-                    .font(.system(size: 10, weight: .semibold))
-                    .lineLimit(1)
+                if !isAlone {
+                    Text(title)
+                        .font(.system(size: 10, weight: .semibold))
+                        .lineLimit(1)
+                }
             }
             .foregroundStyle(Color.primary)
             // Flat: glass would keep them bright as they fade.
@@ -202,6 +235,7 @@ struct Dock: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
         .accessibilityAddTraits(isOn ? .isSelected : [])
         // As iOS's bar, held down at the largest text sizes.
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
