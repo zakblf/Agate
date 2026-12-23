@@ -63,6 +63,7 @@ struct RecentScreen: View {
             .sharedBackgroundVisibility(.hidden)
         }
         .toolbarVisibility(showsBar ? .visible : .hidden, for: .navigationBar)
+        .background(BackSwipe())
         .onChange(of: kind) { show(true) }
     }
 
