@@ -8,7 +8,6 @@ import VaultKit
 /// the models over their button. With no model, a button to connect one is
 /// in the field's place.
 struct ChatComposer: View {
-    @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     @Bindable var chat: ChatSession
     @State private var field = ChatField.Handle()
@@ -30,8 +29,8 @@ struct ChatComposer: View {
                     draft: $chat.draft, handle: field,
                     moved: { caret in
                         models.close()
-                        picker.update(chat.draft, caret: caret, model: model, window: window)
-                        chat.shortcuts.update(chat.draft, caret: caret, window: window)
+                        picker.update(chat.draft, caret: caret, among: window.chatNames)
+                        chat.shortcuts.update(chat.draft, caret: caret, shown: chat.shown)
                     },
                     pressed: press) {
                     if chat.isRunning {
@@ -88,11 +87,11 @@ struct ChatComposer: View {
     private func send() {
         picker.clear()
         chat.shortcuts.clear()
-        chat.send(in: model, window: window)
+        chat.send(in: window.chatPlace)
     }
 
     private func use(_ shortcut: ChatShortcut) {
-        chat.use(shortcut, about: chat.shortcuts.about, in: model, window: window)
+        chat.use(shortcut, about: chat.shortcuts.about, in: window.chatPlace)
     }
 
     /// Puts the name picked in place of what was typed after “@”.

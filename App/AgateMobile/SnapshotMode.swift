@@ -1,6 +1,19 @@
 import Foundation
 import VaultKit
 
+/// True while a script drives the app, for screenshots or to time it:
+/// nothing of the AI's settings is saved then.
+@MainActor
+enum ScriptedRun {
+    static var isActive: Bool {
+        #if DEBUG || SCRIPTED_RUNS
+        SnapshotMode.screen != nil || BenchmarkMode.isActive
+        #else
+        false
+        #endif
+    }
+}
+
 /// Lets a script take screenshots of the iPhone app in the simulator. A
 /// debug build launched with `AGATE_SNAPSHOT` set to a screen's name opens
 /// `AGATE_DEMO_VAULT` (made by `scripts/make_demo_vault.py`) and shows that

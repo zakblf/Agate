@@ -2,8 +2,8 @@ import Foundation
 import Observation
 import VaultKit
 
-/// The chats of the open vault, kept on this Mac, newest first: what the
-/// sidebar lists and the chat opens again. Not in the vault: a chat is
+/// The chats of the open vault, kept on this device, newest first: what
+/// the chat lists and opens again. Not in the vault: a chat is
 /// kept as a note only when the person saves it as one.
 @MainActor
 @Observable
@@ -52,33 +52,20 @@ final class ChatLibrary {
     private func file(of id: UUID) -> URL { folder.appending(path: id.uuidString + ".json") }
 }
 
-extension AppModel {
-    /// Deletes a chat, a new one in its place where it showed; Undo puts it
-    /// back.
-    func deleteChat(_ conversation: ChatConversation, shownIn chat: ChatSession) {
-        if chat.conversation.id == conversation.id { chat.startNew() }
-        guard let chats else { return }
-        chats.delete(conversation.id)
-        offerUndo(String(localized: "Deleted the chat “\(conversation.displayTitle)”"), action: String(localized: "Delete Chat")) { [weak chats] _ in
-            chats?.save(conversation)
-        }
-    }
-}
-
 // MARK: Save as Note
 
 extension ChatSession {
-    /// A chat as a note in the base “Chats”, made the first time, then
-    /// opened.
-    func saveAsNote(_ conversation: ChatConversation, in model: AppModel) {
-        guard !conversation.messages.isEmpty, let store = model.store, let index = model.index else { return }
+    /// A chat as a note in the base “Chats”, made the first time; `open` is
+    /// given the note's path.
+    func saveAsNote(_ conversation: ChatConversation, in place: ChatPlace, open: @escaping (String) -> Void) {
+        guard !conversation.messages.isEmpty else { return }
         let modelName = conversation.model.map { AISettings.shared.name(of: $0) } ?? ""
         Task {
             do {
                 let path = try await Task.detached {
-                    try Self.writeNote(conversation, modelName: modelName, store: store, index: index)
+                    try Self.writeNote(conversation, modelName: modelName, in: place)
                 }.value
-                if let item = model.item(atPath: path) { model.open(item) }
+                open(path)
             } catch {
                 self.error = error.localizedDescription
             }
@@ -87,11 +74,9 @@ extension ChatSession {
 
     nonisolated private static let chatsBase = "Chats"
 
-    nonisolated private static func writeNote(
-        _ conversation: ChatConversation, modelName: String, store: VaultStore, index: SearchIndex
-    ) throws -> String {
-        let tools = AgateTools(store: store, index: index, refreshesIndex: true, history: NoteHistory(store: store))
-        if !FileManager.default.fileExists(atPath: store.root.appending(path: chatsBase).path) {
+    nonisolated private static func writeNote(_ conversation: ChatConversation, modelName: String, in place: ChatPlace) throws -> String {
+        let tools = place.tools
+        if !FileManager.default.fileExists(atPath: place.store.root.appending(path: chatsBase).path) {
             let config = BaseConfig(icon: "bubble.left.and.text.bubble.right", fields: [
                 FieldDefinition(id: "model", name: "Model", type: .text),
             ])

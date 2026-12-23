@@ -1008,10 +1008,10 @@ private struct AIPane: View {
                 }
                 newRow(entry, besides: added.map(\.id))
                 addRow(String(localized: "Add Server…"), opens: "server", SourceEntry.servers.map { server in
-                    GlassMenu.Item(ModelSource(id: server.name, name: server.name)) {
+                    GlassMenu.Item(ModelSource(id: server.name, name: server.name, kind: .local)) {
                         open(.server(name: server.name, address: server.address))
                     }
-                } + [GlassMenu.Item(ModelSource(id: "other", name: String(localized: "Other…"))) { open(.server()) }])
+                } + [GlassMenu.Item(ModelSource(id: "other", name: String(localized: "Other…"), kind: .local)) { open(.server()) }])
             }
             if let entry { SourceEntryNote(entry: entry) }
         }

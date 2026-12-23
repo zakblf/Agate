@@ -53,15 +53,6 @@ struct RowButton: View {
     }
 }
 
-extension Array where Element: Equatable {
-    /// The one the arrows go to from `current`, past the last to the first;
-    /// with none, the first or the last.
-    func stepped(_ step: Int, from current: Element?) -> Element? {
-        guard let current, let index = firstIndex(of: current) else { return step > 0 ? first : last }
-        return self[(index + step + count) % count]
-    }
-}
-
 /// The search on top of a list, in a capsule of glass: it has the keys as
 /// soon as it shows, and leaves the arrows, Return and Escape to the list.
 struct GlassSearch: View {

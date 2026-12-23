@@ -22,7 +22,7 @@ struct EffortSlider: View {
         let last = Double(info.efforts.count - 1)
         // Auto rests on Medium, dimmed: the model's own isn't known.
         let index = info.efforts.firstIndex(of: shown ?? "medium") ?? info.efforts.count / 2
-        let title = shown.map(ModelList.title(ofEffort:)) ?? Self.auto
+        let title = shown.map(ModelPicker.title(ofEffort:)) ?? Self.auto
         HStack(spacing: 12) {
             RollingWord(text: title, order: index)
                 .foregroundStyle(shown == nil ? .secondary : .primary)
@@ -104,7 +104,7 @@ struct EffortSlider: View {
 
     private static func widest(_ efforts: [String]) -> CGFloat {
         let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        let titles = efforts.map(ModelList.title(ofEffort:)) + [auto]
+        let titles = efforts.map(ModelPicker.title(ofEffort:)) + [auto]
         return ceil(titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0)
     }
 }

@@ -39,12 +39,11 @@ final class ChatShortcuts {
         }
     }
 
-    func delete(_ shortcut: ChatShortcut, in model: AppModel) {
-        guard let index = all.firstIndex(where: { $0.id == shortcut.id }) else { return }
+    /// Nil when it isn't there; else what puts it back in its place.
+    func delete(_ shortcut: ChatShortcut) -> (@MainActor () -> Void)? {
+        guard let index = all.firstIndex(where: { $0.id == shortcut.id }) else { return nil }
         all.remove(at: index)
-        model.offerUndo(
-            String(localized: "Deleted the shortcut “\(shortcut.title)”"), action: String(localized: "Delete Shortcut")
-        ) { [weak self] _ in
+        return { [weak self] in
             guard let self, !all.contains(where: { $0.id == shortcut.id }) else { return }
             all.insert(shortcut, at: min(index, all.count))
         }
@@ -110,7 +109,7 @@ final class ShortcutPicker {
     var isShown: Bool { query == "" || !options.isEmpty }
 
     /// Follows the text and its caret; nil when text is selected.
-    func update(_ draft: ChatDraft, caret: Int?, window: WindowModel) {
+    func update(_ draft: ChatDraft, caret: Int?, shown: ChatMention?) {
         if isArranging, draft.hasQuestion { isArranging = false }
         guard let caret, let typed = draft.shortcutQuery(at: caret) else {
             isDismissed = false
@@ -118,7 +117,7 @@ final class ShortcutPicker {
             return
         }
         guard !isDismissed, typed != query else { return }
-        about = draft.mentions.first ?? window.chatMention
+        about = draft.mentions.first ?? shown
         query = typed
         selection = 0
     }
@@ -146,8 +145,8 @@ final class ShortcutPicker {
 
 extension ChatSession {
     /// An empty one, about what is open.
-    func newShortcut(in window: WindowModel) {
-        edit(ChatShortcut(question: window.chatMention == nil ? "" : "@This "))
+    func newShortcut() {
+        edit(ChatShortcut(question: shown == nil ? "" : "@This "))
     }
 
     /// A question already asked, kept.
@@ -165,9 +164,9 @@ extension ChatSession {
     }
 
     /// Asks it at once.
-    func use(_ shortcut: ChatShortcut, about mention: ChatMention?, in model: AppModel, window: WindowModel) {
+    func use(_ shortcut: ChatShortcut, about mention: ChatMention?, in place: ChatPlace?) {
         shortcuts.clear()
         draft = shortcut.draft(about: mention)
-        send(in: model, window: window)
+        send(in: place)
     }
 }

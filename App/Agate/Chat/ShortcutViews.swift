@@ -25,7 +25,7 @@ struct ShortcutPills: View {
             ForEach(shown) { pill($0) }
             if isArranging {
                 HStack(spacing: 8) {
-                    PillButton(title: String(localized: "New"), symbol: "plus") { chat.newShortcut(in: window) }
+                    PillButton(title: String(localized: "New"), symbol: "plus") { chat.newShortcut() }
                     PillButton(title: String(localized: "Done"), isProminent: true) { chat.shortcuts.isArranging = false }
                 }
             }
@@ -52,7 +52,7 @@ struct ShortcutPills: View {
                 .onTapGesture { chat.edit(shortcut) }
                 .accessibilityAddTraits(.isButton)
                 .overlay(alignment: .topLeading) {
-                    Button { ChatShortcuts.shared.delete(shortcut, in: model) } label: {
+                    Button { model.deleteShortcut(shortcut) } label: {
                         Image(systemName: "minus")
                             .font(.system(size: 9, weight: .heavy))
                             .foregroundStyle(.white)
@@ -75,13 +75,13 @@ struct ShortcutPills: View {
                     return ChatShortcuts.shared.move(id, to: shortcut.id, after: from < to)
                 }
         } else {
-            Button { chat.use(shortcut, about: window.chatMention, in: model, window: window) } label: { face(shortcut) }
+            Button { chat.use(shortcut, about: window.chatMention, in: window.chatPlace) } label: { face(shortcut) }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .contextMenu {
                     Button(String(localized: "Edit…"), systemImage: "pencil") { chat.edit(shortcut) }
                     Button(String(localized: "Delete"), systemImage: "trash", role: .destructive) {
-                        ChatShortcuts.shared.delete(shortcut, in: model)
+                        model.deleteShortcut(shortcut)
                     }
                     Divider()
                     Button(String(localized: "Manage Shortcuts"), systemImage: "square.grid.2x2") {
@@ -147,7 +147,6 @@ private struct ShortcutIcon: View {
 /// another place.
 struct ShortcutList: View {
     @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
     let chat: ChatSession
     let width: CGFloat
     let use: (ChatShortcut) -> Void
@@ -180,7 +179,7 @@ struct ShortcutList: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
             }
-            NewShortcutRow { chat.newShortcut(in: window) }
+            NewShortcutRow { chat.newShortcut() }
         }
         .glassMenuPanel(width: width)
     }
@@ -195,7 +194,7 @@ struct ShortcutList: View {
             if isSelected {
                 HStack(spacing: 2) {
                     RowButton(symbol: "pencil", help: String(localized: "Edit")) { chat.edit(shortcut) }
-                    RowButton(symbol: "trash", help: String(localized: "Delete")) { ChatShortcuts.shared.delete(shortcut, in: model) }
+                    RowButton(symbol: "trash", help: String(localized: "Delete")) { model.deleteShortcut(shortcut) }
                 }
             }
         }
@@ -239,7 +238,6 @@ private struct NewShortcutRow: View {
 /// Cancel in the model's place and Save in Send's. In the question, “@”
 /// names what is open as This, or any base or note.
 struct ShortcutEditor: View {
-    @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     let close: () -> Void
 
@@ -274,7 +272,7 @@ struct ShortcutEditor: View {
             .accessibilityLabel(String(localized: "Cancel"))
             ChatFieldCapsule(
                 prompt: String(localized: "What to ask"), draft: $question, handle: field, takesFocus: false,
-                moved: { caret in picker.update(question, caret: caret, model: model, window: window) },
+                moved: { caret in picker.update(question, caret: caret, among: window.chatNames) },
                 pressed: press) {
                 RoundButton(symbol: "checkmark", help: String(localized: "Save"), action: save)
                     .disabled(!canSave)

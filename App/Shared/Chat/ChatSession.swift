@@ -72,33 +72,34 @@ final class ChatSession {
     }
 
     /// Asks the question being written, about what it names.
-    func send(in model: AppModel, window: WindowModel) {
+    func send(in place: ChatPlace?) {
         let mentions = draft.mentions
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let settings = AISettings.shared
-        guard draft.hasQuestion, !isRunning, settings.isOn, settings.isReady, let ref = settings.model,
-              let store = model.store, let index = model.index else { return }
+        guard let place, draft.hasQuestion, !isRunning, settings.isOn, settings.isReady, let ref = settings.model else { return }
+        let store = place.store
         draft = ChatDraft()
         error = nil
         agentEdits = nil
         changed = nil
         conversation.model = ref
         conversation.messages.append(ChatMessage(
-            role: .user, blocks: [.text(text)], context: Self.context(of: mentions, in: window),
+            role: .user, blocks: [.text(text)], context: Self.context(of: mentions, in: place),
             mentions: mentions.isEmpty ? nil : mentions))
         conversation.updated = Date()
-        library = model.chats
+        library = place.library
 
+        #if os(macOS)
         if let tool = settings.agent(id: ref.provider) {
             askAgent(AgentSetup(tool: tool, model: ref.model, effort: settings.effort(of: ref), store: store),
                      canEdit: !settings.asksBeforeChanging)
             return
         }
+        #endif
         guard let provider = settings.provider(id: ref.provider) else { return }
-        let tools = AgateTools(store: store, index: index, refreshesIndex: true, history: NoteHistory(store: store))
         let asks = settings.asksBeforeChanging
         let agent = ChatAgent(client: settings.client(for: provider), model: ref.model, effort: settings.effort(of: ref),
-                              tools: tools, asksBeforeChanging: asks)
+                              tools: place.tools, asksBeforeChanging: asks)
         let messages = conversation.messages
         let id = conversation.id
         // Off the main thread: the tools read and write files.
@@ -171,7 +172,8 @@ final class ChatSession {
     /// Applies or discards the changes waiting.
     func decide(_ apply: Bool) {
         if let edits = agentEdits {
-            decideAgent(edits, apply: apply)
+            agentEdits = nil
+            if apply { edits.allow() } else { discarded.insert(edits.message) }
             return
         }
         if !apply, let pendingMessage { discarded.insert(pendingMessage) }
@@ -259,27 +261,30 @@ final class ChatSession {
     }
 
     /// What the question names, as the AI is told it.
-    static func context(of mentions: [ChatMention], in window: WindowModel) -> String? {
+    static func context(of mentions: [ChatMention], in place: ChatPlace) -> String? {
         guard !mentions.isEmpty else { return nil }
         let named = mentions.map { mention in
             guard mention.isBase else { return "the note “\(mention.name)” (path “\(mention.id)”)" }
             let base = "the base “\(mention.name)”"
-            guard window.selectedBaseID == mention.id, let view = window.currentView else { return base }
-            return base + ", open in its view “\(view.name)”"
+            guard let shown = place.shownView, shown.base == mention.id else { return base }
+            return base + ", open in its view “\(shown.view)”"
         }
         return "The question names, with “@”: " + named.joined(separator: "; ") + "."
     }
 }
 
-extension WindowModel {
-    /// The note open, else the base, as the chat names it; nil on Home,
-    /// and for what is locked, which no AI reads.
-    var chatMention: ChatMention? {
-        guard let base = selectedBase, base.kind == .base else { return nil }
-        if let item = selectedItem {
-            return item.isLocked ? nil : ChatMention(id: item.id, name: item.title, isBase: false)
-        }
-        return ChatMention(id: base.id, name: base.name, isBase: true)
+/// Where a question is asked: the open vault, and what of it shows.
+struct ChatPlace: Sendable {
+    let store: VaultStore
+    let index: SearchIndex
+    /// Where the chat is kept.
+    let library: ChatLibrary?
+    /// The base shown, by its id, and the name of its view.
+    var shownView: (base: String, view: String)?
+
+    /// What the AI reads and changes the vault with.
+    var tools: AgateTools {
+        AgateTools(store: store, index: index, refreshesIndex: true, history: NoteHistory(store: store))
     }
 }
 
@@ -307,8 +312,20 @@ struct ChangedNotes: Sendable {
     }
 }
 
+/// The files a command-line agent wants to change.
+struct AgentEdits {
+    /// The agent's name.
+    let agent: String
+    let files: [String]
+    /// The message it asked in.
+    let message: UUID
+    /// Lets it, this once.
+    let allow: @MainActor () -> Void
+}
+
 // MARK: Command-line agents
 
+#if os(macOS)
 /// A command-line agent as it is asked: with which model, how hard it
 /// thinks, and on which vault.
 struct AgentSetup: Sendable {
@@ -316,14 +333,6 @@ struct AgentSetup: Sendable {
     let model: String
     let effort: String?
     let store: VaultStore
-}
-
-/// The files a command-line agent wants to change.
-struct AgentEdits: Sendable {
-    let setup: AgentSetup
-    let files: [String]
-    /// The message it asked in.
-    let message: UUID
 }
 
 extension ChatSession {
@@ -384,18 +393,11 @@ extension ChatSession {
         if !canEdit, !answer.deniedEdits.isEmpty {
             var seen = Set<String>()
             let files = answer.deniedEdits.filter { seen.insert($0).inserted }
-            agentEdits = AgentEdits(setup: setup, files: files, message: message.id)
+            agentEdits = AgentEdits(agent: setup.tool.name, files: files, message: message.id) { [weak self] in
+                self?.askAgent(setup, canEdit: true, prompt:
+                    "The person allowed the changes. Make them now, as you said, then say briefly what you changed.")
+            }
         }
-    }
-
-    /// Lets the agent make the changes it asked to, this once, or not.
-    fileprivate func decideAgent(_ edits: AgentEdits, apply: Bool) {
-        agentEdits = nil
-        guard apply else {
-            discarded.insert(edits.message)
-            return
-        }
-        askAgent(edits.setup, canEdit: true,
-                 prompt: "The person allowed the changes. Make them now, as you said, then say briefly what you changed.")
     }
 }
+#endif

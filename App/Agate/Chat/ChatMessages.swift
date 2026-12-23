@@ -330,7 +330,7 @@ private struct AgentEditsCard: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(String(localized: "\(edits.setup.tool.name) wants to change:"))
+            Text(String(localized: "\(edits.agent) wants to change:"))
                 .font(Theme.chat)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HairlineRows(items: edits.files) { file in

@@ -13,7 +13,8 @@ extension SnapshotMode {
     static func captureChat(_ window: NSWindow, windowModel: WindowModel, model: AppModel, output: URL) async {
         let settings = AISettings.shared
         settings.isOn = true
-        settings.preview(providers: [], apps: [], models: [:], model: nil)
+        settings.preview(providers: [], models: [:], model: nil)
+        settings.previewApps([])
         settings.isPreview = false
         model.selectedBaseID = "Reads"
         model.selectView("table")
@@ -112,7 +113,7 @@ extension SnapshotMode {
             windowModel.chat.edit(fiveStars)
             await shoot("chat-10-edit-\(mode)")
             windowModel.chat.editing = nil
-            windowModel.chat.newShortcut(in: windowModel)
+            windowModel.chat.newShortcut()
             await shoot("chat-11-new-\(mode)")
             windowModel.isChatWide = true
             windowModel.chat.edit(fiveStars)
@@ -166,7 +167,7 @@ extension SnapshotMode {
         }
         let reference = ChatModelRef(provider: CLITool.claudeCode.id, model: "opus")
         AISettings.shared.preview(
-            providers: [anthropic, ollama], apps: [.claudeCode, .codex],
+            providers: [anthropic, ollama],
             models: [CLITool.claudeCode.id: [model("opus", "Opus 5.6", isDefault: true), model("fable", "Fable 5.2"),
                                              model("sonnet", "Sonnet 5.6"), model("haiku", "Haiku 5.5")],
                      CLITool.codex.id: [model("gpt-6.3-astra", "GPT-6.3-Astra", more: ["ultra"], isDefault: true),
@@ -176,6 +177,7 @@ extension SnapshotMode {
             model: reference,
             favorites: [reference, ChatModelRef(provider: ollama.id, model: "qwen3")],
             efforts: [reference: "high"])
+        AISettings.shared.previewApps([.claudeCode, .codex])
         return reference
     }
 

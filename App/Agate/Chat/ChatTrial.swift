@@ -32,8 +32,9 @@ extension SnapshotMode {
             let info = picked[app] ?? app.models[0]
             let ref = ChatModelRef(provider: app.id, model: info.id)
             AISettings.shared.isOn = true
-            AISettings.shared.preview(providers: [], apps: [app], models: [app.id: [info]], model: ref,
+            AISettings.shared.preview(providers: [], models: [app.id: [info]], model: ref,
                                       efforts: info.efforts.isEmpty ? [:] : [ref: "low"])
+            AISettings.shared.previewApps([app])
             if parts.count > 1 { AISettings.shared.add(app, at: parts[1]) }
             chat.startNew()
             let start = VaultCheckpoint(of: store)
@@ -58,7 +59,7 @@ extension SnapshotMode {
             }
             func ask(_ question: String, _ step: String) async {
                 chat.draft = ChatDraft(text: question, mentions: [reads])
-                chat.send(in: model, window: windowModel)
+                chat.send(in: windowModel.chatPlace)
                 await answer(step)
                 await shoot(step)
             }
