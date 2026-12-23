@@ -148,29 +148,6 @@ struct IconGlyph: View {
     }
 }
 
-/// A card or a pill that gives a little under a press and comes back
-/// to rest when let go, as in the Search app. Still with Reduce Motion.
-struct PressableStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Pressed(configuration: configuration)
-    }
-
-    private struct Pressed: View {
-        let configuration: ButtonStyleConfiguration
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        var body: some View {
-            configuration.label
-                .scaleEffect(configuration.isPressed && !reduceMotion ? Theme.pressScale : 1)
-                .animation(configuration.isPressed ? Theme.quick : Theme.settle, value: configuration.isPressed)
-        }
-    }
-}
-
-extension ButtonStyle where Self == PressableStyle {
-    static var pressable: PressableStyle { PressableStyle() }
-}
-
 /// The grey capsule of a secondary action.
 struct SecondaryCapsuleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

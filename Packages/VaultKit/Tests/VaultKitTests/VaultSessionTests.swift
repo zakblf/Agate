@@ -3,7 +3,7 @@ import Testing
 @testable import VaultKit
 
 @MainActor
-// Serialized: some tests change NoteDocument.retryDelay, which all share.
+// Serialized: some tests change the delays of NoteDocument, which all share.
 @Suite(.serialized) struct VaultSessionTests {
     /// Kept for the whole test: the folder is deleted when it goes away.
     let folder: TemporaryFolder
@@ -185,6 +185,22 @@ import Testing
         try FileManager.default.removeItem(at: url)
         await session.refresh(file: url)
         #expect(session.content(of: base.id).items.map(\.title) == ["B"])
+    }
+
+    @Test func typingWithoutAPauseIsWrittenAsItGoes() async throws {
+        let (session, store) = try makeSession()
+        let url = try store.createNote(inBase: store.inboxURL, title: "Dune")
+        let saved = NoteDocument.longestSaveDelay
+        NoteDocument.longestSaveDelay = .milliseconds(200)
+        defer { NoteDocument.longestSaveDelay = saved }
+        let document = try await session.openDocument(at: url)
+        var isWritten = false
+        for _ in 0..<200 where !isWritten {
+            document.text += "a"
+            try await Task.sleep(for: .milliseconds(20))
+            isWritten = try store.readNote(at: url).body.contains("a")
+        }
+        #expect(isWritten)
     }
 
     @Test func aWriteThatFailedIsTriedAgainWithoutAnotherKey() async throws {

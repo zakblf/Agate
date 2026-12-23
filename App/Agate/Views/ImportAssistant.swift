@@ -598,7 +598,7 @@ struct ImportAssistantSheet: View {
 
     private func read(_ url: URL) {
         errorText = nil
-        if let root = model.store?.root.standardizedFileURL.path, url.standardizedFileURL.path.hasPrefix(root) {
+        if let root = model.store?.root.standardizedFileURL.path, (url.standardizedFileURL.path + "/").hasPrefix(root + "/") {
             errorText = String(localized: "This folder is in the open vault. Pick Folders of This Vault instead.")
             return
         }

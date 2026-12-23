@@ -3,35 +3,9 @@ import PDFKit
 import SwiftUI
 import VaultKit
 
-/// The app's look, chosen in Settings: the system's, or always light or
-/// always dark. It is set on the whole app, so windows, menus, popovers and
-/// the AppKit table and list all follow it.
-enum AppAppearance: String, CaseIterable, Identifiable {
-    case auto, light, dark
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .auto: String(localized: "Auto")
-        case .light: String(localized: "Light")
-        case .dark: String(localized: "Dark")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .auto: "desktopcomputer"
-        case .light: "sun.max"
-        case .dark: "moon"
-        }
-    }
-
-    /// The choice saved in Settings.
-    static var saved: AppAppearance {
-        UserDefaults.standard.string(forKey: "appearance").flatMap(AppAppearance.init(rawValue:)) ?? .auto
-    }
-
+/// The look is set on the whole app, so windows, menus, popovers and the
+/// AppKit table and list all follow it.
+extension AppAppearance {
     /// Whether the app is currently showing dark mode (explicit Dark, or
     /// Auto while macOS is in dark mode).
     static var isEffectiveDark: Bool {

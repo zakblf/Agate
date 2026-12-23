@@ -430,8 +430,9 @@ final class MarkdownTextView: NSTextView {
     private var images: [String: NSImage] = [:]
     /// Web images being downloaded, by source.
     private var loadingImages: Set<String> = []
-    private var scrollObserver: NSObjectProtocol?
-    private var textSizeObserver: NSObjectProtocol?
+    private var isWatching = false
+    /// The scroll view's clip view, whose scrolling is followed.
+    private weak var followedClip: NSClipView?
 
     // MARK: Header
 
@@ -614,26 +615,24 @@ final class MarkdownTextView: NSTextView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if textSizeObserver == nil {
-            textSizeObserver = NotificationCenter.default.addObserver(
-                forName: EditorTextSize.didChange, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.textSizeChanged() }
-            }
-            NotificationCenter.default.addObserver(self, selector: #selector(codeHighlighted), name: CodeHighlighter.didHighlight, object: nil)
-            NotificationCenter.default.addObserver(self, selector: #selector(codeHighlighted), name: MermaidDiagrams.didRender, object: nil)
-            NotificationCenter.default.addObserver(self, selector: #selector(sourceShownOrHidden), name: MarkdownSource.didChange, object: nil)
+        let center = NotificationCenter.default
+        if !isWatching {
+            isWatching = true
+            center.addObserver(self, selector: #selector(textSizeChanged), name: EditorTextSize.didChange, object: nil)
+            center.addObserver(self, selector: #selector(codeHighlighted), name: CodeHighlighter.didHighlight, object: nil)
+            center.addObserver(self, selector: #selector(codeHighlighted), name: MermaidDiagrams.didRender, object: nil)
+            center.addObserver(self, selector: #selector(sourceShownOrHidden), name: MarkdownSource.didChange, object: nil)
         }
-        if let observer = scrollObserver { NotificationCenter.default.removeObserver(observer) }
-        guard let clipView = enclosingScrollView?.contentView else { return }
+        guard let clipView = enclosingScrollView?.contentView, clipView !== followedClip else { return }
+        followedClip = clipView
         clipView.postsBoundsChangedNotifications = true
-        scrollObserver = NotificationCenter.default.addObserver(
-            forName: NSView.boundsDidChangeNotification, object: clipView, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.slashMenu.close()
-                self?.formatBar.update()
-                self?.layoutWaitingTables()
-            }
-        }
+        center.addObserver(self, selector: #selector(textScrolled), name: NSView.boundsDidChangeNotification, object: clipView)
+    }
+
+    @objc private func textScrolled() {
+        slashMenu.close()
+        formatBar.update()
+        layoutWaitingTables()
     }
 
     /// The `[ ]` of the task whose box is at `point`.
@@ -667,7 +666,7 @@ final class MarkdownTextView: NSTextView {
 
     /// The fonts changed: the note is styled again, its tables laid out
     /// again in the new size.
-    private func textSizeChanged() {
+    @objc private func textSizeChanged() {
         tableLayouts.removeAll()
         MarkdownStyler.style(self)
     }

@@ -159,7 +159,7 @@ enum FileDrop {
 
 /// The table of a view of notes, which lights where files from the Finder
 /// will land (`showDropHighlight`) in place of the frame the system draws.
-class DropTableView: NSTableView {
+class DropTableView: NoteTable {
     override init(frame: NSRect) {
         super.init(frame: frame)
         draggingDestinationFeedbackStyle = .none
@@ -171,6 +171,19 @@ class DropTableView: NSTableView {
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
         super.draggingExited(sender)
         hideDropHighlight()
+    }
+
+    /// Files from the Finder held over the view: it lights whole, and they
+    /// are copied into the base.
+    func answerFiles(_ info: any NSDraggingInfo, base: SidebarNode?) -> NSDragOperation {
+        let operation = FileDrop.operation(for: info, base: base)
+        if operation.isEmpty {
+            hideDropHighlight()
+        } else {
+            setDropRow(-1, dropOperation: .on)
+            showDropHighlight()
+        }
+        return operation
     }
 
     /// Lights where a drop will land: the whole view on screen, or `cell`,
