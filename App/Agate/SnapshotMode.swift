@@ -484,9 +484,11 @@ enum SnapshotMode {
             .max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
     }
 
-    /// The popover shown over the window, if any.
+    /// The panel or the popover shown over the window, if any.
     private static func shownPopover(besides window: NSWindow) -> NSWindow? {
-        NSApp.windows.first { $0 !== window && $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
+        NSApp.windows.first {
+            $0 !== window && $0.isVisible && ($0 is MenuPanel || String(describing: type(of: $0)).contains("Popover"))
+        }
     }
 
     private static func captureSheet(of window: NSWindow, to url: URL) {
