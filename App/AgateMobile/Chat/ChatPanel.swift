@@ -21,7 +21,7 @@ struct ChatPanel: View {
     let release: (CGFloat) -> Void
 
     private static let inset: CGFloat = 14
-    private static let headerHeight: CGFloat = 60
+    private static let headerHeight: CGFloat = 64
 
     var body: some View {
         @Bindable var model = model
@@ -89,7 +89,8 @@ struct ChatPanel: View {
             }
         }
         .padding(.horizontal, Self.inset)
-        .frame(height: Self.headerHeight, alignment: .bottom)
+        .padding(.top, 15)
+        .frame(height: Self.headerHeight, alignment: .top)
         .overlay(alignment: .top) {
             Capsule()
                 .fill(Theme.tertiaryText)
@@ -118,6 +119,14 @@ struct ChatPanel: View {
                 .gesture(pulling)
             if !chat.isEmpty || chat.isRunning {
                 ChatMessages(chat: chat)
+                    // They fade under the header, not cut by it.
+                    .mask {
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 20)
+                            Color.black
+                        }
+                    }
                     .opacity(isEditing ? 0.3 : 1)
                     .padding(.bottom, isEditing ? ShortcutEditor.pillRoom : 0)
             } else if !AISettings.shared.isReady {

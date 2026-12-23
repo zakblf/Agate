@@ -26,7 +26,10 @@ struct SearchTab: View {
             .toolbar(.hidden, for: .navigationBar)
             .agateDestinations()
         }
-        .task { search.tags = await model.tagCounts() }
+        .task {
+            let tags = await model.tagCounts()
+            if tags != search.tags { search.tags = tags }
+        }
         .task(id: search.words) {
             let text = search.words
             guard !text.isEmpty else {

@@ -42,6 +42,8 @@ struct Dock: View {
             let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
                 : isSearching ? Theme.buttonSize : Self.height
             let glass = RoundedRectangle(cornerRadius: isChatting ? Self.panelRadius : height / 2, style: .continuous)
+            // The whole screen: past the safe area, a taller panel would move
+            // up by what it lacks there.
             ZStack(alignment: .bottom) {
                 behind(isChatting: isChatting)
                 VStack(spacing: 8) {
@@ -54,35 +56,38 @@ struct Dock: View {
                                 ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
                                     release(at: $0, half: half, page: page)
                                 }
-                                .transition(.opacity)
+                                .transition(Self.relay)
                             } else if isSearching {
                                 SearchField(search: search, shapes: shapes)
-                                    .transition(.opacity)
+                                    .transition(Self.relay)
                             } else {
                                 tabs
-                                    .transition(.opacity.animation(Theme.quick))
+                                    .transition(Self.relay)
                             }
                         }
-                        // From the bottom: the field shows first, where the
-                        // bar was.
-                        .frame(height: height, alignment: .bottom)
+                        .frame(height: height)
                         .frame(maxWidth: .infinity)
                         .clipShape(glass)
                         .contentShape(glass)
                         .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
                         if isSearching {
-                            SearchKeys(search: search, close: closeSearch)
-                                .transition(.offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity))
+                            HStack(spacing: 8) {
+                                SearchKeys(search: search, close: closeSearch)
+                            }
+                            .geometryGroup()
+                            .transition(.offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity))
                         }
                     }
                 }
+                // As one: what comes and goes rides over the keyboard too.
+                .geometryGroup()
                 .padding(.horizontal, isChatting ? Self.panelInset : isSearching ? Theme.margin : Self.inset)
                 // The keyboard covers the bar and lifts the search row; the
                 // panel goes under it, and makes room itself.
                 .padding(.bottom, isChatting ? Self.panelInset : isSearching ? insets.bottom + 8 : Self.inset)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .ignoresSafeArea()
+            .frame(width: proxy.size.width, height: screen, alignment: .bottom)
+            .offset(y: -insets.top)
         }
         .animation(motion, value: isSearching)
         .animation(motion, value: isChatting)
@@ -97,6 +102,11 @@ struct Dock: View {
         }
     }
 
+    /// One out, then the other in, while the glass is on its way.
+    private static let relay = AnyTransition.asymmetric(
+        insertion: .opacity.animation(Theme.quick.delay(Theme.quickDuration / 2)),
+        removal: .opacity.animation(Theme.quick))
+
     private var motion: Animation { reduceMotion ? Theme.quick : Theme.motion }
 
     /// The page fades under the bar, and darkens behind the panel, which a
@@ -104,8 +114,12 @@ struct Dock: View {
     @ViewBuilder
     private func behind(isChatting: Bool) -> some View {
         if !isSearching {
-            LinearGradient(colors: [Theme.page.opacity(0), Theme.page.opacity(0.9)], startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.height + Self.inset * 2)
+            // Almost gone behind the names on the bar.
+            LinearGradient(
+                stops: [.init(color: Theme.page.opacity(0), location: 0), .init(color: Theme.page.opacity(0.85), location: 0.5),
+                        .init(color: Theme.page.opacity(0.95), location: 1)],
+                startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.height * 2)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }

@@ -75,9 +75,12 @@ struct Stone: View {
         let accent = AccentChoice.current
         ZStack {
             layer("stone").foregroundStyle(Theme.accent)
-            layer("stone-band").foregroundStyle(accent.isMonochrome ? Theme.page : accent.iconBand)
+            layer("stone-band").foregroundStyle(accent.iconBand)
+                // Whatever is behind shows through: a page or glass.
+                .blendMode(accent.isMonochrome ? .destinationOut : .normal)
             layer("stone-core").foregroundStyle(accent.isMonochrome ? Theme.accent : accent.iconCore)
         }
+        .compositingGroup()
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }

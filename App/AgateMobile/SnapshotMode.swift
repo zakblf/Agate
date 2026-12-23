@@ -131,18 +131,18 @@ enum SnapshotMode {
             report.templates = 3
             report.skipped = ["Board.canvas"]
             model.importReport = report
+        case "conflict":
+            model.conflictNotice = ["Reads/Dune (conflict iPhone 2026-10-04).md"]
+        #if DEBUG
         case "motion":
-            AISettings.shared.isOn = true
+            await showChat("chat", model)
             for _ in 0..<2 {
-                for step in [{ model.showsChat = true }, { model.showsChat = false },
-                             { model.tab = .search }, { model.tab = .home }] {
+                for step in [{ model.showsChat = false }, { model.tab = .search }, { model.tab = .home },
+                             { model.showsChat = true }] {
                     try? await Task.sleep(for: .seconds(2))
                     step()
                 }
             }
-        case "conflict":
-            model.conflictNotice = ["Reads/Dune (conflict iPhone 2026-10-04).md"]
-        #if DEBUG
         case let name where name.hasPrefix("chat") || name.hasPrefix("settings-ai"):
             await showChat(name, model)
         #endif
