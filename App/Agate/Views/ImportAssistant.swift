@@ -100,6 +100,7 @@ struct WelcomeView: View {
             errorText = nil
             isNaming = false
         case .review:
+            stopReplanning()
             leftPlan = plan
             plan = nil
         }
@@ -119,6 +120,7 @@ struct WelcomeView: View {
             isNaming = true
             isNameFocused = true
         case .review:
+            structure = leftPlan?.structure ?? .everyFolder
             plan = leftPlan
         }
     }
@@ -312,8 +314,7 @@ struct WelcomeView: View {
     private func read(_ url: URL) {
         errorText = nil
         isWorking = true
-        replanning?.cancel()
-        replanning = nil
+        stopReplanning()
         structure = .everyFolder
         Task {
             defer { isWorking = false }
@@ -328,6 +329,12 @@ struct WelcomeView: View {
                 errorText = error.localizedDescription
             }
         }
+    }
+
+    /// Read on after its preview is left, it would bring it back.
+    private func stopReplanning() {
+        replanning?.cancel()
+        replanning = nil
     }
 
     /// Reads the same notes again for other bases, keeping every one. The
@@ -551,6 +558,9 @@ struct ImportAssistantSheet: View {
             if !isSource, candidates == nil {
                 Button("Back") {
                     errorText = nil
+                    // Read on, it would bring its preview back.
+                    replanning?.cancel()
+                    replanning = nil
                     stage = .source
                 }
                 .buttonBorderShape(.capsule)
