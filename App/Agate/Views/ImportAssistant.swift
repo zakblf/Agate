@@ -1024,9 +1024,7 @@ private struct PlanList: View {
             card(bases.filter { $0.category == nil })
             ForEach(categories, id: \.self) { category in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(category)
-                        .font(Theme.sectionTitle)
-                        .foregroundStyle(Theme.secondaryText)
+                    SectionTitle(category)
                         .padding(.horizontal, 12)
                     card(bases.filter { $0.category == category })
                 }
@@ -1426,9 +1424,7 @@ struct ImportReportSheet: View {
     private func list(_ title: String, _ items: [String], note: String? = nil) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(Theme.sectionTitle)
-                    .foregroundStyle(Theme.secondaryText)
+                SectionTitle(title)
                     .padding(.horizontal, 4)
                 ReportCard(rows: items.map { item in
                     AnyView(Text(item)

@@ -16,12 +16,15 @@ final class GlassMenu {
 
         let title: String
         let icon: Icon
+        /// In red, as every delete.
+        var isDestructive = false
         let action: () -> Void
         var id: String { title }
 
-        init(_ title: String, symbol: String, action: @escaping () -> Void) {
+        init(_ title: String, symbol: String, isDestructive: Bool = false, action: @escaping () -> Void) {
             self.title = title
             icon = .symbol(symbol)
+            self.isDestructive = isDestructive
             self.action = action
         }
 
@@ -131,10 +134,11 @@ private struct GlassMenuPanel: View {
                 case .symbol(let symbol):
                     Image(systemName: symbol)
                         .font(.system(size: 13))
-                        .foregroundStyle(Theme.secondaryText)
+                        .foregroundStyle(item.isDestructive ? Color.red : Theme.secondaryText)
                         .frame(width: 20)
                 }
                 Text(item.title)
+                    .foregroundStyle(item.isDestructive ? Color.red : Color.primary)
                 Spacer(minLength: 0)
             }
             .glassMenuRow(isLit: item.id == menu.selection)

@@ -167,6 +167,13 @@ private struct ModelButton: View {
     let picker: ModelPicker
     let size: CGFloat
 
+    #if os(macOS)
+    private static let color = Theme.secondaryText
+    #else
+    /// As every round button of the iPhone's.
+    private static let color = Color.primary
+    #endif
+
     var body: some View {
         let settings = AISettings.shared
         Button(action: picker.toggle) {
@@ -174,7 +181,7 @@ private struct ModelButton: View {
                 .resizable()
                 .scaledToFit()
                 .frame(width: size * 0.5)
-                .foregroundStyle(.primary)
+                .foregroundStyle(Self.color)
                 .frame(width: size, height: size)
                 .contentShape(.circle)
         }

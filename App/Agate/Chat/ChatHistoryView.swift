@@ -44,7 +44,7 @@ struct ChatHistoryView: View {
         let history = chat.history
         if sections.isEmpty {
             Text(isEmpty ? String(localized: "No Chats Yet") : String(localized: "No Results"))
-                .font(Theme.chat)
+                .font(GlassRows.font)
                 .foregroundStyle(Theme.tertiaryText)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -120,7 +120,7 @@ private struct ChatHistoryRow: View {
                 RowButton(symbol: "trash", help: String(localized: "Delete Chat"), action: delete)
             } else {
                 Text(ChatHistory.time(of: conversation.updated))
-                    .font(Theme.chatSmall)
+                    .font(Theme.small)
                     .foregroundStyle(Theme.tertiaryText)
                     .fixedSize()
             }

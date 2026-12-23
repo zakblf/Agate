@@ -928,7 +928,7 @@ private struct AIPane: View {
                     let change = GlassMenu.Item(String(localized: "Change Location…"), symbol: "folder") {
                         open(SourceEntry(.app(app), isChanging: true))
                     }
-                    let remove = GlassMenu.Item(String(localized: "Remove"), symbol: "trash") { settings.remove(app) }
+                    let remove = GlassMenu.Item(String(localized: "Remove"), symbol: "trash", isDestructive: true) { settings.remove(app) }
                     // One Agate finds itself would come back.
                     let canRemove = settings.addedApps.contains(app) && !settings.foundApps.contains(app)
                     row(app.source, actions: canRemove ? [change, remove] : [change])
@@ -977,7 +977,7 @@ private struct AIPane: View {
                 ForEach(added) { provider in
                     row(provider.source, actions: [
                         GlassMenu.Item(String(localized: "Change Key…"), symbol: "key") { open(SourceEntry(.key(provider))) },
-                        GlassMenu.Item(String(localized: "Remove…"), symbol: "trash") { removing = provider },
+                        GlassMenu.Item(String(localized: "Remove…"), symbol: "trash", isDestructive: true) { removing = provider },
                     ])
                 }
                 newRow(entry, besides: added.map(\.id))
@@ -1002,8 +1002,8 @@ private struct AIPane: View {
                     row(provider.source, actions: [
                         GlassMenu.Item(String(localized: "Change Address…"), symbol: "network") { open(SourceEntry(.server(provider))) },
                         provider.needsKey
-                            ? GlassMenu.Item(String(localized: "Remove…"), symbol: "trash") { removing = provider }
-                            : GlassMenu.Item(String(localized: "Remove"), symbol: "trash") { settings.remove(provider) },
+                            ? GlassMenu.Item(String(localized: "Remove…"), symbol: "trash", isDestructive: true) { removing = provider }
+                            : GlassMenu.Item(String(localized: "Remove"), symbol: "trash", isDestructive: true) { settings.remove(provider) },
                     ])
                 }
                 newRow(entry, besides: added.map(\.id))
@@ -1075,7 +1075,6 @@ private struct AIPane: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.secondaryText)
                     .frame(width: 26, height: 26)
-                    .background(Theme.fill, in: .rect(cornerRadius: 7, style: .continuous))
                 Text(title)
                 Spacer(minLength: 0)
             }
@@ -1124,7 +1123,7 @@ private struct SourceRow: View {
         }
         .contentShape(.rect)
         .contextMenu {
-            ForEach(actions) { Button($0.title, action: $0.action) }
+            ForEach(actions) { Button($0.title, role: $0.isDestructive ? .destructive : nil, action: $0.action) }
         }
     }
 }

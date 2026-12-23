@@ -31,7 +31,7 @@ struct MentionList: View {
                     Spacer(minLength: 0)
                     if let detail = option.detail {
                         Text(detail)
-                            .font(Theme.chatSmall)
+                            .font(Theme.small)
                             .foregroundStyle(Theme.tertiaryText)
                     }
                 }

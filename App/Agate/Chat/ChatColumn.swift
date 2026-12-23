@@ -326,7 +326,8 @@ private struct ChatIcon: View {
     var body: some View {
         Image(systemName: symbol)
             .contentTransition(.symbolEffect(.replace))
-            .font(.system(size: 13.5, weight: .medium))
+            .font(Theme.bodyMedium)
+            .foregroundStyle(Theme.secondaryText)
             .frame(width: 34, height: 34)
             .background(isOn ? Theme.fill : isHovered && isEnabled ? GlassRows.hover : .clear, in: Circle().inset(by: 3))
             .contentShape(.circle)

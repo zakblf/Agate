@@ -3,16 +3,15 @@ import SwiftUI
 
 /// A panel drawn as macOS's own menus are, read off a menu on screen: a
 /// window of the menus' level holding Liquid Glass (`NSGlassEffectView`,
-/// regular, untinted, 12-point corners), whose edge and shadow are the
-/// glass's own, with no arrow, just under the button that opens it. A
+/// regular, untinted), whose edge and shadow are the glass's own, with no arrow, just under the button that opens it. A
 /// click anywhere else, Esc, or the app going to the background closes
 /// it, as a menu. Options and the views' menu show in one, in place of a
 /// popover, whose larger corners and arrow set them apart from the menus
 /// beside them.
 @MainActor
 final class MenuPanel: NSPanel {
-    /// The corners of macOS's menus, as their glass has them.
-    static let cornerRadius: CGFloat = 12
+    /// Rounder than macOS's menus: as the chat's and the “/” menu.
+    static let cornerRadius = GlassRows.radius
     /// Room around the glass for its shadow, which the glass draws itself
     /// past its edge: a menu's window keeps 75 points.
     private static let margin: CGFloat = 40

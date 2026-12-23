@@ -156,6 +156,7 @@ private struct ShortcutIcon: View {
             }
         }
         .font(.system(size: size * 0.8, weight: .medium))
+        .foregroundStyle(Theme.secondaryText)
         .frame(width: size, height: size)
     }
 }
@@ -249,6 +250,7 @@ private struct NewShortcutRow: View {
             HStack(spacing: 10) {
                 Image(systemName: "plus")
                     .font(Theme.chatControl.weight(.medium))
+                    .foregroundStyle(Theme.secondaryText)
                     .frame(width: 18)
                 Text("New Shortcut…")
                 Spacer(minLength: 0)

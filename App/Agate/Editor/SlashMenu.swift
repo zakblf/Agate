@@ -137,13 +137,14 @@ struct SlashMenuView: View {
                 proxy.scrollTo(model.items[selected].id)
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+        .glassEffect(.regular, in: .rect(cornerRadius: GlassRows.radius, style: .continuous))
     }
 
     private func row(_ item: SlashItem, isSelected: Bool) -> some View {
         HStack(spacing: 10) {
             Image(systemName: item.symbol)
                 .font(Theme.bodyMedium)
+                .foregroundStyle(Theme.secondaryText)
                 .frame(width: 24, height: 24)
                 .background(Theme.fill, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
             Text(item.title)

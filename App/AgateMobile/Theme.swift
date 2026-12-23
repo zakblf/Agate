@@ -90,7 +90,8 @@ enum Theme {
     static let secondaryText = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.60) : UIColor(white: 0, alpha: 0.58)
     })
-    /// Placeholders, chevrons, what is disabled: never text to be read.
+    /// Titles of groups, details at a row's end, placeholders, chevrons,
+    /// what is disabled: never a sentence to be read.
     static let tertiaryText = Color(uiColor: UIColor { traits in
         UIColor(white: traits.userInterfaceStyle == .dark ? 1 : 0, alpha: 0.40)
     })
@@ -135,8 +136,8 @@ enum Theme {
     static let chatControl = Font.subheadline
     /// The small thin icon of an empty, locked or missing page (`EmptyState`).
     static let stateIcon = Font.title2.weight(.light)
-    /// Above a group of rows, as on the Mac: small, semibold, gray, not in
-    /// capitals.
+    /// Above a group of rows, as on the Mac: small, semibold, in the
+    /// faint gray, not in capitals.
     static let sectionTitle = Font.footnote.weight(.semibold)
     /// The largest text for controls whose parts share a fixed width, the
     /// view tabs and the layout chips: past it they keep that size, as

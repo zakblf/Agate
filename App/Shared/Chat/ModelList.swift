@@ -64,7 +64,7 @@ struct ModelList: View {
     private func list(_ sections: [ModelPicker.Section]) -> some View {
         if sections.isEmpty {
             Text(emptiness)
-                .font(Theme.chat)
+                .font(GlassRows.font)
                 .foregroundStyle(Theme.tertiaryText)
                 .frame(maxWidth: .infinity)
                 .frame(height: 80)

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The sizes of every menu of glass: for a pointer on the Mac, for a finger
-/// on iPhone.
+/// The sizes of every menu of glass, `radius` the Options panel's and the
+/// “/” menu's too: for a pointer on the Mac, for a finger on iPhone.
 enum GlassRows {
     #if os(macOS)
     static let width: CGFloat = 250
@@ -13,6 +13,7 @@ enum GlassRows {
     static let radius: CGFloat = 18
     static let searchHeight: CGFloat = 36
     static let buttonSize: CGFloat = 26
+    static let font = Theme.body
     #else
     static let width: CGFloat = 270
     static let searchWidth: CGFloat = 370
@@ -22,6 +23,7 @@ enum GlassRows {
     static let radius: CGFloat = 24
     static let searchHeight: CGFloat = 44
     static let buttonSize: CGFloat = 36
+    static let font = Theme.chat
     #endif
     /// Around the search's capsule.
     static let searchRadius = searchHeight / 2 + padding
@@ -35,7 +37,7 @@ extension View {
     /// Under the pointer beside one that is chosen, a row is only
     /// `isHovered`. One that ends with a button has less room after it.
     func glassMenuRow(isLit: Bool, isHovered: Bool = false, endsWithButton: Bool = false) -> some View {
-        font(Theme.chat)
+        font(GlassRows.font)
             .lineLimit(1)
             .padding(.leading, 10)
             .padding(.trailing, endsWithButton ? 5 : 10)
@@ -46,7 +48,7 @@ extension View {
 
     /// The name of the rows under it.
     func glassMenuTitle() -> some View {
-        font(Theme.chatSmall.weight(.semibold))
+        font(Theme.sectionTitle)
             .foregroundStyle(Theme.tertiaryText)
             .lineLimit(1)
             .padding(.horizontal, 10)
@@ -99,7 +101,7 @@ struct GlassSearch: View {
                 .foregroundStyle(Theme.tertiaryText)
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
-                .font(Theme.chat)
+                .font(GlassRows.font)
                 .focused($isFocused)
                 .onKeyPress(.upArrow) { move(-1); return .handled }
                 .onKeyPress(.downArrow) { move(1); return .handled }
@@ -137,7 +139,7 @@ struct DiscButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: Self.size * 0.42, weight: .bold))
-                .foregroundStyle(isProminent ? Theme.onAccent : .primary)
+                .foregroundStyle(isProminent ? Theme.onAccent : Theme.secondaryText)
                 .frame(width: Self.size, height: Self.size)
                 .background(isProminent ? Theme.accent : Theme.fill, in: .circle)
                 .contentShape(.circle)
