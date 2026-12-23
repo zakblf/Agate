@@ -166,6 +166,56 @@ import Testing
         #expect(session.recent.count == 2)
     }
 
+    /// Reads what changed on disk while the row of another note changes on
+    /// screen: both show in the end, and not only once a file changes again.
+    @Test(arguments: ["base", "file", "vault"])
+    func aNoteReadWhileAnotherChangesOnScreenIsNotForgotten(reading: String) async throws {
+        let (session, store) = try makeSession()
+        let base = try inbox(store)
+        let dune = try store.createNote(inBase: base.url, title: "Dune")
+        try store.createNote(inBase: base.url, title: "Hyperion")
+        await session.start(bases: [base])
+        let content = session.content(of: base.id)
+        let other = try #require(content.items.first { $0.title == "Hyperion" })
+
+        var note = try store.readNote(at: dune)
+        note.frontmatter["rating"] = .number(5)
+        try store.writeNote(note, at: dune)
+        let task = Task {
+            switch reading {
+            case "base": await session.refresh(base)
+            case "file": await session.refresh(file: dune)
+            default: await session.refreshAll(bases: [base])
+            }
+        }
+        // The read starts, then a note is patched before it ends.
+        for _ in 0..<5 { await Task.yield() }
+        content.replace(other)
+        await task.value
+        #expect(content.items.first { $0.title == "Dune" }?.properties["rating"] == .number(5))
+        #expect(content.items.count == 2)
+    }
+
+    @Test func aNoteReadWhileTheKeysChangeIsNotForgotten() async throws {
+        let (session, store) = try makeSession()
+        let base = try inbox(store)
+        let dune = try store.createNote(inBase: base.url, title: "Dune")
+        let diary = try store.createNote(inBase: base.url, title: "Diary")
+        let unlocked = try Locker(store: store, key: VaultKey()).lockItem(at: diary)
+        await session.start(bases: [base])
+
+        var note = try store.readNote(at: dune)
+        note.frontmatter["rating"] = .number(5)
+        try store.writeNote(note, at: dune)
+        let task = Task { await session.refreshAll(bases: [base]) }
+        for _ in 0..<5 { await Task.yield() }
+        session.setKeyring(keyring(unlocked))
+        await task.value
+        let items = session.content(of: base.id).items
+        #expect(items.first { $0.title == "Dune" }?.properties["rating"] == .number(5))
+        #expect(items.first { $0.title != "Dune" }?.isUnlocked == true)
+    }
+
     @Test func aSavedNoteIsPatchedAlone() async throws {
         let (session, store) = try makeSession()
         let url = try store.createNote(inBase: store.inboxURL, title: "A")

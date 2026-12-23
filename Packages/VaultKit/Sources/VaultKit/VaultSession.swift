@@ -155,6 +155,20 @@ public final class VaultSession {
     /// stay on screen meanwhile.
     public func refresh(_ base: SidebarNode) async {
         guard base.isOpen else { return }
+        for _ in 0..<Self.readAttempts {
+            if await isRefreshed(base) { return }
+        }
+    }
+
+    /// How often notes are read again when others changed on screen
+    /// meanwhile. What was read can't go over those, but the index has it
+    /// by now: dropped for good, it would show at no later check, which
+    /// finds nothing new on disk.
+    private static let readAttempts = 5
+
+    /// One reading of a base. False when what it read was dropped, as the
+    /// base's notes changed meanwhile.
+    private func isRefreshed(_ base: SidebarNode) async -> Bool {
         let content = self.content(of: base.id)
         let stamp = content.stamp
         let (store, index, keyring) = (store, index, keyring)
@@ -173,9 +187,13 @@ public final class VaultSession {
                 return Self.mark(try index.refresh(base: url, in: store), keyring: keyring)
             }
         }
-        guard let loaded, content.stamp == stamp, self.keyring == keyring else { return }
+        guard let loaded else { return true }
+        // Locked meanwhile, maybe: it is read again as it unlocks.
+        if isLockedBase, self.keyring != keyring { return true }
+        guard content.stamp == stamp, self.keyring == keyring else { return false }
         checked[base.id] = Date()
         content.set(loaded)
+        return true
     }
 
     /// Checks a base against the disk unless that was done less than `age`
@@ -224,15 +242,25 @@ public final class VaultSession {
         }
         isIndexing = false
         Perf.mark("Vault: index up to date")
-        guard let result, self.keyring == keyring else { return }
+        guard let result else { return }
+        guard self.keyring == keyring else {
+            // The rows are up to date now, not the notes in memory: all are
+            // read back, with the keys there are.
+            self.isFilled = false
+            if basesToCheck == nil { basesToCheck = bases }
+            return
+        }
         let (all, recent) = result
+        var skipped: [SidebarNode] = []
         if let all {
-            fill(bases: bases, with: all, unchangedSince: stamps)
+            skipped = fill(bases: bases, with: all, unchangedSince: stamps)
             self.isFilled = true
         }
         let now = Date()
         for base in bases where base.kind == .base { checked[base.id] = now }
         setRecent(recent)
+        // A note of theirs changed meanwhile, but others may have on disk.
+        for base in skipped { await refresh(base) }
     }
 
     /// Re-reads one file the app just saved or that changed on disk, and
@@ -278,6 +306,14 @@ public final class VaultSession {
     }
 
     private func refreshNow(file url: URL) async {
+        for attempt in 0..<Self.readAttempts {
+            if await isRefreshed(file: url, first: attempt == 0) { return }
+        }
+    }
+
+    /// One reading of a file, and of its open note the first time. False
+    /// when what it read was dropped, as its base's notes changed meanwhile.
+    private func isRefreshed(file url: URL, first: Bool) async -> Bool {
         let (store, index, keyring) = (store, index, keyring)
         let baseID = store.relativePath(of: url.deletingLastPathComponent())
         let content = self.content(of: baseID)
@@ -301,13 +337,15 @@ public final class VaultSession {
             }
             return (items, version)
         }
-        forgetPreloaded(url)
-        if let document = documents[url.path]?.value {
-            await reload(document)
+        if first {
+            forgetPreloaded(url)
+            if let document = documents[url.path]?.value {
+                await reload(document)
+            }
         }
         guard let (items, version) = result, content.isLoaded, content.stamp == stamp, self.keyring == keyring else {
             seen[url.standardizedFileURL.path] = nil
-            return
+            return result == nil || !content.isLoaded
         }
         seen[url.standardizedFileURL.path] = version
         if let item = items.first {
@@ -315,6 +353,7 @@ public final class VaultSession {
         } else {
             content.remove(id: path)
         }
+        return true
     }
 
     /// Refreshes the recent notes from the index as it is.
@@ -403,8 +442,11 @@ public final class VaultSession {
     }
 
     /// Puts the notes of each open, unlocked base in place, skipping bases
-    /// patched since `stamps` was taken: their notes are newer.
-    private func fill(bases: [SidebarNode], with all: [BaseItem], unchangedSince stamps: [String: Int]) {
+    /// patched since `stamps` was taken, which it returns: their notes are
+    /// newer.
+    @discardableResult
+    private func fill(bases: [SidebarNode], with all: [BaseItem], unchangedSince stamps: [String: Int]) -> [SidebarNode] {
+        var skipped: [SidebarNode] = []
         var byBase: [String: [BaseItem]] = [:]
         for item in all {
             let baseID = (item.id as NSString).deletingLastPathComponent
@@ -412,10 +454,14 @@ public final class VaultSession {
         }
         for base in bases where base.kind == .base {
             let content = self.content(of: base.id)
-            if let stamp = stamps[base.id], stamp != content.stamp { continue }
-            if stamps[base.id] == nil, content.isLoaded { continue }
+            // Without a stamp, its notes were first asked for since.
+            if stamps[base.id].map({ $0 != content.stamp }) ?? content.isLoaded {
+                skipped.append(base)
+                continue
+            }
             content.set(byBase[base.id] ?? [])
         }
+        return skipped
     }
 
     private func setRecent(_ items: [BaseItem]) {
