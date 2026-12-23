@@ -1,100 +1,42 @@
 name: CI
-
-# VaultKit's tests, then both apps compiled, so nothing reaches main that
-# does not build or breaks a test. To spend as few runner minutes as
-# possible: one job rather than three (each job is billed by the started
-# minute and sets itself up again), no run for a draft pull request or a
-# change to the docs alone (but for docs/format, whose examples the tests
-# read), and the benchmark only when asked or once a week.
-#
-# Where it runs: GitHub's macOS runners, unless the repository variable
-# MAC_RUNNER names another label, such as `self-hosted` for a Mac of our
-# own (Settings > Secrets and variables > Actions > Variables).
+# Temporary: the Mac benchmark of two versions, in turns on one machine. Never merged.
 on:
-  push:
-    branches: [main]
-    paths: ["**", "!docs/**", "!**/*.md", "docs/format/**"]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: ["**", "!docs/**", "!**/*.md", "docs/format/**"]
-  schedule:
-    # Mondays, 6:00 UTC: the benchmark, on main.
-    - cron: "0 6 * * 1"
   workflow_dispatch:
     inputs:
       benchmark:
-        description: Also run the Mac benchmark
         type: boolean
         default: false
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  check:
-    name: Tests and builds
-    if: github.event_name != 'schedule' && github.event.pull_request.draft != true
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
-    timeout-minutes: 60
+  turns:
+    runs-on: macos-26
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
-      - name: Show Xcode
-        # The default Xcode: the latest release, not a beta.
-        run: |
-          ls -d /Applications/Xcode*.app
-          xcodebuild -version
-      - name: VaultKit tests
-        working-directory: Packages/VaultKit
-        run: swift test --parallel
-      - name: Build agate-mcp
-        working-directory: Packages/VaultKit
-        run: swift build --product agate-mcp
-      - name: Generate the project
+        with:
+          fetch-depth: 0
+      - name: Build both
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
-          xcodegen generate
-      - name: Build Agate (Mac)
-        run: scripts/ci_build.sh Agate "generic/platform=macOS"
-      - name: Build AgateMobile (iPhone)
-        run: scripts/ci_build.sh AgateMobile "generic/platform=iOS Simulator"
-
-  benchmark:
-    name: Mac benchmark
-    # The Mac app, run for real on a 2,000-note vault: it opens every base
-    # and view, scrolls, opens and closes notes (App/Agate/BenchmarkMode.swift).
-    # The limits are about four times what an M1 Pro takes on 5,000 notes
-    # (docs/perf/HOTSPOTS.md), for a shared runner: they catch a step that
-    # becomes several times slower, or a main thread that never rests.
-    # Tightened as the app gets faster, never loosened to make a run pass.
-    if: github.event_name == 'schedule' || inputs.benchmark
-    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Generate the project
-        run: |
-          command -v xcodegen >/dev/null || brew install xcodegen
-          xcodegen generate
-      - name: Build for timing
-        run: |
-          set -o pipefail
-          xcodebuild build \
-            -project Agate.xcodeproj -scheme Agate -configuration Release \
-            -destination "platform=macOS" -derivedDataPath build/bench \
-            -skipPackagePluginValidation \
-            'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SCRIPTED_RUNS' \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tee build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
-          grep -q "BUILD SUCCEEDED" build.log
-      - name: Make a vault
-        run: python3 scripts/make_bench_vault.py "$RUNNER_TEMP/Bench" 2000
-      - name: Run
+          for one in "before 3af590f" "after HEAD"; do
+            set -- $one
+            git worktree add --detach "$RUNNER_TEMP/$1" "$2"
+            (cd "$RUNNER_TEMP/$1" && xcodegen generate -q && xcodebuild build -project Agate.xcodeproj -scheme Agate -configuration Release \
+              -destination "platform=macOS" -derivedDataPath "$RUNNER_TEMP/$1-dd" -skipPackagePluginValidation \
+              'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SCRIPTED_RUNS' \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > build.log; grep -E "error:|BUILD" build.log)
+          done
+      - name: In turns
         env:
-          # Typing needs the window in front, which a runner does not promise.
           AGATE_BENCHMARK_STEPS: base,view,scroll,note,close,home,back-base,back-view,next-note,open-note,close-note
           AGATE_BENCHMARK_IDLE_LIMIT: "15"
-          AGATE_BENCHMARK_BUDGET: "150"
+          AGATE_BENCHMARK_BUDGET: "100"
         run: |
-          scripts/time_clicks.sh "Mac benchmark (CI)" build/bench/Build/Products/Release/Agate.app \
-            "$RUNNER_TEMP/Bench" "base=250,view=200,scroll=150,note=300,close=100,next-note=200,open-note=300,close-note=150"
+          python3 scripts/make_bench_vault.py "$RUNNER_TEMP/Bench" 2000
+          sleep 60
+          for n in 0 1 2 3 4; do
+            order="before after"; [ $((n % 2)) = 1 ] && order="after before"
+            for v in $order; do
+              scripts/time_clicks.sh "$v $n" "$RUNNER_TEMP/$v-dd/Build/Products/Release/Agate.app" "$RUNNER_TEMP/Bench" > "$RUNNER_TEMP/log" 2>&1 || echo "$v $n failed"
+              grep -E "^\| [A-Z]" "$RUNNER_TEMP/log" | sed "s/^/TURN $v $n /"
+            done
+          done
