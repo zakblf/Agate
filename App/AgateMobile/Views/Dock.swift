@@ -97,7 +97,7 @@ struct Dock: View {
                                 SearchKeys(search: search, close: closeSearch)
                             }
                             .geometryGroup()
-                            .transition(hasChat ? Self.keys : Self.lateKeys)
+                            .transition(Self.keys)
                         }
                     }
                     .background(alignment: .leading) {
@@ -141,10 +141,9 @@ struct Dock: View {
         insertion: .opacity.animation(late),
         removal: .opacity.animation(Theme.quick))
 
-    /// The search row's keys, out of its field.
-    private static let keys = AnyTransition.offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity)
-    /// Once the circle has become the field, and gone before it closes.
-    private static let lateKeys = AnyTransition.asymmetric(
+    /// The search row's keys: out of the field once it is there, and gone
+    /// before it closes.
+    private static let keys = AnyTransition.asymmetric(
         insertion: .offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity.animation(late)),
         removal: atOnce)
     /// Gone before the glass is over it.
