@@ -227,7 +227,17 @@ private struct WhiteSwitch: UIViewRepresentable {
         context.coordinator.isOn = $isOn
         view.isEnabled = context.environment.isEnabled
         if view.isOn != isOn { view.setOn(isOn, animated: !context.transaction.disablesAnimations) }
-        view.thumbTintColor = isOn ? .black : nil
+        guard isOn, context.coordinator.isShown else {
+            view.thumbTintColor = isOn ? .black : nil
+            context.coordinator.isShown = true
+            return
+        }
+        // The knob takes its color on the way: black at once, it shows on
+        // the gray it is leaving.
+        Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            view.thumbTintColor = view.isOn ? .black : nil
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISwitch, context: Context) -> CGSize? {
@@ -239,6 +249,8 @@ private struct WhiteSwitch: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject {
         var isOn: Binding<Bool>
+        /// Its first state is drawn at once, without the way there.
+        var isShown = false
 
         init(isOn: Binding<Bool>) { self.isOn = isOn }
 

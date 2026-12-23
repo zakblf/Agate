@@ -543,31 +543,31 @@ struct ItemActionButtons: View {
                 model.relock(item)
                 onDone?()
             }
-            .tint(Color.gray)
+            .tint(isSwipe ? Color.gray : nil)
         } else {
             if item.isLocked {
                 if item.isUnlocked {
                     Button("Lock Now", systemImage: "lock") { model.relock(item) }
-                        .tint(Color.gray)
+                        .tint(isSwipe ? Color.gray : nil)
                 } else {
                     Button("Unlock", systemImage: "lock.open") {
                         Task { await model.unlock(item) }
                     }
-                    .tint(Color.gray)
+                    .tint(isSwipe ? Color.gray : nil)
                 }
                 Button("Remove Lock", systemImage: "lock.open") {
                     Task {
                         if await model.removeLock(from: item) { onDone?() }
                     }
                 }
-                .tint(Color.gray)
+                .tint(isSwipe ? Color.gray : nil)
             } else {
                 Button("Lock", systemImage: "lock") {
                     Task {
                         if await model.lock(item) { onDone?() }
                     }
                 }
-                .tint(Color.gray)
+                .tint(isSwipe ? Color.gray : nil)
             }
         }
         if !isSwipe {

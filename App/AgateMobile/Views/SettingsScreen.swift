@@ -150,7 +150,7 @@ struct SettingsScreen: View {
                     Label(String(localized: "Language"), systemImage: "globe")
                 }
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(Color.primary)
         } footer: {
             Text("Agate follows your iPhone's language. Choose another one for Agate in Settings.")
         }
@@ -158,7 +158,7 @@ struct SettingsScreen: View {
     }
 
     /// The vaults, first on Settings' first page: the open one checked,
-    /// each opening its page, then New Vault… and Open a Vault….
+    /// each opening its page, then New Vault… and Open Vault….
     @ViewBuilder
     private var vaultsSection: some View {
         Section("Vaults") {
@@ -193,7 +193,7 @@ struct SettingsScreen: View {
                 Button {
                     picking = .vault
                 } label: {
-                    Label("Open a Vault…", systemImage: "archivebox")
+                    Label("Open Vault…", systemImage: "archivebox")
                 }
             }
             .foregroundStyle(Color.primary)
