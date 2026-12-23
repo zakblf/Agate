@@ -266,7 +266,7 @@ private struct NewButton: View {
             } else {
                 Menu {
                     Button("New Collection", systemImage: "rectangle.stack.badge.plus") { model.basePrompt = .newCollection }
-                    Button("New Base", systemImage: "square.stack.3d.up") { model.basePrompt = .newBase }
+                    Button("New Base", systemImage: "square.stack") { model.basePrompt = .newBase }
                     Button("New Note", systemImage: "square.and.pencil") { Task { await model.newNote() } }
                 } label: {
                     glass

@@ -343,7 +343,7 @@ struct SearchKeys: View {
         if !search.tags.isEmpty {
             key(.tags, "number", String(localized: "Tags"))
         }
-        key(.bases, "square.stack.3d.up", String(localized: "Bases"))
+        key(.bases, "square.stack", String(localized: "Bases"))
         RoundButton(systemImage: "xmark", label: String(localized: "Close Search"), action: close)
     }
 
