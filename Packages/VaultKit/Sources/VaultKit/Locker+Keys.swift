@@ -196,6 +196,7 @@ extension Locker {
         Self.removeLeftovers(in: store.root)
         let staging = try Self.makeStaging(in: store.root)
         do {
+            let before = try Self.stamps(in: base)
             try BaseLock(key: wrapped, icon: config.icon, color: config.color).write(to: staging)
             try sealer.writeHeader(LockedBaseHeader(name: base.lastPathComponent, config: config), in: staging)
             let extras = staging.appendingPathComponent(Self.extrasDirectory, isDirectory: true)
@@ -258,6 +259,7 @@ extension Locker {
             for (file, relative) in files where relative.contains("/") && !taken.contains(relative) {
                 try seal(LockedPayload(name: relative, data: FileIO.read(file)), in: extras, from: file)
             }
+            try Self.checkUnchanged(base, named: base.lastPathComponent, since: before)
         } catch {
             try? FileManager.default.removeItem(at: staging)
             throw error

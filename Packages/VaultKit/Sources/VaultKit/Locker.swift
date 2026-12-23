@@ -360,7 +360,9 @@ public struct Locker: Sendable {
         let sealedElsewhere: [URL]
         let notes: [(sealed: String, name: String)]
         do {
+            let before = try Self.stamps(in: lockedBase)
             (sealedElsewhere, notes) = try decrypt(lockedBase, header: header, into: staging)
+            try Self.checkUnchanged(lockedBase, named: name, since: before)
         } catch {
             try? FileManager.default.removeItem(at: staging)
             throw error
@@ -381,7 +383,8 @@ public struct Locker: Sendable {
     }
 
     /// Writes a locked base's settings and files, decrypted, in `folder`,
-    /// each file with the dates of the sealed one. Changes nothing in the
+    /// each file with the dates of the sealed one. A note or file dropped in
+    /// clear in the locked base comes along as it is. Changes nothing in the
     /// locked base; returns the sealed images found in other bases, for
     /// the caller to remove once the base is in clear, and the name each
     /// sealed note got.
@@ -390,7 +393,9 @@ public struct Locker: Sendable {
         try store.saveBaseConfig(header.config, at: folder)
         var notes: [(sealed: String, name: String)] = []
         var notesWithImages: [(note: URL, attachments: [String: String], source: URL)] = []
-        for file in try Self.files(in: lockedBase) where file.pathExtension == VaultLayout.lockedNoteExtension {
+        let lockedPath = lockedBase.standardizedFileURL.path + "/"
+        let files = try Self.files(in: lockedBase)
+        for file in files where file.pathExtension == VaultLayout.lockedNoteExtension {
             let payload = try readPayload(at: file)
             let relative = payload.name
             guard var target = Self.contained(relative, in: folder) else { throw LockError.damaged(file.lastPathComponent) }
@@ -405,9 +410,17 @@ public struct Locker: Sendable {
             try FileIO.write(payload.data, to: target)
             Self.copyDates(from: file, to: target)
         }
+        for file in files where ItemKind(fileExtension: file.pathExtension).map({ $0 != .locked }) ?? false {
+            let place = folder.appendingPathComponent(String(file.path.dropFirst(lockedPath.count)))
+            try FileIO.createDirectory(place.deletingLastPathComponent())
+            let target = store.uniqueFileURL(
+                in: place.deletingLastPathComponent(), title: place.deletingPathExtension().lastPathComponent,
+                extension: place.pathExtension)
+            try FileIO.write(FileIO.read(file), to: target)
+            Self.copyDates(from: file, to: target)
+        }
         // A note locked on its own before its base comes back in clear with
         // the rest, so its sealed images do too.
-        let lockedPath = lockedBase.standardizedFileURL.path + "/"
         var elsewhere: [URL] = []
         for (note, attachments, source) in notesWithImages {
             let (text, sealed) = try restore(attachments, in: folder, note: FileIO.read(note))
@@ -535,17 +548,56 @@ public struct Locker: Sendable {
             .sorted { $0.modified > $1.modified }
     }
 
-    /// Every regular file under `folder`, hidden ones included.
+    /// Every regular file under `folder`, hidden ones included. One iCloud
+    /// has not downloaded is listed under its own name, not its
+    /// placeholder's: reading it downloads it, or fails. A file or folder
+    /// that can't be looked at throws, since what is not listed here is
+    /// deleted with the base.
     static func files(in folder: URL) throws -> [URL] {
+        guard FileIO.exists(folder) else { return [] }
+        var failure: Error?
         guard let enumerator = FileManager.default.enumerator(
-            at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [])
-        else { return [] }
+            at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [],
+            errorHandler: { _, error in
+                failure = error
+                return false
+            })
+        else { throw CocoaError(.fileReadUnknown) }
         var files: [URL] = []
         for case let url as URL in enumerator {
-            if (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+            guard let real = VaultSync.realURL(forPlaceholder: url) else {
                 files.append(url.standardizedFileURL)
+                continue
             }
+            if !FileIO.exists(real) { files.append(real.standardizedFileURL) }
         }
+        if let failure { throw failure }
         return files
+    }
+
+    /// A file's size and last change, to tell whether another app or
+    /// device wrote it since.
+    struct Stamp: Equatable {
+        var size: Int?
+        var modified: Date?
+    }
+
+    /// The state of every file under `folder`, by path, once they are all
+    /// on this device. Compared before a base is replaced: one changed
+    /// while it was sealed or decrypted would take the change with it.
+    static func stamps(in folder: URL) throws -> [String: Stamp] {
+        var stamps: [String: Stamp] = [:]
+        for file in try files(in: folder) where file.lastPathComponent != ".DS_Store" {
+            if !FileIO.exists(file) { _ = try FileIO.read(file) }
+            let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+            stamps[file.path] = Stamp(size: attributes[.size] as? Int, modified: attributes[.modificationDate] as? Date)
+        }
+        return stamps
+    }
+
+    /// Throws when a file of `base` changed since `stamps` were taken.
+    static func checkUnchanged(_ base: URL, named name: String, since stamps: [String: Stamp]) throws {
+        guard try Self.stamps(in: base) == stamps else { throw LockError.changedMeanwhile(name) }
     }
 }

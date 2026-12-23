@@ -84,6 +84,63 @@ import Testing
         #expect(try leftovers(store).isEmpty)
     }
 
+    /// A note iCloud has not downloaded is on the disk as a placeholder,
+    /// which must be neither sealed in its place nor passed over.
+    @Test func aNoteNotDownloadedKeepsTheBaseAsItIs() throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
+        let base = try store.createBase(named: "Health")
+        let note = try store.createNote(inBase: base, title: "Blood test")
+        try FileManager.default.moveItem(at: note, to: base.appendingPathComponent(".Blood test.md.icloud"))
+        #expect(try Locker.files(in: base).contains { $0.lastPathComponent == "Blood test.md" })
+        let entries = try rootEntries(store)
+        #expect(throws: (any Error).self) { try Locker(store: store, key: VaultKey()).lockBase(at: base) }
+        #expect(try rootEntries(store) == entries)
+
+        try FileManager.default.moveItem(at: base.appendingPathComponent(".Blood test.md.icloud"), to: note)
+        let locked = try Locker(store: store, key: VaultKey()).lockBase(at: base)
+        let sealed = try #require(try Locker.files(in: locked.url).first { $0.pathExtension == VaultLayout.lockedNoteExtension })
+        try FileManager.default.moveItem(
+            at: sealed, to: locked.url.appendingPathComponent(".\(sealed.lastPathComponent).icloud"))
+        #expect(throws: (any Error).self) { try Locker(store: store, key: locked.key).unlockBase(at: locked.url) }
+        #expect(FileManager.default.fileExists(atPath: locked.url.path))
+        #expect(try leftovers(store).isEmpty)
+    }
+
+    /// What another device writes while the base is sealed is not in the
+    /// sealed copy: replacing the base would lose it.
+    @Test func aChangeMeanwhileIsSeen() throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
+        let base = try store.createBase(named: "Health")
+        let note = try store.createNote(inBase: base, title: "Blood test")
+        let before = try Locker.stamps(in: base)
+        try Locker.checkUnchanged(base, named: "Health", since: before)
+
+        try Data("Longer text, from the phone, than the note had until now.".utf8).write(to: note)
+        #expect(throws: LockError.changedMeanwhile("Health")) {
+            try Locker.checkUnchanged(base, named: "Health", since: before)
+        }
+        let changed = try Locker.stamps(in: base)
+        try store.createNote(inBase: base, title: "Vaccines")
+        #expect(throws: LockError.changedMeanwhile("Health")) {
+            try Locker.checkUnchanged(base, named: "Health", since: changed)
+        }
+    }
+
+    @Test func aFileDroppedInALockedBaseComesBackWithIt() throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
+        let base = try store.createBase(named: "Health")
+        try store.createNote(inBase: base, title: "Blood test")
+        let locked = try Locker(store: store, key: VaultKey()).lockBase(at: base)
+        try Data("Dropped".utf8).write(to: locked.url.appendingPathComponent("Blood test.md"))
+
+        let back = try Locker(store: store, key: locked.key).unlockBase(at: locked.url)
+        #expect(Set(try store.itemFiles(inBase: back).map(\.url.lastPathComponent)) == ["Blood test.md", "Blood test 2.md"])
+        #expect(try String(contentsOf: back.appendingPathComponent("Blood test 2.md"), encoding: .utf8) == "Dropped")
+    }
+
     @Test func leftoversAreRemovedOnceOldEnough() throws {
         let folder = try TemporaryFolder()
         let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))

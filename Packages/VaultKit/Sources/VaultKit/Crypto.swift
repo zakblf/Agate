@@ -17,6 +17,7 @@ public enum LockError: LocalizedError, Equatable {
     case baseLeftInClear(String)
     case sharedInClear([String])
     case earlyLock
+    case changedMeanwhile(String)
 
     public var errorDescription: String? {
         switch self {
@@ -31,6 +32,8 @@ public enum LockError: LocalizedError, Equatable {
         case .locked: L10n.string("This note is locked. Unlock it to change its text.")
         case .earlyLock:
             L10n.string("This was locked by an early build of Agate, which this version no longer opens. Choose Remove Lock to put it back in clear, then lock it again.")
+        case .changedMeanwhile(let name):
+            L10n.string("Another app or device changed “\(name)” at the same moment, so nothing was done. Try again.")
         case .sharedInClear(let paths):
             L10n.string("The note is locked, but these images stay readable, since other notes show them too: \(paths.joined(separator: ", ")). To hide them, keep each image in one locked note only.")
         case .baseLeftInClear(let path):
