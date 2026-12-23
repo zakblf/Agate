@@ -14,9 +14,17 @@ struct SearchTab: View {
 
     var body: some View {
         ScrollView {
-            content
+            found
                 .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 12)
+                .padding(.bottom, 12)
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .safeAreaBar(edge: .top, spacing: 8) {
+            TabStrip(
+                SearchScope.allCases.map { TabItem(id: $0, title: $0.title, icon: .symbol($0.symbol)) },
+                selection: $search.scope
+            )
+            .padding(.top, 6)
         }
         .scrollDismissesKeyboard(.immediately)
         .task {
@@ -41,14 +49,6 @@ struct SearchTab: View {
     private var scope: SearchScope { search.scope }
     private var showsPictures: Bool { scope == .all || scope == .pictures }
     private var showsNotes: Bool { scope == .all || scope == .notes }
-
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            CapsulePicker(SearchScope.allCases, selection: $search.scope) { $0.title }
-                .frame(maxWidth: .infinity)
-            found
-        }
-    }
 
     @ViewBuilder
     private var found: some View {
@@ -207,6 +207,18 @@ struct SearchTab: View {
         return CoverSource.url(
             for: item, field: model.config(of: node)?.views.first { $0.cover != nil }?.cover,
             base: node.url, model: model)
+    }
+}
+
+extension SearchScope {
+    /// The recent notes' symbols, for the same kinds.
+    fileprivate var symbol: String {
+        switch self {
+        case .all: WallKind.all.symbol
+        case .pictures: WallKind.pictures.symbol
+        case .notes: WallKind.notes.symbol
+        case .bases: "square.stack"
+        }
     }
 }
 

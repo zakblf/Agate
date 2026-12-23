@@ -44,9 +44,11 @@ struct RecentScreen: View {
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .safeAreaBar(edge: .top, spacing: 8) {
-            RecentTabs(kind: $kind)
-                .dynamicTypeSize(...Theme.controlTypeLimit)
-                .padding(.top, 6)
+            TabStrip(
+                WallKind.allCases.map { TabItem(id: $0, title: $0.title, icon: .symbol($0.symbol)) },
+                selection: $kind
+            )
+            .padding(.top, 6)
         }
         .background(Theme.page)
         .navigationBarTitleDisplayMode(.inline)
@@ -78,28 +80,5 @@ struct RecentScreen: View {
 
     private func show(_ isShown: Bool) {
         withAnimation(Theme.motion) { showsBar = isShown }
-    }
-}
-
-/// The kinds of notes the wall shows, as a base's views: tabs on one
-/// glass capsule, the open one on a lighter capsule.
-private struct RecentTabs: View {
-    @Binding var kind: WallKind
-    @Namespace private var namespace
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassTabs {
-                ForEach(WallKind.allCases, id: \.self) { item in
-                    CapsuleTab(title: item.title, icon: .symbol(item.symbol), isSelected: item == kind, namespace: namespace) {
-                        // The spring the views move on.
-                        withAnimation(Theme.motion) { kind = item }
-                    }
-                }
-            }
-            .padding(.horizontal, Theme.margin)
-            .padding(.vertical, 4)
-        }
-        .scrollClipDisabled()
     }
 }

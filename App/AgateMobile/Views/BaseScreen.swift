@@ -71,7 +71,6 @@ struct BaseScreen: View {
                 .scrollEdgeEffectStyle(.soft, for: .top)
                 .safeAreaInset(edge: .top, spacing: 8) {
                     ViewTabs(node: node, selected: view.id)
-                        .dynamicTypeSize(...Theme.controlTypeLimit)
                         .padding(.top, 6)
                 }
             } else {
@@ -140,55 +139,36 @@ struct BaseScreen: View {
     }
 }
 
-/// The base's views as tabs on one glass capsule, the open one on a
-/// lighter capsule, then a + in a glass circle that adds a view of a
-/// layout picked in its menu, as on the Mac.
+/// The base's views as tabs, then a + in a glass circle that adds a view of
+/// a layout picked in its menu, as on the Mac.
 private struct ViewTabs: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
     let selected: String
-    @Namespace private var namespace
 
     var body: some View {
         let views = model.config(of: node)?.views ?? [.defaultList]
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                GlassTabs {
-                    ForEach(views) { view in
-                        CapsuleTab(title: view.name, icon: view.iconChoice, isSelected: view.id == selected, namespace: namespace) {
-                            // The spring the Mac's views move on.
-                            withAnimation(Theme.motion) {
-                                model.selectView(view.id, in: node)
-                            }
-                        }
-                        .modifier(ViewTabHold(node: node, view: view))
-                        .id(view.id)
+        TabStrip(
+            items: views.map { TabItem(id: $0.id, title: $0.name, icon: $0.iconChoice) },
+            selection: selected, pick: { model.selectView($0, in: node) }
+        ) { id, tab in
+            tab.modifier(ViewTabHold(node: node, viewID: id))
+        } accessory: {
+            Menu {
+                ForEach(ViewType.layouts, id: \.self) { type in
+                    Button(type.defaultName, systemImage: type.symbol) {
+                        Task { await model.addView(type, to: node) }
                     }
-                } accessory: {
-                    Menu {
-                        ForEach(ViewType.layouts, id: \.self) { type in
-                            Button(type.defaultName, systemImage: type.symbol) {
-                                Task { await model.addView(type, to: node) }
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Color.primary)
-                            .frame(width: Theme.buttonSize, height: Theme.buttonSize)
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .contentShape(.circle)
-                    }
-                    .accessibilityLabel("New View")
                 }
-                .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 4)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.primary)
+                    .frame(width: Theme.buttonSize, height: Theme.buttonSize)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .contentShape(.circle)
             }
-            .scrollClipDisabled()
-            // A view just added, or picked in Options, comes into sight.
-            .onChange(of: selected) { _, id in
-                withAnimation(Theme.motion) { proxy.scrollTo(id) }
-            }
+            .accessibilityLabel("New View")
         }
     }
 }
@@ -198,7 +178,7 @@ private struct ViewTabs: View {
 private struct ViewTabHold: ViewModifier {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
-    let view: ViewConfig
+    let viewID: String
     @State private var place = CGRect.zero
     @State private var held = 0
 
@@ -214,7 +194,7 @@ private struct ViewTabHold: ViewModifier {
     }
 
     private func open() {
-        withAnimation(Theme.motion) { model.selectView(view.id, in: node) }
+        withAnimation(Theme.motion) { model.selectView(viewID, in: node) }
         model.options.open(.base(node.id), at: [.view], under: place)
     }
 }

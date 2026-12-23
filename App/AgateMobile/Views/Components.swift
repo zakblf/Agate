@@ -77,38 +77,76 @@ struct RoundButton: View {
     }
 }
 
-/// Tabs on one glass capsule, as a base's views and Home's kinds, then
-/// what follows them (a +) in its own glass, the two glasses merging as
-/// they come close.
-struct GlassTabs<Tabs: View, Accessory: View>: View {
-    @ViewBuilder let tabs: Tabs
+/// A choice of a `TabStrip`.
+struct TabItem<ID: Hashable>: Identifiable {
+    let id: ID
+    let title: String
+    var icon: IconChoice?
+}
+
+/// The app's one bar of tabs, for what changes the notes under it: a base's
+/// views, the kinds of recent notes, Home's collections, what search looks
+/// for. The tabs share one glass capsule, the open one on a lighter
+/// capsule; what follows them (a +) is in its own glass, the two merging as
+/// they come close. The bar scrolls sideways when its tabs don't fit, the
+/// one picked coming into sight.
+struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
+    let items: [TabItem<ID>]
+    let selection: ID
+    /// From the screen's edges.
+    var inset: CGFloat = Theme.margin
+    let pick: (ID) -> Void
+    /// A tab as its page needs it: held, dragged, or with a menu.
+    @ViewBuilder let tab: (ID, CapsuleTab) -> Tab
     @ViewBuilder let accessory: Accessory
+    @Namespace private var namespace
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 0) {
-                    tabs
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        HStack(spacing: 0) {
+                            ForEach(items) { item in
+                                tab(item.id, CapsuleTab(
+                                    title: item.title, icon: item.icon, isSelected: item.id == selection, namespace: namespace
+                                ) {
+                                    // The spring the Mac's views move on.
+                                    withAnimation(Theme.motion) { pick(item.id) }
+                                })
+                                .id(item.id)
+                            }
+                        }
+                        .padding(4)
+                        .glassEffect(.regular, in: .capsule)
+                        accessory
+                    }
                 }
-                .padding(4)
-                .glassEffect(.regular, in: .capsule)
-                accessory
+                .padding(.horizontal, inset)
+                .padding(.vertical, 4)
+            }
+            .scrollClipDisabled()
+            .onChange(of: selection) { _, id in
+                withAnimation(Theme.motion) { proxy.scrollTo(id) }
             }
         }
+        .dynamicTypeSize(...Theme.controlTypeLimit)
     }
 }
 
-extension GlassTabs where Accessory == EmptyView {
-    init(@ViewBuilder tabs: () -> Tabs) {
-        self.init(tabs: tabs, accessory: { EmptyView() })
+extension TabStrip where Tab == CapsuleTab, Accessory == EmptyView {
+    init(_ items: [TabItem<ID>], selection: Binding<ID>, inset: CGFloat = Theme.margin) {
+        self.init(
+            items: items, selection: selection.wrappedValue, inset: inset, pick: { selection.wrappedValue = $0 },
+            tab: { _, tab in tab }, accessory: { EmptyView() })
     }
 }
 
-/// A tab in a row of tabs sharing one glass capsule, as the Mac's view
-/// tabs: the open one on a lighter capsule, which slides to the next.
+/// A tab of a `TabStrip`, as the Mac's view tabs: the open one on a
+/// lighter capsule, which slides to the next.
 struct CapsuleTab: View {
     let title: String
-    let icon: IconChoice
+    let icon: IconChoice?
     let isSelected: Bool
     /// Where the lighter capsule slides between the tabs.
     let namespace: Namespace.ID
@@ -117,8 +155,10 @@ struct CapsuleTab: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                IconGlyph(icon: icon)
-                    .font(.caption.weight(.medium))
+                if let icon {
+                    IconGlyph(icon: icon)
+                        .font(.caption.weight(.medium))
+                }
                 Text(title)
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)

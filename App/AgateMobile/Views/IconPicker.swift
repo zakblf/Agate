@@ -73,11 +73,7 @@ struct IconPicker: View {
             }
             .scrollDismissesKeyboard(.immediately)
 
-            Picker("Kind", selection: $isEmoji) {
-                Text("Symbols").tag(false)
-                Text("Emoji").tag(true)
-            }
-            .pickerStyle(.segmented)
+            CapsulePicker([false, true], selection: $isEmoji) { $0 ? String(localized: "Emoji") : String(localized: "Symbols") }
             .padding(.horizontal, Theme.margin)
             .padding(.vertical, 10)
         }

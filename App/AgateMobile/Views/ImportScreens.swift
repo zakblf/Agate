@@ -162,8 +162,11 @@ struct ImportPreviewSheet: View {
                             .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
                     }
                     if shown.depth >= 2 {
-                        CapsulePicker([false, true], selection: $showsFolders) { $0 ? String(localized: "Folders") : String(localized: "Bases") }
-                            .padding(.top, 20)
+                        TabStrip([
+                            TabItem(id: false, title: String(localized: "Bases"), icon: .symbol("square.stack")),
+                            TabItem(id: true, title: String(localized: "Folders"), icon: .symbol("folder")),
+                        ], selection: $showsFolders, inset: 0)
+                            .padding(.top, 16)
                     }
                     if showsFolders, shown.depth >= 2 {
                         folderTree

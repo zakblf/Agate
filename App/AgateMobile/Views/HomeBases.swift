@@ -2,8 +2,8 @@ import SwiftUI
 import VaultKit
 
 /// Every base on Home, as folders: the favorites first, with a star, then
-/// the others in their order. The collections, above, each narrow them to
-/// their own.
+/// the others in their order. The collections are tabs above, each with its
+/// own.
 struct HomeBases: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -29,7 +29,7 @@ struct HomeBases: View {
             .padding(.horizontal, HomeLook.inset)
             if !names.isEmpty {
                 filters(names)
-                    .padding(.top, 13)
+                    .padding(.top, 8)
             }
             if model.allBases.isEmpty {
                 EmptyState(
@@ -69,28 +69,28 @@ struct HomeBases: View {
     // MARK: Collections
 
     private func filters(_ names: [String]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                FilterPill(title: String(localized: "All"), isOn: collection == nil) { pick(nil) }
-                ForEach(names, id: \.self) { name in
-                    FilterPill(title: name, isOn: collection == name) { pick(name) }
-                        .modifier(CollectionDrag(name: name, dragged: $dragged))
-                        .contextMenu {
-                            Button("Rename Collection…", systemImage: "pencil") { model.basePrompt = .renameCollection(name) }
-                            Divider()
-                            Button("Delete Collection", systemImage: "minus.circle", role: .destructive) {
-                                Task { await model.deleteCategory(name) }
-                            }
+        let all = TabItem<String?>(id: nil, title: String(localized: "All"))
+        return TabStrip(
+            items: [all] + names.map { TabItem<String?>(id: $0, title: $0) },
+            selection: collection, inset: HomeLook.inset, pick: { collection = $0 }
+        ) { name, tab in
+            if let name {
+                tab
+                    .contentShape([.contextMenuPreview, .dragPreview], .capsule)
+                    .modifier(CollectionDrag(name: name, dragged: $dragged))
+                    .contextMenu {
+                        Button("Rename Collection…", systemImage: "pencil") { model.basePrompt = .renameCollection(name) }
+                        Divider()
+                        Button("Delete Collection", systemImage: "minus.circle", role: .destructive) {
+                            Task { await model.deleteCategory(name) }
                         }
-                }
+                    }
+            } else {
+                tab
             }
-            .padding(.horizontal, HomeLook.inset)
+        } accessory: {
+            EmptyView()
         }
-        .scrollClipDisabled()
-    }
-
-    private func pick(_ name: String?) {
-        withAnimation(Theme.motion) { collection = name }
     }
 
     // MARK: Folders
@@ -109,32 +109,6 @@ struct HomeBases: View {
             }
         }
         .animation(Theme.motion, value: count)
-    }
-}
-
-/// A choice that narrows a list: gray, in the accent once picked.
-private struct FilterPill: View {
-    let title: String
-    let isOn: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .foregroundStyle(isOn ? Theme.onAccent : Theme.secondaryText)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 34)
-                .background(isOn ? Theme.accent : Theme.fill, in: .capsule)
-                // 44 points under the finger.
-                .padding(.vertical, 5)
-                .contentShape(.rect)
-                .padding(.vertical, -5)
-        }
-        .buttonStyle(.plain)
-        .contentShape([.contextMenuPreview, .dragPreview], .capsule)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
