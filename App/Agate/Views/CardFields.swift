@@ -217,7 +217,7 @@ enum CardFields {
         case .select:
             return chipWidth(value.textValue ?? "")
         case .rating:
-            let count = CGFloat(max(1, field.max ?? 5))
+            let count = CGFloat(field.starCount)
             let star = CellDrawing.symbol("star.fill", size: CellDrawing.starSize)?.size.width ?? CellDrawing.starSize
             return ceil(count * star + (count - 1) * 2)
         case .checkbox:

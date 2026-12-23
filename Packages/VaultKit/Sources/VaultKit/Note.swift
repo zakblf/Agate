@@ -156,9 +156,7 @@ public enum NoteCodec {
         case "false", "False", "FALSE": return .bool(false)
         default: break
         }
-        if looksNumeric(text), isExactNumber(text), let number = Double(text) {
-            return .number(number)
-        }
+        if let number = Self.number(text) { return .number(number) }
         return .text(text)
     }
 
@@ -171,6 +169,12 @@ public enum NoteCodec {
     /// text, which a Number field still sorts and adds up as a number.
     private static func isExactNumber(_ text: String) -> Bool {
         !text.hasPrefix("+") && text.utf8.count { (48...57).contains($0) } <= 15
+    }
+
+    /// The number `text` is, when written as one it loses nothing: `0612`
+    /// is a text, as is `+33 6`.
+    static func number(_ text: String) -> Double? {
+        looksNumeric(text) && isExactNumber(text) ? Double(text) : nil
     }
 
     private static func isNullWord(_ text: String) -> Bool {

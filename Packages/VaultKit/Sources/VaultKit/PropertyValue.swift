@@ -39,13 +39,24 @@ public enum PropertyValue: Sendable, Hashable, Codable {
         return nil
     }
 
+    /// Its number, if it is one to count with: `nan` and `inf` are words.
     public var numberValue: Double? {
-        switch self {
+        let number: Double? = switch self {
         case .number(let n): n
         case .text(let s): Double(s)
         default: nil
         }
+        return number.flatMap { $0.isFinite ? $0 : nil }
     }
+
+    /// The stars a rating fills, from none to the most a field has. A note
+    /// can hold any number, even one past what an `Int` takes.
+    public static func stars(_ number: Double?) -> Int {
+        guard let number, number.isFinite else { return 0 }
+        return Int(min(max(number, 0), Double(FieldDefinition.starCounts.upperBound)))
+    }
+
+    public var stars: Int { Self.stars(numberValue) }
 
     /// No value, or one with nothing in it: its field shows as empty.
     public static func isBlank(_ value: PropertyValue?) -> Bool {

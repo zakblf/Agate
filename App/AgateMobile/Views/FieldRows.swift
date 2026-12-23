@@ -250,7 +250,7 @@ struct FieldEditor: View {
             .accessibilityLabel(field.name)
             .accessibilityValue(Text(verbatim: checked ? String(localized: "Checked") : String(localized: "Unchecked")))
         case .rating:
-            StarsView(value: Int(value?.numberValue ?? 0), max: field.max ?? 5, size: 17) { stars in
+            StarsView(value: value?.stars ?? 0, max: field.starCount, size: 17) { stars in
                 onChange(stars.map { .number(Double($0)) })
             }
         case .date:

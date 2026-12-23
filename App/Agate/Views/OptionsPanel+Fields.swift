@@ -243,7 +243,7 @@ struct FieldPage: View {
             }
             if field.type == .rating {
                 PanelField(label: String(localized: "Stars")) {
-                    StarCountPicker(count: field.max ?? 5) { count in update { $0.max = count } }
+                    StarCountPicker(count: field.starCount) { count in update { $0.max = count } }
                 }
                 .padding(.top, 8)
             }

@@ -19,6 +19,8 @@ struct GroupHeader: View {
                 case .checkbox:
                     Text(value == "true" ? "Checked" : "Unchecked")
                         .font(.subheadline.weight(.semibold))
+                case .rating:
+                    StarsView(value: PropertyValue.stars(Double(value)), max: field.starCount, size: 14)
                 default:
                     Text(value)
                         .font(.subheadline.weight(.semibold))

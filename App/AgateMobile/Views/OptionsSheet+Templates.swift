@@ -342,10 +342,10 @@ struct TemplateValue: View {
                 }
             }
         case .rating:
-            let current = value?.numberValue.map { Int($0) } ?? 0
+            let current = value?.stars ?? 0
             Picker(field.name, selection: Binding(get: { current }, set: { value = $0 == 0 ? nil : .number(Double($0)) })) {
                 Text("Empty").tag(0)
-                ForEach(1...max(field.max ?? 5, 1), id: \.self) { stars in
+                ForEach(1...field.starCount, id: \.self) { stars in
                     Text(String(repeating: "★", count: stars)).tag(stars)
                 }
             }

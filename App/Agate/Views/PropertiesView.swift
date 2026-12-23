@@ -469,7 +469,7 @@ private struct FieldEditor: View {
                     }
                 }
             case .rating:
-                StarsView(value: Int(value?.numberValue ?? 0), max: field.max ?? 5) { star in
+                StarsView(value: value?.stars ?? 0, max: field.starCount) { star in
                     onChange(star.map { .number(Double($0)) })
                 }
                 .padding(.horizontal, 8)

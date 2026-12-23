@@ -451,7 +451,7 @@ enum CellDrawing {
                 let boxEnd = checkbox(isOn: isOn, x: x, midY: midY).maxX
                 end = text(isOn ? String(localized: "Checked") : String(localized: "Unchecked"), font: bodySemibold, color: .labelColor, x: boxEnd + 6, midY: midY, maxX: maxX)
             case .rating:
-                end = stars(Int(Double(value) ?? 0), max: field.max ?? 5, size: starSize, x: x, midY: midY).last?.maxX ?? x
+                end = stars(PropertyValue.stars(Double(value)), max: field.starCount, size: starSize, x: x, midY: midY).last?.maxX ?? x
             default:
                 end = text(value, font: bodySemibold, color: .labelColor, x: x, midY: midY, maxX: maxX)
             }
@@ -486,7 +486,7 @@ enum CellDrawing {
             }
             return position - 4
         case .rating:
-            return stars(Int(value.numberValue ?? 0), max: field.max ?? 5, size: starSize, x: x, midY: midY).last?.maxX ?? x
+            return stars(value.stars, max: field.starCount, size: starSize, x: x, midY: midY).last?.maxX ?? x
         case .checkbox:
             return checkbox(isOn: value.boolValue == true, x: x, midY: midY).maxX
         case .date:

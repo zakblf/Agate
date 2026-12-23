@@ -487,7 +487,7 @@ struct CLIAgent: Sendable {
         /// The service did not answer, and Claude Code tries again. With no
         /// status, it was not even reached.
         private mutating func retry(_ event: ToolValue) -> [Update] {
-            let attempt = Int(event["attempt"]?.number ?? 1)
+            let attempt = event["attempt"]?.number.flatMap(Int.init(exactly:)) ?? 1
             guard event["error_status"]?.number == nil else {
                 return [.waiting(String(localized: "The service is busy. Trying again (\(attempt))…"))]
             }

@@ -427,9 +427,7 @@ public enum WebSaveImporter {
             default: number = nil
             }
             guard let number, number.isFinite else { return nil }
-            let range = FieldDefinition.starCounts
-            let top = Swift.min(Swift.max(field.max ?? 5, range.lowerBound), range.upperBound)
-            let stars = Swift.min(Int(number.rounded()), top)
+            let stars = Swift.min(PropertyValue.stars(number.rounded()), field.starCount)
             return stars >= 1 ? .number(Double(stars)) : nil
         case .date:
             guard let text = value.text?.trimmingCharacters(in: .whitespaces), let date = DateParsing.parse(text) else { return nil }
@@ -556,7 +554,7 @@ public struct WebExtensionConfig: Sendable, Hashable, Codable {
                 return Field(
                     id: field.id, name: field.name, type: field.type, options: options,
                     colors: colors?.isEmpty == false ? colors : nil,
-                    max: field.type == .rating ? (field.max ?? 5) : nil,
+                    max: field.type == .rating ? field.starCount : nil,
                     default: defaults[field.id].flatMap { WebValue($0) })
             }
             return Base(

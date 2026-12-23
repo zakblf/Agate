@@ -290,8 +290,8 @@ struct TemplateValue: View {
                 Button("Day of Creation") { value = .text(Self.today) }
             }
         case .rating:
-            let current = value?.numberValue.map { Int($0) } ?? 0
-            let most = max(field.max ?? 5, 1)
+            let current = value?.stars ?? 0
+            let most = field.starCount
             menu(current == 0 ? nil : String(repeating: "★", count: current) + String(repeating: "☆", count: max(0, most - current))) {
                 Button("Empty") { value = nil }
                 ForEach(1...most, id: \.self) { stars in

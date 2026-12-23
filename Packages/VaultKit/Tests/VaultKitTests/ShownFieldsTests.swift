@@ -16,6 +16,15 @@ struct ShownFieldsTests {
         #expect(types == [.multiSelect, .checkbox, .number, .text, .text])
     }
 
+    @Test func aRatingIsAlwaysAFewStars() {
+        // What a note, or a page saved from the web, can hold.
+        let numbers = ["nan", "inf", "-inf", "1e30", "-3", "3.9", "4", "words"]
+        #expect(numbers.map { PropertyValue.text($0).stars } == [0, 0, 0, 10, 0, 3, 4, 0])
+        #expect(ViewEngine.typedValue("nan", for: FieldDefinition(id: "n", name: "N", type: .number)) == .text("nan"))
+        func count(_ max: Int?) -> Int { FieldDefinition(id: "r", name: "R", type: .rating, max: max).starCount }
+        #expect([nil, 0, -4, 7, 1_000_000].map(count) == [5, 1, 1, 7, 10])
+    }
+
     @Test func aBlankValueShowsAsEmpty() {
         #expect(PropertyValue.isBlank(nil) && PropertyValue.isBlank(.null) && PropertyValue.isBlank(.text("  ")) && PropertyValue.isBlank(.list([])))
         #expect(!PropertyValue.isBlank(.bool(false)) && !PropertyValue.isBlank(.number(0)) && !PropertyValue.isBlank(.raw("a: 1")))

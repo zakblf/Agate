@@ -491,7 +491,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             guard let cell = table.view(atColumn: column, row: row, makeIfNecessary: false) as? GridCell,
                   let star = cell.star(at: cell.convert(point, from: table))
             else { return }
-            let current = Int(ViewEngine.value(of: item, field: field.id)?.numberValue ?? 0)
+            let current = ViewEngine.value(of: item, field: field.id)?.stars ?? 0
             set(star == current ? nil : .number(Double(star)), field: field, item: item)
         default:
             edit(item, field: field, row: row, column: column, caret: point)
@@ -1243,7 +1243,7 @@ final class GridCell: NSView, DrawsLinks {
         let value = ViewEngine.value(of: item, field: field.id)
         if field.type == .rating, editable || value != nil {
             // An editable rating shows its empty stars, to be clicked.
-            let rects = CellDrawing.stars(Int(value?.numberValue ?? 0), max: field.max ?? 5, size: CellDrawing.starSize, x: x, midY: midY)
+            let rects = CellDrawing.stars(value?.stars ?? 0, max: field.starCount, size: CellDrawing.starSize, x: x, midY: midY)
             if editable { starRects = rects }
             return
         }

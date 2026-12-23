@@ -349,7 +349,7 @@ struct FieldValueView: View {
                 }
             }
         case .rating:
-            StarsView(value: Int(value.numberValue ?? 0), max: field.max ?? 5, size: 11)
+            StarsView(value: value.stars, max: field.starCount, size: 11)
         case .checkbox:
             CheckBox(isOn: value.boolValue == true, size: 14)
         case .date:

@@ -215,73 +215,82 @@ public enum VaultConverter {
         }
 
         var titles: [String: Int] = [:]
-        for base in chosen {
-            guard let folder = folderOf[base.planned.id] else { continue }
-            try FileIO.createDirectory(folder)
-            // The fields made of single values, whose one-value lists the
-            // notes now write as that value.
-            let singleValued = Set(base.planned.fields.filter { $0.type != .multiSelect && $0.id.lowercased() != "tags" }.map(\.id))
-            for note in analysis.notes where note.folder == base.planned.id {
-                for media in note.media { _ = try place(media, for: base.planned.id) }
-                let converted = note.converted(isJournal: base.planned.isJournal, singleValued: singleValued) { media in
-                    guard let spot = placed[media] else { return nil }
-                    return (spot.name, spot.folder == base.planned.id)
-                }
-                report.linksRewritten += converted.linksRewritten
-                if converted.addedTags { report.notesTagged += 1 }
-                let target = uniqueURL(in: folder, name: note.url.lastPathComponent)
-                if converted.changed {
-                    try FileIO.write(converted.text, to: target)
-                } else {
-                    try FileManager.default.copyItem(at: note.url, to: target)
-                }
-                titles[note.title.lowercased(), default: 0] += 1
-                report.notes += 1
-                advance()
-            }
-            for media in base.media where !referenced.contains(media) {
-                guard let source = analysis.mediaURL(media) else { continue }
-                try FileManager.default.copyItem(at: source, to: uniqueURL(in: folder, name: source.lastPathComponent))
-                report.files += 1
-                advance()
-            }
-        }
-
-        // A file a note names but the source lacks is not copied: done all the same.
-        if done < total { progress?(total, total) }
-
-        // The bases' settings: fields, views, templates.
         var unused = analysis.templates
-        var config = try store.vaultConfig()
-        for base in chosen {
-            guard let folder = folderOf[base.planned.id], let name = nameOf[base.planned.id] else { continue }
-            var baseConfig = VaultImporter.config(for: ImportCandidate(
-                id: name, name: name, itemCount: base.planned.noteCount, fields: base.planned.fields, sourcePath: name))
-            baseConfig.color = base.planned.color
-            // A base Obsidian already shows gets its views, not the default ones.
-            let views = analysis.views(for: base)
-            if !views.isEmpty { baseConfig.views = [] }
-            let templates = analysis.templates(for: base)
-            unused.removeAll { used in templates.contains { $0.url == used.url } }
-            baseConfig.templates = templates.map { NamedTemplate(name: $0.name, text: $0.text) }
-            report.templates += templates.count
-            for view in views {
-                var view = view
-                view.id = freeViewID(view.id, in: baseConfig.views)
-                baseConfig.views.append(view)
-                report.views += 1
+        // The folders are the import's own: were a file not to be read, or
+        // the disk full, none stays behind, half filled.
+        var made: [URL] = []
+        do {
+            for base in chosen {
+                guard let folder = folderOf[base.planned.id] else { continue }
+                try FileIO.createDirectory(folder)
+                made.append(folder)
+                // The fields made of single values, whose one-value lists the
+                // notes now write as that value.
+                let singleValued = Set(base.planned.fields.filter { $0.type != .multiSelect && $0.id.lowercased() != "tags" }.map(\.id))
+                for note in analysis.notes where note.folder == base.planned.id {
+                    for media in note.media { _ = try place(media, for: base.planned.id) }
+                    let converted = note.converted(isJournal: base.planned.isJournal, singleValued: singleValued) { media in
+                        guard let spot = placed[media] else { return nil }
+                        return (spot.name, spot.folder == base.planned.id)
+                    }
+                    report.linksRewritten += converted.linksRewritten
+                    if converted.addedTags { report.notesTagged += 1 }
+                    let target = uniqueURL(in: folder, name: note.url.lastPathComponent)
+                    if converted.changed {
+                        try FileIO.write(converted.text, to: target)
+                    } else {
+                        try FileManager.default.copyItem(at: note.url, to: target)
+                    }
+                    titles[note.title.lowercased(), default: 0] += 1
+                    report.notes += 1
+                    advance()
+                }
+                for media in base.media where !referenced.contains(media) {
+                    guard let source = analysis.mediaURL(media) else { continue }
+                    try FileManager.default.copyItem(at: source, to: uniqueURL(in: folder, name: source.lastPathComponent))
+                    report.files += 1
+                    advance()
+                }
             }
-            try store.saveBaseConfig(baseConfig, at: folder)
-            if let category = base.planned.category {
-                config.addCategory(category)
-                let existing = config.categories.first { $0.name.lowercased() == category.lowercased() }?.name ?? category
-                config.add(base: name, to: existing)
-            } else if !config.baseOrder.contains(name) {
-                config.baseOrder.append(name)
+
+            // A file a note names but the source lacks is not copied: done all the same.
+            if done < total { progress?(total, total) }
+
+            // The bases' settings: fields, views, templates.
+            var config = try store.vaultConfig()
+            for base in chosen {
+                guard let folder = folderOf[base.planned.id], let name = nameOf[base.planned.id] else { continue }
+                var baseConfig = VaultImporter.config(for: ImportCandidate(
+                    id: name, name: name, itemCount: base.planned.noteCount, fields: base.planned.fields, sourcePath: name))
+                baseConfig.color = base.planned.color
+                // A base Obsidian already shows gets its views, not the default ones.
+                let views = analysis.views(for: base)
+                if !views.isEmpty { baseConfig.views = [] }
+                let templates = analysis.templates(for: base)
+                unused.removeAll { used in templates.contains { $0.url == used.url } }
+                baseConfig.templates = templates.map { NamedTemplate(name: $0.name, text: $0.text) }
+                report.templates += templates.count
+                for view in views {
+                    var view = view
+                    view.id = freeViewID(view.id, in: baseConfig.views)
+                    baseConfig.views.append(view)
+                    report.views += 1
+                }
+                try store.saveBaseConfig(baseConfig, at: folder)
+                if let category = base.planned.category {
+                    config.addCategory(category)
+                    let existing = config.categories.first { $0.name.lowercased() == category.lowercased() }?.name ?? category
+                    config.add(base: name, to: existing)
+                } else if !config.baseOrder.contains(name) {
+                    config.baseOrder.append(name)
+                }
+                report.bases.append(name)
             }
-            report.bases.append(name)
+            try store.saveVaultConfig(config)
+        } catch {
+            for folder in made { try? FileManager.default.removeItem(at: folder) }
+            throw error
         }
-        try store.saveVaultConfig(config)
 
         report.skipped = analysis.skipped(referenced: referenced)
         report.unusedTemplates = unused.map(\.name)

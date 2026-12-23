@@ -285,7 +285,7 @@ public enum ViewEngine {
     public static func typedValue(_ text: String, for field: FieldDefinition) -> PropertyValue {
         switch field.type {
         case .number, .rating:
-            if let n = Double(text.replacingOccurrences(of: ",", with: ".")) { return .number(n) }
+            if let n = Double(text.replacingOccurrences(of: ",", with: ".")), n.isFinite { return .number(n) }
         case .checkbox:
             return .bool(["true", "oui", "yes", "1", "x"].contains(text.lowercased()))
         case .multiSelect:
