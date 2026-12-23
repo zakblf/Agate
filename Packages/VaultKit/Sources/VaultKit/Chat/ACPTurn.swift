@@ -218,10 +218,15 @@ public struct ACPTurn: Sendable {
         }
     }
 
+    /// In the vault, and in none of its hidden folders but the images':
+    /// not Agate's settings, nor another app's, which may start commands.
     private func isInside(_ path: String) -> Bool {
         let root = folder.standardizedFileURL.resolvingSymlinksInPath().path
         let place = URL(filePath: path, relativeTo: folder).standardizedFileURL.resolvingSymlinksInPath().path
-        return place.hasPrefix(root + "/") && !place.hasPrefix(root + "/.agate")
+        guard place.hasPrefix(root + "/") else { return false }
+        return place.dropFirst(root.count).split(separator: "/").allSatisfy {
+            !$0.hasPrefix(".") || $0 == VaultLayout.assetsDirectory
+        }
     }
 
     private mutating func deny(_ paths: [String]) {
