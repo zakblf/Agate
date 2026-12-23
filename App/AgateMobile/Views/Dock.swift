@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultKit
 
 /// The bar over every page: Home, Search and Chat on one glass, their
 /// symbols alone, and beside it the + that makes something new. The glass is
