@@ -3,6 +3,8 @@ import VaultKit
 
 /// Where a tab's navigation stack can go.
 enum Route: Hashable {
+    /// The vault's recent notes.
+    case recent
     case base(String)
     case note(String)
 }
@@ -27,6 +29,7 @@ extension View {
     func agateDestinations() -> some View {
         navigationDestination(for: Route.self) { route in
             switch route {
+            case .recent: RecentScreen()
             case .base(let id): BaseScreen(baseID: id)
             case .note(let path): NoteScreen(path: path)
             }
@@ -34,8 +37,8 @@ extension View {
     }
 }
 
-/// Home, titled with the vault's name: the favorite bases as folders,
-/// then the recent notes on a wall, as on the Mac.
+/// Home, titled with the vault's name: the last notes in a row, then every
+/// base as a folder.
 struct HomeTab: View {
     @Environment(MobileModel.self) private var model
     @Bindable var router: Router
@@ -57,11 +60,9 @@ struct HomeTab: View {
     }
 }
 
-/// Home's page, apart from its navigation: search shows it blurred
-/// behind its results.
-struct HomePage: View {
+private struct HomePage: View {
     @Environment(MobileModel.self) private var model
-    @State private var kind = WallKind.all
+    @State private var width: CGFloat = 402
 
     var body: some View {
         let prefs = model.homePrefs
@@ -79,23 +80,17 @@ struct HomePage: View {
                         model.showsSettings = true
                     }
                 }
-                .padding(.leading, Theme.margin + 4)
+                .padding(.leading, HomeLook.inset)
                 .padding(.trailing, Theme.barMargin)
                 SyncIndicator()
-                    .padding(.horizontal, Theme.margin + 4)
+                    .padding(.horizontal, HomeLook.inset)
                     .padding(.top, 10)
-                VStack(alignment: .leading, spacing: 0) {
-                    if !model.favoriteBases.isEmpty {
-                        heading(String(localized: "Favorites"))
-                        HomeFolders()
-                            .padding(.bottom, 30)
-                    }
+                VStack(alignment: .leading, spacing: 26) {
                     if prefs.showsRecent {
-                        heading(String(localized: "Recent"))
-                        HomeKindTabs(kind: $kind)
-                            .padding(.bottom, 14)
-                        recent(prefs)
+                        HomeRecent(prefs: prefs)
+                            .transition(.opacity)
                     }
+                    HomeBases(columns: prefs.folderColumns, width: width - HomeLook.inset * 2)
                 }
                 .padding(.top, 18)
                 .padding(.bottom, 24)
@@ -104,104 +99,13 @@ struct HomePage: View {
             }
         }
         .background(Theme.page)
-    }
-
-    private func heading(_ title: String) -> some View {
-        Text(title)
-            .font(.title3.weight(.semibold))
-            .padding(.horizontal, Theme.margin + 4)
-            .padding(.bottom, 12)
-    }
-
-    @ViewBuilder
-    private func recent(_ prefs: HomePrefs) -> some View {
-        if model.recentItems.isEmpty, model.isIndexing {
-            // Still reading the vault: saying it is empty would be wrong.
-            HomeSkeleton()
-        } else if model.recentItems.isEmpty {
-            Group {
-                if model.allBases.isEmpty {
-                    EmptyState(
-                        systemImage: "square.stack",
-                        message: String(localized: "No bases yet. Create one in the Bases tab."))
-                } else {
-                    EmptyState(
-                        systemImage: "doc",
-                        message: String(localized: "No notes yet. Open a base and tap +."))
-                }
-            }
-            .padding(.top, 24)
-        } else {
-            HomeWall(kind: kind, prefs: prefs)
-                .padding(.horizontal, Theme.margin)
-                .transition(.opacity)
-        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 
-/// The kinds of notes the wall shows, as a base's views: tabs on one
-/// glass capsule, the open one on a lighter capsule.
-private struct HomeKindTabs: View {
-    @Binding var kind: WallKind
-    @Namespace private var namespace
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            GlassTabs {
-                ForEach(WallKind.allCases, id: \.self) { item in
-                    CapsuleTab(title: item.title, icon: .symbol(item.symbol), isSelected: item == kind, namespace: namespace) {
-                        // The spring the views move on.
-                        withAnimation(Theme.motion) { kind = item }
-                    }
-                }
-            }
-            .padding(.horizontal, Theme.margin)
-            .padding(.vertical, 4)
-        }
-        .scrollClipDisabled()
-    }
-}
-
-/// The shape Home's notes take once they are read, in gray, while a vault
-/// is read for the first time: two columns of cards. It shows only after
-/// a moment, so a quick read does not flash it, and breathes slowly unless
-/// motion is reduced.
-private struct HomeSkeleton: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isShown = false
-    @State private var isDim = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            column([150, 210, 120])
-            column([220, 130, 180])
-        }
-        .padding(.horizontal, Theme.margin)
-        .opacity(isShown ? (isDim ? 0.55 : 1) : 0)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading recent notes")
-        .task {
-            try? await Task.sleep(for: .milliseconds(150))
-            withAnimation(Theme.motion) { isShown = true }
-            guard !reduceMotion else { return }
-            // One finite animation at a time, not `repeatForever`: a
-            // transition waits for the animations under it to end (see the
-            // Mac's HomeSkeleton).
-            while !Task.isCancelled {
-                withAnimation(.easeInOut(duration: 0.9)) { isDim.toggle() }
-                try? await Task.sleep(for: .milliseconds(900))
-            }
-        }
-        .transition(.opacity)
-    }
-
-    private func column(_ heights: [CGFloat]) -> some View {
-        VStack(spacing: 12) {
-            ForEach(Array(heights.enumerated()), id: \.offset) { _, height in
-                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .fill(Theme.fill)
-                    .frame(height: height)
-            }
-        }
-    }
+/// What Home's sections share.
+enum HomeLook {
+    /// From the screen's edges to the titles, the folders and the cards.
+    static let inset: CGFloat = Theme.margin + 4
+    static let title = Font.title3.weight(.semibold)
 }

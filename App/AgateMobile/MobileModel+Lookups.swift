@@ -113,6 +113,15 @@ extension MobileModel {
         }
     }
 
+    /// Puts a dragged favorite before another, or last.
+    func placeFavorite(_ id: String, before other: String?) async {
+        await updateVaultConfig { config in
+            config.favorites.removeAll { $0 == id }
+            let index = other.flatMap { config.favorites.firstIndex(of: $0) } ?? config.favorites.endIndex
+            config.favorites.insert(id, at: index)
+        }
+    }
+
     /// Changes `vault.json` as it is on disk, on the write queue in the
     /// order changed, and keeps what was written: two quick changes keep
     /// each other.

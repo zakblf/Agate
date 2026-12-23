@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// The bar over every page: Home, Bases, Chat and Search on one glass. That
-/// glass is what opens: it grows into the chat's panel, and narrows to the
-/// search field, whose keys part from it. Our own rather than the system's,
-/// whose glass can do neither. While AI is off, it is as the system's: Home
-/// and Bases on the left, and Search alone on the right, the glass that
-/// opens.
+/// The bar over every page: Home, Search and Chat on one glass, their
+/// symbols alone, and beside it the + that makes something new. The glass is
+/// what opens: it grows into the chat's panel, and narrows to the search
+/// field, whose keys part from it. Our own rather than the system's, whose
+/// glass can do neither. While AI is off, Home and Search share it.
 struct Dock: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -24,9 +23,6 @@ struct Dock: View {
     /// The system's bar: its height, and its distance to the screen's edges.
     private static let height: CGFloat = 60
     private static let inset: CGFloat = 21
-    /// Home and Bases on their own, and Search by itself, as the system's.
-    private static let pairWidth: CGFloat = 188
-    private static let circle: CGFloat = 62
     /// What a page leaves it at the bottom, and what the results leave the
     /// search row.
     static let room: CGFloat = 49
@@ -37,8 +33,6 @@ struct Dock: View {
 
     var body: some View {
         let isChatting = model.showsChat
-        let hasChat = AISettings.shared.isOn
-        let isSplit = !hasChat && !isSearching && !isChatting
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let screen = proxy.size.height + insets.top + insets.bottom
@@ -47,7 +41,7 @@ struct Dock: View {
             let half = (screen * 0.53).rounded()
             let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
             let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
-                : isSearching ? Theme.buttonSize : isSplit ? Self.circle : Self.height
+                : isSearching ? Theme.buttonSize : Self.height
             let glass = RoundedRectangle(cornerRadius: isChatting ? Self.panelRadius : height / 2, style: .continuous)
             // The whole screen: past the safe area, a taller panel would move
             // up by what it lacks there.
@@ -57,7 +51,7 @@ struct Dock: View {
                     if isSearching {
                         SearchListPanel(search: search)
                     }
-                    HStack(spacing: 8) {
+                    HStack(alignment: .bottom, spacing: 8) {
                         ZStack(alignment: .bottom) {
                             if isChatting {
                                 ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
@@ -68,12 +62,6 @@ struct Dock: View {
                             } else if isSearching {
                                 SearchField(search: search, shapes: shapes)
                                     .frame(height: Theme.buttonSize)
-                                    // From the circle, it is there at once.
-                                    .transition(hasChat ? Self.relay : .opacity.animation(Theme.quick))
-                            } else if isSplit {
-                                item("Search", "magnifyingglass", tab: .search, isAlone: true)
-                                    .frame(width: Self.circle, height: Self.circle)
-                                    .frame(maxWidth: .infinity, alignment: .trailing)
                                     .transition(Self.relay)
                             } else {
                                 tabs
@@ -90,23 +78,16 @@ struct Dock: View {
                         .clipShape(glass)
                         .contentShape(glass)
                         .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
-                        // From the right alone to the whole width.
-                        .padding(.leading, isSplit ? proxy.size.width - Self.inset * 2 - Self.circle : 0)
                         if isSearching {
                             HStack(spacing: 8) {
                                 SearchKeys(search: search, close: closeSearch)
                             }
                             .geometryGroup()
                             .transition(Self.keys)
-                        }
-                    }
-                    .background(alignment: .leading) {
-                        if isSplit {
-                            pages
-                                .frame(width: Self.pairWidth)
-                                .glassEffect(.regular.interactive(), in: .capsule)
+                        } else if !isChatting {
+                            NewButton(size: Self.height)
                                 .geometryGroup()
-                                .transition(.asymmetric(insertion: .opacity.animation(Self.late), removal: Self.atOnce))
+                                .transition(Self.keys)
                         }
                     }
                 }
@@ -141,8 +122,8 @@ struct Dock: View {
         insertion: .opacity.animation(late),
         removal: .opacity.animation(Theme.quick))
 
-    /// The search row's keys: out of the field once it is there, and gone
-    /// before it closes.
+    /// What stands beside the glass, the search row's keys or the +: out of
+    /// it once it is there, and gone before it changes.
     private static let keys = AnyTransition.asymmetric(
         insertion: .offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity.animation(late)),
         removal: atOnce)
@@ -156,7 +137,7 @@ struct Dock: View {
     @ViewBuilder
     private func behind(isChatting: Bool) -> some View {
         if !isSearching {
-            // Almost gone behind the names on the bar.
+            // Almost gone behind the bar.
             LinearGradient(
                 stops: [.init(color: Theme.page.opacity(0), location: 0), .init(color: Theme.page.opacity(0.85), location: 0.5),
                         .init(color: Theme.page.opacity(0.95), location: 1)],
@@ -189,69 +170,44 @@ struct Dock: View {
     }
 
     private var tabs: some View {
-        bar {
-            item("Home", "house.fill", tab: .home)
-            item("Bases", "square.stack.3d.up.fill", tab: .bases)
-            button("Chat", "sparkles", isOn: false) { model.showsChat = true }
-            item("Search", "magnifyingglass", tab: .search)
+        HStack(spacing: 0) {
+            // Lit on Home alone: elsewhere, it is the way back to it.
+            item("Home", "house", isOn: model.tab == .home && model.router?.path.isEmpty != false) { pick(.home) }
+            item("Search", "magnifyingglass", isOn: model.tab == .search) { pick(.search) }
+            if AISettings.shared.isOn {
+                item("Chat", "sparkles", isOn: false) { model.showsChat = true }
+            }
         }
-    }
-
-    /// The bar's left, while AI is off.
-    private var pages: some View {
-        // Closer to each other, as the system's.
-        bar(spacing: -8) {
-            item("Home", "house.fill", tab: .home)
-            item("Bases", "square.stack.3d.up.fill", tab: .bases)
-        }
-    }
-
-    private func bar(spacing: CGFloat = 0, @ViewBuilder _ items: () -> some View) -> some View {
-        HStack(spacing: spacing, content: items)
-            .padding(4)
-            .frame(height: Self.height)
-            .animation(motion, value: model.tab)
-            .accessibilityElement(children: .contain)
-            .accessibilityAddTraits(.isTabBar)
+        .padding(4)
+        .frame(height: Self.height)
+        .animation(motion, value: model.tab)
+        .animation(Theme.quick, value: model.router?.path.isEmpty)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
     }
 
     private func item(
-        _ title: LocalizedStringKey, _ symbol: String, tab: AppTab, isAlone: Bool = false
+        _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, action: @escaping () -> Void
     ) -> some View {
-        button(title, symbol, isOn: !isAlone && model.tab == tab, isAlone: isAlone) { pick(tab) }
-    }
-
-    /// `isAlone`: a symbol on a glass of its own, without its name.
-    private func button(
-        _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, isAlone: Bool = false, action: @escaping () -> Void
-    ) -> some View {
-        // Smaller when four share the bar.
-        let isSmall = AISettings.shared.isOn
-        return Button(action: action) {
-            VStack(spacing: isSmall ? 2 : 5) {
-                Image(systemName: symbol)
-                    .font(.system(size: isAlone ? 24 : isSmall ? 19 : 23, weight: .medium))
-                    .frame(height: isSmall ? 24 : 21)
-                    // The magnifier goes to the head of the field, the
-                    // sparkles to the stone.
-                    .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
-                if !isAlone {
-                    Text(title)
-                        .font(.system(size: 10, weight: .semibold))
-                        .lineLimit(1)
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 21, weight: .medium))
+                .symbolVariant(isOn && symbol == "house" ? .fill : .none)
+                // The magnifier goes to the head of the field, the sparkles
+                // to the stone.
+                .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
+                .foregroundStyle(Color.primary)
+                // Flat: glass would keep them bright as they fade.
+                .compositingGroup()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    if isOn {
+                        ChosenCapsule()
+                            .matchedGeometryEffect(id: "chosen", in: shapes)
+                            .transition(.opacity)
+                    }
                 }
-            }
-            .foregroundStyle(Color.primary)
-            // Flat: glass would keep them bright as they fade.
-            .compositingGroup()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if isOn {
-                    ChosenCapsule()
-                        .matchedGeometryEffect(id: "chosen", in: shapes)
-                }
-            }
-            .contentShape(.capsule)
+                .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(title))
@@ -261,12 +217,83 @@ struct Dock: View {
     }
 }
 
-extension View {
-    /// A page that ends over the bar. The system's own bar stays away.
-    func overDock(_ room: CGFloat) -> some View {
-        toolbarVisibility(.hidden, for: .tabBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: room)
+/// The + beside the bar: a note in the base shown, or in that of the note
+/// shown, with its templates in a menu when there are several; a base or a
+/// collection elsewhere.
+private struct NewButton: View {
+    @Environment(MobileModel.self) private var model
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let base {
+                let templates = model.config(of: base)?.templates ?? []
+                if templates.count > 1 {
+                    // A tap uses the default template; holding offers the
+                    // others.
+                    Menu {
+                        ForEach(templates) { template in
+                            Button(template.name, systemImage: "doc.text") {
+                                Task { await model.newNote(in: base, templateID: template.id) }
+                            }
+                        }
+                    } label: {
+                        glass
+                    } primaryAction: {
+                        Task { await model.newNote(in: base) }
+                    }
+                    .accessibilityLabel("New Note")
+                } else {
+                    Button {
+                        Task { await model.newNote(in: base) }
+                    } label: {
+                        glass
+                    }
+                    .accessibilityLabel("New Note")
+                }
+            } else {
+                Menu {
+                    Button("New Collection", systemImage: "rectangle.stack.badge.plus") { model.basePrompt = .newCollection }
+                    Button("New Base", systemImage: "square.stack.3d.up") { model.basePrompt = .newBase }
+                } label: {
+                    glass
+                }
+                .accessibilityLabel("New")
             }
+        }
+        // The last one nearest to the finger.
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .disabled(isLocked)
+        .opacity(isLocked ? 0.4 : 1)
+    }
+
+    /// The base shown, or that of the note shown.
+    private var base: SidebarNode? {
+        switch model.router?.path.last {
+        case .base(let id): model.node(id: id)
+        case .note(let path): model.node(id: (model.movedPath(path) as NSString).deletingLastPathComponent)
+        case .recent, nil: nil
+        }
+    }
+
+    private var isLocked: Bool { base.map { !model.canOpen($0) } ?? false }
+
+    private var glass: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 23, weight: .medium))
+            .foregroundStyle(Theme.onAccent)
+            .frame(width: size, height: size)
+            .glassEffect(.regular.tint(Theme.accent).interactive(), in: .circle)
+            .contentShape(.circle)
+    }
+}
+
+extension View {
+    /// A page that ends over the bar.
+    func overDock(_ room: CGFloat) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: room)
+        }
     }
 }

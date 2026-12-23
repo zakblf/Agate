@@ -3,12 +3,10 @@ import VaultKit
 
 enum AppTab: Hashable {
     case home
-    case bases
     case search
 }
 
-/// The welcome screen until a vault is open, then its pages over one bar:
-/// Home, Bases, Chat and Search. A note is made in its base, from the base's +.
+/// The welcome screen until a vault is open, then its pages over one bar.
 struct RootView: View {
     @Environment(MobileModel.self) private var model
 
@@ -95,10 +93,7 @@ struct RootView: View {
 /// page it was opened from; the chat is a panel that grows from the bar.
 private struct MainTabs: View {
     @Environment(MobileModel.self) private var model
-    /// The page in front, or behind search.
-    @State private var page = SnapshotMode.basesPath.isEmpty ? AppTab.home : .bases
-    @State private var home = Router()
-    @State private var bases = Router(path: SnapshotMode.basesPath)
+    @State private var home = Router(path: SnapshotMode.path)
     @State private var found = Router()
     @State private var search = SearchQuery()
     /// What the keyboard covers of the screen.
@@ -119,21 +114,15 @@ private struct MainTabs: View {
         ZStack {
             Theme.page
                 .ignoresSafeArea()
-            TabView(selection: $page) {
-                Tab("Home", systemImage: "house", value: AppTab.home) {
-                    HomeTab(router: home).overDock(pageRoom)
-                }
-                Tab("Bases", systemImage: "square.stack.3d.up", value: AppTab.bases) {
-                    BasesTab(router: bases).overDock(pageRoom)
-                }
-            }
-            .blur(radius: isSearch ? 20 : 0)
-            .ignoresSafeArea(isCovered || isPageStill ? .keyboard : [], edges: .bottom)
-            // Without it, the page jumps by the height of the status bar as
-            // a keyboard leaves.
-            .geometryGroup()
-            .allowsHitTesting(!isCovered)
-            .accessibilityHidden(isCovered)
+            HomeTab(router: home)
+                .overDock(pageRoom)
+                .blur(radius: isSearch ? 20 : 0)
+                .ignoresSafeArea(isCovered || isPageStill ? .keyboard : [], edges: .bottom)
+                // Without it, the page jumps by the height of the status
+                // bar as a keyboard leaves.
+                .geometryGroup()
+                .allowsHitTesting(!isCovered)
+                .accessibilityHidden(isCovered)
             if isSearch || keepsResults {
                 SearchTab(search: search, router: found)
                     .overDock(isListing ? Dock.searchRoom + keyboard : room)
@@ -145,7 +134,7 @@ private struct MainTabs: View {
                     .transition(.opacity)
             }
             Dock(isSearching: isSearch && isListing, search: search, pick: pick) {
-                model.tab = page
+                model.tab = .home
             }
         }
         .animation(Theme.motion, value: isSearch)
@@ -156,11 +145,8 @@ private struct MainTabs: View {
         .task(id: isListing) { await follow(isListing, $isFoundStill) }
         .task(id: isSearch) { await follow(isSearch, $keepsResults) }
         .onChange(of: model.tab, initial: true) { _, tab in
-            if tab != .search {
-                page = tab
-                // For the next time, unless a note is open over the results.
-                search.opensKeyboard = found.path.isEmpty
-            }
+            // For the next time, unless a note is open over the results.
+            if tab != .search { search.opensKeyboard = found.path.isEmpty }
             model.router = router(of: tab)
         }
         .onChange(of: AISettings.shared.isOn) { _, isOn in
@@ -184,18 +170,15 @@ private struct MainTabs: View {
     private func router(of tab: AppTab) -> Router {
         switch tab {
         case .home: home
-        case .bases: bases
         case .search: found
         }
     }
 
-    /// The tab in front, picked again, goes back to its first page.
+    /// Home is always its first page: it is the way back from anywhere.
+    /// Search, picked again over a note, goes back to its results.
     private func pick(_ tab: AppTab) {
-        if tab == model.tab {
-            router(of: tab).path = []
-        } else {
-            model.tab = tab
-        }
+        if tab == .home || tab == model.tab { router(of: tab).path = [] }
+        model.tab = tab
     }
 }
 

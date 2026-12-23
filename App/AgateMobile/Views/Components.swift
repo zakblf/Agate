@@ -626,10 +626,12 @@ struct SyncIndicator: View {
 /// note's path or `base:` and a base's id.
 struct MoveDrop: DropDelegate {
     @Binding var isTargeted: Bool
+    /// Whether what is dragged can land here: if not, the view stays unlit.
+    var accepts: @MainActor () -> Bool = { true }
     let perform: @MainActor @Sendable (String) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.plainText])
+        info.hasItemsConforming(to: [.plainText]) && accepts()
     }
 
     func dropEntered(info: DropInfo) {

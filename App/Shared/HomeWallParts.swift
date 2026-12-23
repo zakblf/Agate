@@ -54,6 +54,8 @@ enum WallKind: String, CaseIterable {
 struct HomePrefs: Codable, Equatable {
     /// The wall's columns on the Mac; an iPhone's wall has two.
     var columns = 5
+    /// The columns of an iPhone's folders: two or three.
+    var folderColumns = 2
     #if os(iOS)
     var spacing: Double = 12
     #else
@@ -76,6 +78,7 @@ struct HomePrefs: Codable, Equatable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let start = HomePrefs()
         columns = try values.decodeIfPresent(Int.self, forKey: .columns) ?? start.columns
+        folderColumns = try values.decodeIfPresent(Int.self, forKey: .folderColumns) ?? start.folderColumns
         spacing = try values.decodeIfPresent(Double.self, forKey: .spacing) ?? start.spacing
         showsFavorites = try values.decodeIfPresent(Bool.self, forKey: .showsFavorites) ?? start.showsFavorites
         showsRecent = try values.decodeIfPresent(Bool.self, forKey: .showsRecent) ?? start.showsRecent
@@ -335,11 +338,14 @@ struct WallPictureArt<Caption: View>: View {
 
 /// A note without a picture, as a page: its title, the start of its text
 /// or its checklist, then its base and date at the foot. As tall as what
-/// it holds, or as the wall makes it. Smaller type on iPhone.
+/// it holds, or as the wall makes it, unless it is cut to a card's height.
+/// Smaller type on iPhone.
 struct WallPageArt<Meta: View>: View {
     let item: BaseItem
     let prefs: HomePrefs
     let isCompact: Bool
+    /// Whether its text stops where the card does.
+    var isCut = false
     @ViewBuilder let meta: Meta
 
     var body: some View {
@@ -360,7 +366,7 @@ struct WallPageArt<Meta: View>: View {
             }
             if let rows {
                 VStack(alignment: .leading, spacing: 5) {
-                    ForEach(Array(rows.prefix(10).enumerated()), id: \.offset) { _, row in
+                    ForEach(Array(rows.prefix(isCut ? 4 : 10).enumerated()), id: \.offset) { _, row in
                         HStack(spacing: 8) {
                             Image(systemName: row.done ? "checkmark.circle.fill" : "circle")
                                 .foregroundStyle(Theme.tertiaryText)
@@ -378,7 +384,7 @@ struct WallPageArt<Meta: View>: View {
                     .lineSpacing(3)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(isCompact ? 6 : 8)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .fixedSize(horizontal: false, vertical: !isCut)
             }
             Spacer(minLength: 0)
             meta

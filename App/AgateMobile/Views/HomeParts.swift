@@ -1,9 +1,9 @@
 import SwiftUI
 import VaultKit
 
-// Home's favorites as folders and its wall of recent notes, as on the Mac:
-// the folders, the wall's layout, its cards and the settings are shared
-// (App/Shared); here, the iPhone's pictures, taps and settings sheet.
+// Home's recent notes, in a row on Home and on a wall of their own, and its
+// options. The wall's layout, the cards and the settings are shared with
+// the Mac (App/Shared); here, the iPhone's pictures and taps.
 
 extension MobileModel {
     /// The open vault's Home settings.
@@ -29,7 +29,13 @@ extension MobileModel {
     func homeLastNotes(_ node: SidebarNode) -> [BaseItem] {
         let read = loadedItems(of: node)
         let items = read.isEmpty ? recentItems.filter { homeBase(of: $0)?.id == node.id } : read
-        return Array(items.sorted { $0.modified > $1.modified }.prefix(3))
+        // One pass: Home asks it of every base on screen.
+        var last: [BaseItem] = []
+        for item in items where last.count < 3 || item.modified > last[2].modified {
+            last.insert(item, at: last.firstIndex { $0.modified < item.modified } ?? last.endIndex)
+            if last.count > 3 { last.removeLast() }
+        }
+        return last
     }
 
     /// The notes the wall shows for a kind: the last changed, or the last
@@ -45,121 +51,124 @@ extension MobileModel {
     }
 }
 
-// MARK: Favorites
+// MARK: Recent
 
-/// The favorite bases as folders, side by side, scrolling sideways.
-struct HomeFolders: View {
-    @Environment(MobileModel.self) private var model
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(model.favoriteBases) { node in
-                    HomeFolder(node: node)
-                }
-            }
-            .padding(.horizontal, Theme.margin + 4)
-        }
-        .scrollClipDisabled()
-    }
-}
-
-extension EnvironmentValues {
-    /// Whether a finger rests on a Home folder.
-    @Entry var isFolderPressed = false
-}
-
-/// A folder opens under the finger, as under the Mac's pointer.
-private struct FolderPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .environment(\.isFolderPressed, configuration.isPressed)
-    }
-}
-
-/// A favorite base as a folder, at seven tenths of the Mac's, its icon
-/// and name under it. A tap opens the base, or asks for its key.
-private struct HomeFolder: View {
+/// The last notes, side by side: their title opens them all.
+struct HomeRecent: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
-    let node: SidebarNode
+    let prefs: HomePrefs
+
+    static let cardSize = CGSize(width: 126, height: 160)
 
     var body: some View {
-        Button {
-            router.open(.base(node.id))
-        } label: {
-            HomeFolderLabel(node: node)
-        }
-        .buttonStyle(FolderPressStyle())
-        .accessibilityLabel(model.displayName(node))
-    }
-}
-
-private struct HomeFolderLabel: View {
-    @Environment(MobileModel.self) private var model
-    @Environment(\.isFolderPressed) private var isPressed
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let node: SidebarNode
-
-    private static let scale: CGFloat = 0.7
-
-    var body: some View {
-        let isOpen = model.canOpen(node)
-        let notes = isOpen ? model.homeLastNotes(node) : []
-        let size = FolderMetrics.size
-        VStack(alignment: .leading, spacing: 8) {
-            FavoriteFolderArt(count: isOpen ? String(model.noteCount(of: node)) : nil, isOpen: isPressed && !reduceMotion, cardIDs: notes.map(\.id)) { index in
-                HomeFolderCard(item: notes[index])
-            }
-            .animation(reduceMotion ? nil : FolderMetrics.spring, value: isPressed)
-            // No gap over the back's tab; drawn smaller than on the Mac.
-            .padding(.top, -FolderMetrics.topInset)
-            .scaleEffect(Self.scale, anchor: .topLeading)
-            .frame(width: size.width * Self.scale, height: (size.height - FolderMetrics.topInset) * Self.scale, alignment: .topLeading)
-            HStack(spacing: 5) {
-                if isOpen {
-                    BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 13)
-                } else {
-                    Image(systemName: "lock.fill")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.secondaryText)
+        let items = model.homeWallItems(.all).prefix(10)
+        // Nothing to say of a vault without notes: its bases do.
+        if !items.isEmpty || model.isIndexing {
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    router.open(.recent)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Recent")
+                            .font(HomeLook.title)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.tertiaryText)
+                    }
+                    .padding(.horizontal, HomeLook.inset)
+                    .padding(.vertical, 10)
+                    .contentShape(.rect)
+                    .padding(.vertical, -10)
                 }
-                Text(model.displayName(node))
-                    .lineLimit(1)
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                if items.isEmpty {
+                    HomeSkeleton(isRow: true)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 12) {
+                            ForEach(items) { item in
+                                HomeWallCard(item: item, prefs: cardPrefs, size: Self.cardSize)
+                            }
+                        }
+                        .padding(.horizontal, HomeLook.inset)
+                    }
+                    .scrollClipDisabled()
+                    .frame(height: Self.cardSize.height)
+                    .animation(Theme.motion, value: items.map(\.id))
+                    .animation(Theme.motion, value: prefs)
+                }
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.primary)
-            .frame(maxWidth: size.width * Self.scale, alignment: .leading)
-            .padding(.leading, 3)
         }
-        .contentShape(.rect)
+    }
+
+    /// Too narrow for a date beside the base's name.
+    private var cardPrefs: HomePrefs {
+        var prefs = prefs
+        prefs.showsDate = false
+        return prefs
     }
 }
 
-/// A note standing in a folder: its picture filling the card, or its
-/// title on its shape.
-private struct HomeFolderCard: View {
-    @Environment(MobileModel.self) private var model
-    let item: BaseItem
+/// The shape the notes take once they are read, in gray, while a vault is
+/// read for the first time: a row on Home, two columns on their page. It
+/// shows only after a moment, so a quick read does not flash it, and
+/// breathes slowly unless motion is reduced.
+struct HomeSkeleton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var isRow = false
+    @State private var isShown = false
+    @State private var isDim = false
 
     var body: some View {
-        let size = FolderMetrics.card
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        ZStack(alignment: .topLeading) {
-            // The page under the card's gray, so a card hides the ones
-            // behind it.
-            Theme.page
-            Theme.card
-            if let url = model.homeCoverURL(item) {
-                CoverImage(url: url, maxPixel: 300)
+        Group {
+            if isRow {
+                HStack(spacing: 12) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        card(HomeRecent.cardSize.height)
+                            .frame(width: HomeRecent.cardSize.width)
+                    }
+                }
+                .padding(.leading, HomeLook.inset)
+                // The last one leaves the screen, as the notes do.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
             } else {
-                FavoriteShape(title: item.title)
+                HStack(alignment: .top, spacing: 12) {
+                    column([150, 210, 120])
+                    column([220, 130, 180])
+                }
             }
         }
-        .frame(width: size.width, height: size.height)
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(Theme.border, lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
+        .opacity(isShown ? (isDim ? 0.55 : 1) : 0)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading recent notes")
+        .task {
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(Theme.motion) { isShown = true }
+            guard !reduceMotion else { return }
+            // One finite animation at a time, not `repeatForever`: a
+            // transition waits for the animations under it to end (see the
+            // Mac's HomeSkeleton).
+            while !Task.isCancelled {
+                withAnimation(.easeInOut(duration: 0.9)) { isDim.toggle() }
+                try? await Task.sleep(for: .milliseconds(900))
+            }
+        }
+        .transition(.opacity)
+    }
+
+    private func column(_ heights: [CGFloat]) -> some View {
+        VStack(spacing: 12) {
+            ForEach(Array(heights.enumerated()), id: \.offset) { _, height in card(height) }
+        }
+    }
+
+    private func card(_ height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+            .fill(Theme.fill)
+            .frame(height: height)
     }
 }
 
@@ -205,14 +214,17 @@ struct HomeWall: View {
     }
 }
 
-/// A note on the wall: its picture with its words on a rising blur, or a
-/// page of its text. It gives a little under a press.
+/// A recent note: its picture with its words on a rising blur, or a page
+/// of its text. It gives a little under a press.
 private struct HomeWallCard: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
     let item: BaseItem
     let prefs: HomePrefs
-    let onAspect: (CGFloat) -> Void
+    /// In Home's row, where every card has the same; as tall as what it
+    /// shows on the wall.
+    var size: CGSize?
+    var onAspect: (CGFloat) -> Void = { _ in }
     @State private var image: UIImage?
     /// Read again once web images are turned on.
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
@@ -238,9 +250,10 @@ private struct HomeWallCard: View {
                         meta.foregroundStyle(.white.opacity(0.7))
                     }
                 } else {
-                    WallPageArt(item: item, prefs: prefs, isCompact: true) { meta }
+                    WallPageArt(item: item, prefs: prefs, isCompact: true, isCut: size != nil) { meta }
                 }
             }
+            .frame(width: size?.width, height: size?.height)
             .animation(Theme.motion, value: image != nil)
             .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
             .contentShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
@@ -268,13 +281,15 @@ private struct HomeWallCard: View {
 
 // MARK: Options
 
-/// Home's options, in the panel under their button: the wall's sort,
-/// whether the recent notes show, and what their cards say. Kept for each
-/// vault, applied at once.
+/// Home's options, in the panel under their button: the folders' columns,
+/// how the recent notes are sorted, whether they show, and what their cards
+/// say. Kept for each vault, applied at once.
 struct HomeOptions: View {
     @Environment(MobileModel.self) private var model
 
     var body: some View {
+        PanelPickerLine(symbol: "square.grid.3x2", title: String(localized: "Columns"), options: [2, 3],
+                        selection: binding(\.folderColumns)) { "\($0)" }
         PanelPickerLine(symbol: "arrow.up.arrow.down", title: String(localized: "Sort By"), options: HomePrefs.Sort.allCases,
                         selection: binding(\.sort)) { $0.title }
         PanelToggleLine(symbol: "clock", title: String(localized: "Show Recent"), isOn: binding(\.showsRecent))

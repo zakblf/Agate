@@ -5,12 +5,15 @@ import VaultKit
 // Creating bases, categories and notes, writing open notes, renaming,
 // setting one value from a view, and moving to the Trash.
 extension MobileModel {
+    /// Makes a base and opens it, as on the Mac: in the list, it could be
+    /// far from what is on screen.
     func createBase(named name: String) async {
         guard let store else { return }
         let color = BaseColor.next(after: sidebar).rawValue
         do {
-            try await runInBackground { _ = try store.createBase(named: name, config: BaseConfig(color: color)) }
+            let url = try await runInBackground { try store.createBase(named: name, config: BaseConfig(color: color)) }
             await reloadSidebar()
+            router?.open(.base(store.relativePath(of: url)))
         } catch {
             show(error)
         }
@@ -72,6 +75,20 @@ extension MobileModel {
     func setCategory(_ category: String?, of node: SidebarNode) async {
         await updateVaultConfig { $0.add(base: node.id, to: category) }
         await reloadSidebar()
+    }
+
+    /// Makes a note in `node` and opens it. Made from the base's page, it
+    /// takes the values that keep it in the view shown.
+    func newNote(in node: SidebarNode, templateID: String? = nil) async {
+        let config = config(of: node) ?? BaseConfig()
+        let isShown = router?.path.contains { route in
+            if case .base(let id) = route { self.node(id: id)?.id == node.id } else { false }
+        } == true
+        let properties = isShown ? ViewEngine.newItemProperties(for: currentView(of: node), config: config) : []
+        let title = config.newNoteTitle(templateID: templateID)
+        if let path = await createNote(in: node, title: title, properties: properties, templateID: templateID) {
+            router?.open(.note(path))
+        }
     }
 
     /// Creates a note in `node` and returns its path. `body` replaces the

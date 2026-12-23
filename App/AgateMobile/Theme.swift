@@ -9,7 +9,7 @@ import VaultKit
 ///    shadow, no glass.
 /// 2. Liquid Glass only on what floats: the header's buttons, the view
 ///    tabs, menus, the conflict banner. One chosen exception: Home's
-///    favorite folders (`FavoriteFolderArt`).
+///    folders (`FavoriteFolderArt`).
 /// 3. The accent only to act or to choose: the default button, the
 ///    outline of a choice, a link, a checked box. Icons stay gray, stars
 ///    take the text's color.

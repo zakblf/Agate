@@ -21,7 +21,7 @@ enum ScriptedRun {
 /// screenshot`, then launches the app again for the next one. Light or
 /// dark is the simulator's own setting.
 ///
-/// The screens: `home`, `bases`, `search`, Reads as a `list`, `table`,
+/// The screens: `home`, `recent`, `search`, Reads as a `list`, `table`,
 /// `cards` or `kanban`, Reminders as a `checklist` or a
 /// `table-checkboxes`, `empty` (Cryptocurrency, once the script has
 /// emptied its folder), `note` (Dune), `note-edit` (Dune, its last line
@@ -47,8 +47,8 @@ enum SnapshotMode {
     /// Whether AI is on, in a scripted run.
     private static let hasAI = ProcessInfo.processInfo.environment["AGATE_AI"] != "off"
 
-    /// Where a screen is: its tab, what the Bases tab shows on top of its
-    /// list, the base's view, and the pages of Options open over it.
+    /// Where a screen is: its tab, what is open over Home, the base's view,
+    /// and the pages of Options open over it.
     private struct Scene {
         var tab: AppTab = .home
         var path: [Route] = []
@@ -83,28 +83,28 @@ enum SnapshotMode {
 
     private static func scene(named name: String) -> Scene {
         switch name {
-        case "bases", "rename":
-            Scene(tab: .bases)
+        case "recent":
+            Scene(path: [.recent])
         case "search":
             Scene(tab: .search)
         case "list", "table", "cards", "kanban":
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: name))
+            Scene(path: [.base("Reads")], view: (base: "Reads", id: name))
         case "checklist":
-            Scene(tab: .bases, path: [.base("Reminders")], view: (base: "Reminders", id: "checklist"))
+            Scene(path: [.base("Reminders")], view: (base: "Reminders", id: "checklist"))
         case "table-checkboxes":
             // The view is added by `run`, the first time.
-            Scene(tab: .bases, path: [.base("Reminders")], view: (base: "Reminders", id: "table"))
+            Scene(path: [.base("Reminders")], view: (base: "Reminders", id: "table"))
         case "empty":
-            Scene(tab: .bases, path: [.base("Cryptocurrency")], view: (base: "Cryptocurrency", id: "list"))
+            Scene(path: [.base("Cryptocurrency")], view: (base: "Cryptocurrency", id: "list"))
         case "note", "note-edit":
-            Scene(tab: .bases, path: [.base("Reads"), .note("Reads/Dune.md")])
+            Scene(path: [.base("Reads"), .note("Reads/Dune.md")])
         case "note-checkbox":
-            Scene(tab: .bases, path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
+            Scene(path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
         case let name where optionsPages[name] != nil:
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: optionsPages[name])
+            Scene(path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: optionsPages[name])
         case let name where name.hasPrefix("chat") || name == "settings-ai":
-            // Its panel, about what Bases shows.
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "table"))
+            // Its panel, about the base open.
+            Scene(path: [.base("Reads")], view: (base: "Reads", id: "table"))
         default:
             // Home, and what opens over it.
             Scene()
@@ -113,8 +113,8 @@ enum SnapshotMode {
 
     /// The tab the app opens on.
     static var tab: AppTab { current?.tab ?? .home }
-    /// The screens the Bases tab opens with on top of its list.
-    static var basesPath: [Route] { current?.path ?? [] }
+    /// The screens open over Home.
+    static var path: [Route] { current?.path ?? [] }
 
     /// Opens the demo vault and what the screen needs on top of the tabs.
     @MainActor
@@ -144,7 +144,7 @@ enum SnapshotMode {
         case "icon":
             model.basePrompt = .icon("Reads")
         case "rename":
-            // The Bases tab, its capsule over it.
+            // Home, its capsule over it.
             model.basePrompt = .rename("Reads")
         case "lock":
             model.isAppLocked = true

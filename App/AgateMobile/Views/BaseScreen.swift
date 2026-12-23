@@ -1,9 +1,9 @@
 import SwiftUI
 import VaultKit
 
-/// A base: its name, Options and New Note in the navigation bar, its views
-/// as tabs on one capsule, then the open view, filling the page as on the
-/// Mac. Tapping an item opens the note full screen.
+/// A base: its name and Options in the navigation bar, its views as tabs on
+/// one capsule, then the open view, filling the page as on the Mac. Tapping
+/// an item opens the note full screen; the bar's + makes one.
 struct BaseScreen: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
@@ -63,7 +63,7 @@ struct BaseScreen: View {
                 // the navigation bar blurs what passes under it, and fades
                 // softly at its edge.
                 BaseViewContent(node: node, view: view, newNote: {
-                    Task { await newNote(in: node, view: view) }
+                    Task { await model.newNote(in: node) }
                 }, editFields: {
                     model.options.open(.base(baseID), at: [.root, .baseFields])
                 })
@@ -79,9 +79,8 @@ struct BaseScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        // The name, Options and New Note sit in the bar beside Back, to
-        // leave the page to the view. Everything else about the base is
-        // in Options.
+        // The name and Options sit in the bar beside Back, to leave the
+        // page to the view. Everything else about the base is in Options.
         .toolbar {
             // On the left, right after Back.
             ToolbarItem(placement: .topBarLeading) {
@@ -97,7 +96,7 @@ struct BaseScreen: View {
                 // The bar gives a leading item hardly any width of its own:
                 // it takes the room left between Back and the buttons on
                 // the right, and truncates past it.
-                .frame(width: titleWidth(canOpen: model.canOpen(node), offersWebImages: offersWebImages), alignment: .leading)
+                .frame(width: titleWidth(offersWebImages: offersWebImages), alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             }
@@ -122,7 +121,6 @@ struct BaseScreen: View {
                 }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
-            // Two buttons of their own, each in its glass.
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     model.options.open(.base(baseID))
@@ -131,50 +129,14 @@ struct BaseScreen: View {
                 }
                 .accessibilityLabel("Options")
             }
-            if model.canOpen(node) {
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItem(placement: .topBarTrailing) {
-                    let templates = model.config(of: node)?.templates ?? []
-                    if templates.count > 1 {
-                        // A tap uses the default template; holding offers the others.
-                        Menu {
-                            ForEach(templates) { template in
-                                Button(template.name, systemImage: "doc.text") {
-                                    Task { await newNote(in: node, view: view, templateID: template.id) }
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "plus")
-                        } primaryAction: {
-                            Task { await newNote(in: node, view: view) }
-                        }
-                        .accessibilityLabel("New Note")
-                    } else {
-                        Button {
-                            Task { await newNote(in: node, view: view) }
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .accessibilityLabel("New Note")
-                    }
-                }
-            }
         }
     }
 
     /// The page's width less the margins, Back, and the buttons on the
     /// right with their glass.
-    private func titleWidth(canOpen: Bool, offersWebImages: Bool) -> CGFloat {
-        let trailing: CGFloat = (canOpen ? 116 : 52) + (offersWebImages ? 64 : 0)
+    private func titleWidth(offersWebImages: Bool) -> CGFloat {
+        let trailing: CGFloat = 52 + (offersWebImages ? 64 : 0)
         return max(60, pageWidth - Theme.margin * 2 - 52 - 12 - trailing - 12)
-    }
-
-    private func newNote(in node: SidebarNode, view: ViewConfig, templateID: String? = nil) async {
-        let properties = ViewEngine.newItemProperties(for: view, config: model.config(of: node))
-        let title = (model.config(of: node) ?? BaseConfig()).newNoteTitle(templateID: templateID)
-        if let path = await model.createNote(in: node, title: title, properties: properties, templateID: templateID) {
-            router.open(.note(path))
-        }
     }
 }
 

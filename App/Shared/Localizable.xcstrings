@@ -19973,46 +19973,6 @@
         }
       }
     },
-    "No bases yet. Create one in the Bases tab." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch keine Basen. Erstelle eine im Tab „Basen“."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no hay bases. Crea una en la pestaña Bases."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas encore de base. Créez-en une dans l’onglet Bases."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ベースはまだありません。「ベース」タブで作成してください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ainda não há bases. Crie uma na aba Bases."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有数据库。请在“数据库”标签页中创建一个。"
-          }
-        }
-      }
-    },
     "No earlier version yet. Agate keeps one every five minutes while a note changes, for seven days, on this Mac only." : {
       "localizations" : {
         "de" : {
@@ -20295,46 +20255,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有笔记。使用“新建笔记”创建一篇。"
-          }
-        }
-      }
-    },
-    "No notes yet. Open a base and tap +." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch keine Notizen. Öffne eine Base und tippe auf +."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no hay notas. Abre una base y toca +."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas encore de note. Ouvrez une base et touchez +."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ノートはまだありません。ベースを開いて＋をタップしてください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ainda não há notas. Abra uma base e toque em +."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有笔记。打开一个数据库并轻点“+”。"
           }
         }
       }

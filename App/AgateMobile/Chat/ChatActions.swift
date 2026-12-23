@@ -16,6 +16,7 @@ extension MobileModel {
         guard let store else { return [] }
         return (router?.path ?? []).compactMap { route in
             switch route {
+            case .recent: return nil
             case .base(let id):
                 guard let base = node(id: id), base.kind == .base else { return nil }
                 return MentionPicker.Option(base)
@@ -93,7 +94,7 @@ extension MobileModel {
     }
 
     /// Where a note a screen was opened on is now.
-    private func movedPath(_ path: String) -> String {
+    func movedPath(_ path: String) -> String {
         guard !moves.isEmpty, let store,
               !FileManager.default.fileExists(atPath: store.url(forRelativePath: path).path) else { return path }
         return moves.reduce(path) { Self.path($0, movedFrom: $1.old, to: $1.new) }

@@ -2,24 +2,25 @@ import Foundation
 import SwiftUI
 import VaultKit
 
-/// What a base's menu asks over the app.
-enum BasePrompt: Hashable, Identifiable {
+/// What the menus of the bases and the bar's + ask over the app. A base by
+/// its id, a collection by its name.
+enum BasePrompt: Hashable {
+    case newBase
+    case newCollection
     case rename(String)
+    case renameCollection(String)
     case icon(String)
     case trash(String)
 
-    var id: String {
+    var asksName: Bool {
         switch self {
-        case .rename(let base): "rename|" + base
-        case .icon(let base): "icon|" + base
-        case .trash(let base): "trash|" + base
+        case .newBase, .newCollection, .rename, .renameCollection: true
+        case .icon, .trash: false
         }
     }
 
-    var baseID: String {
-        switch self {
-        case .rename(let base), .icon(let base), .trash(let base): base
-        }
+    var asksToTrash: Bool {
+        if case .trash = self { true } else { false }
     }
 }
 
