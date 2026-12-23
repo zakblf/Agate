@@ -657,7 +657,7 @@ private struct ChatRows: View {
             }
             .buttonStyle(.plain)
             .listRowBackground(SelectionPill(isOn: window.isChatVisible && window.chat.conversation.id == conversation.id))
-            .contextMenu { ChatMenu(conversation: conversation, chat: window.chat) }
+            .contextMenu { ChatMenu(conversation: conversation) }
         }
         if all.count > Self.limit {
             Button("All Chats") {

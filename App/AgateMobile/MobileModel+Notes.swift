@@ -152,6 +152,7 @@ extension MobileModel {
             // the note are rewritten.
             let renamed = try await moveFiles({ try store.renameNote(at: url, to: title) }) { renamed in
                 self.session?.moveDocument(from: url, to: renamed, title: store.title(of: renamed))
+                self.pathMoved(from: store.relativePath(of: url), to: store.relativePath(of: renamed))
             }
             await reloadBase(containing: url)
             await reloadBase(containing: renamed)
@@ -254,6 +255,7 @@ extension MobileModel {
         do {
             let moved = try await moveFiles({ try store.moveItem(from, toBase: base) }) { moved in
                 self.session?.moveDocument(from: from, to: moved.url, title: store.title(of: moved.url))
+                self.pathMoved(from: store.relativePath(of: from), to: store.relativePath(of: moved.url))
             }
             let url = moved.url
             // Its images' paths may have changed with it.
@@ -266,6 +268,7 @@ extension MobileModel {
                 do {
                     let moved = try await self.moveFiles({ try store.moveItem(url, toBase: fromBase) }) { moved in
                         self.session?.moveDocument(from: url, to: moved.url, title: store.title(of: moved.url))
+                        self.pathMoved(from: store.relativePath(of: url), to: store.relativePath(of: moved.url))
                     }
                     let back = moved.url
                     await self.session?.reloadOpenDocuments(at: [back.path])

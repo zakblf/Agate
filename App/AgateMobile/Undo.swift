@@ -90,3 +90,20 @@ struct ToastView: View {
         .padding(.horizontal, 16)
     }
 }
+
+/// The toast over what is at the bottom: the tab bar, or the chat's field.
+struct ToastOverlay: ViewModifier {
+    @Environment(MobileModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                if let toast = model.toast, model.isVaultOpen {
+                    ToastView(toast: toast)
+                        .padding(.bottom, 72)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(Theme.motion, value: model.toast)
+    }
+}

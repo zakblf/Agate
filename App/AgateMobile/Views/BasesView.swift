@@ -6,7 +6,7 @@ import VaultKit
 /// panel, as Home's recent notes.
 struct BasesTab: View {
     @Environment(MobileModel.self) private var model
-    @State private var router = Router(path: SnapshotMode.basesPath)
+    @Bindable var router: Router
     @State private var newFolderKind: SidebarNode.Kind?
     @State private var newFolderName = ""
 

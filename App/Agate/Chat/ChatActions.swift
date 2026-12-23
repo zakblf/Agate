@@ -1,7 +1,9 @@
-import Foundation
+import SwiftUI
 import VaultKit
 
-// What the chat asks of the window it is in and of the open vault.
+/// What the chat asks of what is around it, the same on both devices: here
+/// the window it is in.
+typealias ChatHost = WindowModel
 
 extension WindowModel {
     /// The note open, else the base, as the chat names it; nil on Home,
@@ -33,32 +35,47 @@ extension WindowModel {
         }
         return ChatNames(open: open, bases: app.sidebar.flatMap(\.allBases).filter(\.isBase)) { [app] in await app.search($0) }
     }
-}
 
-extension AppModel {
+    func openNote(titled title: String) {
+        guard let store = app.store, let index = app.index, !title.isEmpty else { return }
+        Task {
+            let found = await Task.detached(priority: .userInitiated) {
+                try? index.item(titled: title, in: store)
+            }.value
+            if let found { app.open(found) }
+        }
+    }
+
+    /// Of the base the note at `path` is in.
+    func config(forItemAt path: String) -> BaseConfig? {
+        app.base(id: (path as NSString).deletingLastPathComponent)?.config
+    }
+
+    func tagColor(_ tag: String) -> Color { app.tagColor(tag) }
+
     /// Deletes a chat, a new one in its place where it showed; Undo puts it
     /// back.
-    func deleteChat(_ conversation: ChatConversation, shownIn chat: ChatSession) {
+    func deleteChat(_ conversation: ChatConversation) {
         if chat.conversation.id == conversation.id { chat.startNew() }
-        guard let chats else { return }
+        guard let chats = app.chats else { return }
         chats.delete(conversation.id)
-        offerUndo(String(localized: "Deleted the chat “\(conversation.displayTitle)”"), action: String(localized: "Delete Chat")) { [weak chats] _ in
+        app.offerUndo(String(localized: "Deleted the chat “\(conversation.displayTitle)”"), action: String(localized: "Delete Chat")) { [weak chats] _ in
             chats?.save(conversation)
         }
     }
 
     func deleteShortcut(_ shortcut: ChatShortcut) {
         guard let putBack = ChatShortcuts.shared.delete(shortcut) else { return }
-        offerUndo(
+        app.offerUndo(
             String(localized: "Deleted the shortcut “\(shortcut.title)”"), action: String(localized: "Delete Shortcut")
         ) { _ in putBack() }
     }
 
     /// Keeps a chat as a note, then opens it.
-    func saveAsNote(_ conversation: ChatConversation, of chat: ChatSession) {
-        guard let store, let index else { return }
-        chat.saveAsNote(conversation, in: ChatPlace(store: store, index: index, library: chats)) { [weak self] path in
-            if let self, let item = item(atPath: path) { open(item) }
+    func saveAsNote(_ conversation: ChatConversation) {
+        guard let place = chatPlace else { return }
+        chat.saveAsNote(conversation, in: place) { [app] path in
+            if let item = app.item(atPath: path) { app.open(item) }
         }
     }
 }

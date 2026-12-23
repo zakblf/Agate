@@ -38,7 +38,7 @@ extension View {
 /// then the recent notes on a wall, as on the Mac.
 struct HomeTab: View {
     @Environment(MobileModel.self) private var model
-    @State private var router = Router()
+    @Bindable var router: Router
 
     var body: some View {
         NavigationStack(path: $router.path) {

@@ -49,7 +49,7 @@ enum MotionMode {
 
         // The chat alone: its card opening, growing into the page and back.
         if env["AGATE_MOTION_CHAT"] != nil {
-            let (conversation, changes) = SnapshotMode.sampleChat(model: SnapshotMode.previewModels())
+            let (conversation, changes) = ChatSamples.chat(model: SnapshotMode.previewModels())
             windowModel.chat.preview(conversation, pending: changes)
             windowModel.isChatVisible = true
             await film(window, "15-chat-open", seconds: 0.6, to: output)

@@ -128,6 +128,11 @@ enum Theme {
     static let body = Font.subheadline
     static let bodyMedium = Font.subheadline.weight(.medium)
     static let small = Font.footnote
+    /// The chat, as on the Mac: what is read, what is said beside it, and
+    /// its buttons and pills.
+    static let chat = Font.callout
+    static let chatSmall = Font.footnote
+    static let chatControl = Font.subheadline
     /// The small thin icon of an empty, locked or missing page (`EmptyState`).
     static let stateIcon = Font.title2.weight(.light)
     /// Above a group of rows, as on the Mac: small, semibold, gray, not in

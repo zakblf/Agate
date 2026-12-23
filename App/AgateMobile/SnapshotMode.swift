@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 import VaultKit
 
 /// True while a script drives the app, for screenshots or to time it:
@@ -26,8 +26,11 @@ enum ScriptedRun {
 /// `table-checkboxes`, `empty` (Cryptocurrency, once the script has
 /// emptied its folder), `note` (Dune), `note-checkbox` (a reminder),
 /// `options` and `options-fields` over Reads, `settings`, `icon` (Reads'
-/// icon), `lock`, `import` (an import's report), `conflict` (the banner)
-/// and `welcome`.
+/// icon), `lock`, `import` (an import's report), `conflict` (the banner),
+/// `welcome`, and the chat over Reads: `chat` (empty), `chat-none` (no
+/// model), `chat-answer`, `chat-mention`, `chat-shortcuts`, `chat-models`,
+/// `chat-history`, `chat-edit`, `chat-bar` (the way to it) and
+/// `settings-ai`.
 enum SnapshotMode {
     /// The screen asked for; nil in a normal launch.
     static let screen: String? = {
@@ -70,6 +73,8 @@ enum SnapshotMode {
             Scene(tab: .bases, path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
         case "options":
             Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [])
+        case let name where name.hasPrefix("chat"):
+            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "table"))
         case "options-fields":
             Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [.fields])
         default:
@@ -127,8 +132,80 @@ enum SnapshotMode {
             model.importReport = report
         case "conflict":
             model.conflictNotice = ["Reads/Dune (conflict iPhone 2026-10-04).md"]
+        #if DEBUG
+        case let name where name.hasPrefix("chat") || name.hasPrefix("settings-ai"):
+            await showChat(name, model)
+        #endif
         default:
             break
         }
     }
+
+    #if DEBUG
+    /// The chat filled as it would be: nothing is asked of a model.
+    @MainActor
+    private static func showChat(_ screen: String, _ model: MobileModel) async {
+        let chat = model.chat
+        let anthropic = ChatProvider.presets[0], openAI = ChatProvider.presets[1]
+        let ollama = ChatProvider(id: "custom-preview", name: "Ollama", format: .openAI,
+                                  baseURL: URL(string: "http://my-mac.local:11434/v1")!, needsKey: false)
+        let levels = ["low", "medium", "high", "xhigh", "max"]
+        let opus = ChatModelRef(provider: anthropic.id, model: "claude-opus-5-6")
+        let hasModels = screen != "chat-none"
+        AISettings.shared.isOn = true
+        AISettings.shared.preview(
+            providers: hasModels ? [anthropic, openAI, ollama] : [],
+            models: hasModels ? [
+                anthropic.id: [ChatModelInfo(id: "claude-opus-5-6", name: "Claude Opus 5.6", efforts: levels),
+                               ChatModelInfo(id: "claude-haiku-5-5", name: "Claude Haiku 5.5", efforts: levels)],
+                openAI.id: [ChatModelInfo(id: "gpt-6.3", name: "GPT-6.3", efforts: levels)],
+                ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")],
+            ] : [:],
+            model: hasModels ? opus : nil, favorites: hasModels ? [opus] : [], efforts: hasModels ? [opus: "high"] : [:])
+        if screen.hasPrefix("settings") {
+            model.showsChat = true
+            model.showsAISettings = true
+            return
+        }
+        model.showsChat = screen != "chat-bar"
+        try? await Task.sleep(for: .seconds(2))
+        switch screen {
+        case "chat-answer":
+            let (conversation, changes) = ChatSamples.chat(model: opus)
+            chat.preview(conversation, pending: changes)
+        case "chat-mention":
+            type("Compare @")
+        case "chat-shortcuts":
+            type("/")
+        case "chat-models":
+            chat.models.toggle()
+        case "chat-history":
+            // Those of the last time.
+            model.chats?.conversations.forEach { model.chats?.delete($0.id) }
+            ChatSamples.chats().forEach { model.chats?.save($0) }
+            if let first = model.chats?.conversations.first { chat.open(first) }
+            chat.showAll()
+        case "chat-edit":
+            chat.edit(ChatShortcut(title: "Five Stars", question: "Which books of @This did I rate five stars?"))
+        default:
+            break
+        }
+    }
+
+    /// Types `text` in the chat's field, its keyboard up.
+    @MainActor
+    private static func type(_ text: String) {
+        func find(_ view: UIView) -> UITextView? {
+            if let field = view as? UITextView, field.delegate is ChatField.Coordinator { return field }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        guard let field = AppAppearance.windows.lazy.compactMap(find).first else {
+            print("snapshot: the chat's field was not found")
+            return
+        }
+        field.becomeFirstResponder()
+        field.selectAll(nil)
+        field.insertText(text)
+    }
+    #endif
 }

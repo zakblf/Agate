@@ -3,18 +3,33 @@ import VaultKit
 
 /// The models on one panel of glass over the robot: a search, a filter by
 /// where they come from, the models, then how hard the one in use thinks.
-/// A click picks a model and leaves the panel, for its effort; Return picks
-/// it and closes.
+/// A click or a tap picks a model and leaves the panel, for its effort;
+/// Return picks it and closes.
 struct ModelList: View {
     @Bindable var picker: ModelPicker
-    let width: CGFloat
+    let room: CGSize
     @Namespace private var namespace
 
+    #if os(macOS)
     private static let mostHeight: CGFloat = 306
+    #else
+    private static let mostHeight: CGFloat = 330
+    /// What is around the models: the search, the filter and the effort.
+    private static let around = GlassRows.searchHeight + (GlassRows.rowHeight + GlassRows.padding) * 2 + GlassRows.padding * 3
+    #endif
+
+    /// Less over a keyboard.
+    private var mostHeight: CGFloat {
+        #if os(macOS)
+        return Self.mostHeight
+        #else
+        return max(GlassRows.rowHeight * 2, min(Self.mostHeight, room.height - Self.around))
+        #endif
+    }
 
     var body: some View {
         let sections = picker.sections
-        VStack(spacing: GlassMenu.padding) {
+        VStack(spacing: GlassRows.padding) {
             GlassSearch(prompt: String(localized: "Search Models"), text: $picker.query,
                         move: picker.move, pick: picker.pick, close: picker.close)
             filters
@@ -23,8 +38,10 @@ struct ModelList: View {
                 EffortSlider(model: model, info: info)
             }
         }
-        .glassMenuPanel(width: width, radius: GlassMenu.searchRadius)
+        .glassMenuPanel(width: min(GlassRows.searchWidth, room.width), radius: GlassRows.searchRadius)
+        #if os(macOS)
         .background(OutsideEvents(close: picker.close))
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "Models"))
     }
@@ -33,7 +50,7 @@ struct ModelList: View {
 
     private var filters: some View {
         HStack(spacing: 2) {
-            ForEach(ModelPicker.Filter.allCases, id: \.self) { filter in
+            ForEach(ModelPicker.Filter.shown, id: \.self) { filter in
                 FilterButton(filter: filter, isOn: picker.filter == filter, namespace: namespace) {
                     withAnimation(Theme.motion) { picker.filter = filter }
                 }
@@ -74,7 +91,7 @@ struct ModelList: View {
                 }
                 .scrollIndicators(.never)
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(Self.height(of: sections), Self.mostHeight))
+                .frame(height: min(Self.height(of: sections), mostHeight))
                 .onAppear {
                     if let reached = picker.reached { proxy.scrollTo(reached, anchor: .center) }
                 }
@@ -104,13 +121,16 @@ struct ModelList: View {
             }
             if isUsed {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(Theme.chatSmall.weight(.semibold))
                     .foregroundStyle(Theme.accent)
             }
         }
         .glassMenuRow(isLit: isLit, endsWithButton: !isUsed && (isLit || isStarred && !isInFavorites))
         .onHover { if $0 { picker.selection = option.id } }
-        .onTapGesture { settings.model = option.id }
+        .onTapGesture {
+            settings.model = option.id
+            picker.selection = option.id
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isUsed ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { settings.model = option.id }
@@ -131,8 +151,8 @@ struct ModelList: View {
 
     private static func height(of sections: [ModelPicker.Section]) -> CGFloat {
         sections.reduce(0) { height, section in
-            height + CGFloat(section.options.count + (section.problem == nil ? 0 : 1)) * GlassMenu.rowHeight
-                + (section.title == nil ? 0 : GlassMenu.titleHeight)
+            height + CGFloat(section.options.count + (section.problem == nil ? 0 : 1)) * GlassRows.rowHeight
+                + (section.title == nil ? 0 : GlassRows.titleHeight)
         }
     }
 }
@@ -144,28 +164,36 @@ private struct FilterButton: View {
     let action: () -> Void
     @State private var isHovered = false
 
+    #if os(macOS)
+    private static let height: CGFloat = 30
+    private static let symbol: CGFloat = 19
+    #else
+    private static let height: CGFloat = 40
+    private static let symbol: CGFloat = 23
+    #endif
+
     var body: some View {
         Button(action: action) {
             Group {
                 if let kind = filter.kind {
-                    KindSymbol(kind: kind, size: 19, isLight: true)
+                    KindSymbol(kind: kind, size: Self.symbol, isLight: true)
                 } else if filter == .favorites {
                     Image(systemName: "star")
                         .font(Theme.chat)
                 } else {
                     Text(title)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(Theme.chatControl.weight(.medium))
                 }
             }
             .foregroundStyle(isOn ? .primary : .secondary)
             .frame(maxWidth: .infinity)
-            .frame(height: 30)
+            .frame(height: Self.height)
             .background {
-                let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+                let shape = RoundedRectangle(cornerRadius: GlassRows.radius - GlassRows.padding, style: .continuous)
                 if isOn {
                     shape.fill(Theme.fill).matchedGeometryEffect(id: "filter", in: namespace)
                 } else if isHovered {
-                    shape.fill(GlassMenu.hover)
+                    shape.fill(GlassRows.hover)
                 }
             }
             .contentShape(.rect)

@@ -5,7 +5,7 @@ import VaultKit
 /// top. In the card, in the conversation's place; as a page, a menu of
 /// glass under its button.
 struct ChatHistoryView: View {
-    @Environment(AppModel.self) private var model
+    @Environment(WindowModel.self) private var window
     let chat: ChatSession
     var isMenu = false
 
@@ -17,10 +17,10 @@ struct ChatHistoryView: View {
 
     var body: some View {
         let history = chat.history
-        let all = model.chats?.conversations ?? []
+        let all = window.app.chats?.conversations ?? []
         let chats = history.matches(in: all)
         let sections = ChatHistory.sections(of: chats)
-        let height = CGFloat(chats.count) * (GlassMenu.rowHeight + Self.gap) + CGFloat(sections.count) * GlassMenu.titleHeight
+        let height = CGFloat(chats.count) * (GlassRows.rowHeight + Self.gap) + CGFloat(sections.count) * GlassRows.titleHeight
         // The same in both: a menu is only as tall as what it lists.
         let content = VStack(spacing: 0) {
             search(chats)
@@ -29,7 +29,7 @@ struct ChatHistoryView: View {
         }
         if isMenu {
             content
-                .glassMenuPanel(width: GlassMenu.searchWidth, radius: GlassMenu.searchRadius)
+                .glassMenuPanel(width: GlassRows.searchWidth, radius: GlassRows.searchRadius)
                 .background(OutsideEvents(close: history.close))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(String(localized: "All Chats"))
@@ -74,7 +74,7 @@ struct ChatHistoryView: View {
             isLit: history.selection == conversation.id,
             open: { open(conversation) },
             // At once, and put back by Undo.
-            delete: { model.deleteChat(conversation, shownIn: chat) })
+            delete: { window.deleteChat(conversation) })
             .padding(.vertical, Self.gap / 2)
             .onHover { inside in
                 if inside {
@@ -83,7 +83,7 @@ struct ChatHistoryView: View {
                     history.selection = nil
                 }
             }
-            .contextMenu { ChatMenu(conversation: conversation, chat: chat) }
+            .contextMenu { ChatMenu(conversation: conversation) }
             .id(conversation.id)
     }
 
@@ -132,19 +132,5 @@ private struct ChatHistoryRow: View {
         .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { open() }
         .accessibilityAction(named: Text("Delete Chat"), delete)
-    }
-}
-
-/// What a right click on a chat offers, in the list as in the sidebar.
-struct ChatMenu: View {
-    @Environment(AppModel.self) private var model
-    let conversation: ChatConversation
-    let chat: ChatSession
-
-    var body: some View {
-        Button(String(localized: "Save as Note"), systemImage: "doc.text") { model.saveAsNote(conversation, of: chat) }
-        Button(String(localized: "Delete Chat"), systemImage: "trash", role: .destructive) {
-            model.deleteChat(conversation, shownIn: chat)
-        }
     }
 }

@@ -128,6 +128,9 @@ targets:
         CODE_SIGN_ENTITLEMENTS: App/AgateMobile/AgateMobile.entitlements
         PRODUCT_NAME: Agate
         GENERATE_INFOPLIST_FILE: YES
+        # Merged with the keys below: the chat's local servers.
+        INFOPLIST_FILE: App/AgateMobile/Info.plist
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Agate reaches the AI models you run on your Mac."
         INFOPLIST_KEY_CFBundleDisplayName: Agate
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

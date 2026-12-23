@@ -46,7 +46,7 @@ struct ModelLogo: View {
         }
     }
 
-    private static func asset(of source: ModelSource) -> String? {
+    static func asset(of source: ModelSource) -> String? {
         switch source.id {
         case "claude-code", "gemini-cli", "copilot", "opencode", "anthropic", "openai", "google", "mistral", "openrouter": "model-" + source.id
         case "codex": "model-openai"

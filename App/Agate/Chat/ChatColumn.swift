@@ -197,7 +197,7 @@ private struct ChatContent: View {
                                 .id(shortcut.id)
                                 .transition(.opacity)
                         } else {
-                            ChatComposer(chat: chat)
+                            ChatComposer(chat: chat, room: CGSize(width: card - 24, height: .infinity))
                                 .transition(.opacity)
                         }
                     }
@@ -326,87 +326,9 @@ private struct ChatIcon: View {
             .contentTransition(.symbolEffect(.replace))
             .font(.system(size: 13.5, weight: .medium))
             .frame(width: 34, height: 34)
-            .background(isOn ? Theme.fill : isHovered && isEnabled ? GlassMenu.hover : .clear, in: Circle().inset(by: 3))
+            .background(isOn ? Theme.fill : isHovered && isEnabled ? GlassRows.hover : .clear, in: Circle().inset(by: 3))
             .contentShape(.circle)
             .opacity(isEnabled ? 1 : 0.35)
             .onHover { isHovered = $0 }
-    }
-}
-
-// MARK: Empty
-
-/// With no model yet: whose it can be. The button to connect one is where
-/// the field will be.
-private struct ConnectModel: View {
-    var body: some View {
-        VStack(spacing: 6) {
-            LogoFan()
-                .padding(.bottom, 18)
-            Text("Bring Your Own AI")
-                .font(.system(size: 16, weight: .semibold))
-            Text("An app you have, an API key or a local model.")
-                .font(Theme.chatSmall)
-                .foregroundStyle(Theme.secondaryText)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 24)
-    }
-}
-
-/// A few logos held as cards, each cut out of the one before it.
-private struct LogoFan: View {
-    private static let cards: [(logo: String, angle: Double, drop: CGFloat)] = [
-        ("claude-code", -10, 5), ("openai", -3, 0), ("google", 4, 0), ("ollama", 11, 6),
-    ]
-    private static let size: CGFloat = 44
-    private static let gap: CGFloat = 3
-
-    var body: some View {
-        HStack(spacing: -8) {
-            ForEach(Self.cards, id: \.logo) { card in
-                ZStack {
-                    RoundedRectangle(cornerRadius: Self.size * 0.27 + Self.gap, style: .continuous)
-                        .frame(width: Self.size + Self.gap * 2, height: Self.size + Self.gap * 2)
-                        .rotationEffect(.degrees(card.angle))
-                        .offset(y: card.drop)
-                        .blendMode(.destinationOut)
-                    Image("model-" + card.logo)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: Self.size, height: Self.size)
-                        .rotationEffect(.degrees(card.angle))
-                        .offset(y: card.drop)
-                }
-                .frame(width: Self.size, height: Self.size)
-            }
-        }
-        // Room for what the angles take past the frames.
-        .padding(12)
-        .compositingGroup()
-        .padding(-12)
-        .accessibilityHidden(true)
-    }
-}
-
-/// Agate's stone, in the three tones of the accent; in Ink, one color with
-/// its band cut out.
-struct Stone: View {
-    let size: CGFloat
-
-    var body: some View {
-        let accent = AccentChoice.current
-        ZStack {
-            layer("stone").foregroundStyle(Theme.accent)
-            layer("stone-band").foregroundStyle(accent.isMonochrome ? Theme.page : accent.iconBand)
-            layer("stone-core").foregroundStyle(accent.isMonochrome ? Theme.accent : accent.iconCore)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-
-    private func layer(_ name: String) -> some View {
-        Image(name)
-            .resizable()
-            .scaledToFit()
     }
 }

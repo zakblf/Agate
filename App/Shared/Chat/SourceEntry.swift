@@ -2,13 +2,15 @@ import SwiftUI
 import VaultKit
 
 /// What the chat can answer with, being added or changed in Settings › AI,
-/// on its own row of the list: where an app is, a provider's key, or a
-/// server's address. It is tried before it is kept.
+/// on its own row of the list: where an app of the Mac is, a provider's
+/// key, or a server's address. It is tried before it is kept.
 @MainActor
 @Observable
 final class SourceEntry {
     enum Kind {
+        #if os(macOS)
         case app(CLITool)
+        #endif
         case key(ChatProvider)
         case server(ChatProvider)
     }
@@ -29,9 +31,11 @@ final class SourceEntry {
     init(_ kind: Kind, isChanging: Bool = false) {
         self.kind = kind
         switch kind {
+        #if os(macOS)
         case .app(let app):
             text = AISettings.shared.paths[app.id] ?? ""
             isAsking = isChanging
+        #endif
         case .key:
             text = ""
             isAsking = true
@@ -44,9 +48,16 @@ final class SourceEntry {
 
     /// The servers Add Server… names, each at the address it starts with.
     static let servers = [
-        Server(name: "Ollama", address: URL(string: "http://localhost:11434/v1")!),
-        Server(name: "LM Studio", address: URL(string: "http://localhost:1234/v1")!),
+        Server(name: "Ollama", address: URL(string: "http://\(host):11434/v1")!),
+        Server(name: "LM Studio", address: URL(string: "http://\(host):1234/v1")!),
     ]
+
+    #if os(macOS)
+    static let host = "localhost"
+    #else
+    /// To be replaced by the name of the person's Mac.
+    static let host = "my-mac.local"
+    #endif
 
     struct Server {
         let name: String
@@ -54,25 +65,31 @@ final class SourceEntry {
     }
 
     /// A server to add. Without a name, it takes its host's.
-    static func server(name: String = "", address: URL = URL(string: "http://localhost")!) -> SourceEntry {
+    static func server(name: String = "", address: URL = URL(string: "http://\(host)")!) -> SourceEntry {
         SourceEntry(.server(.custom(name: name, baseURL: address)))
     }
 
     var source: ModelSource {
         switch kind {
+        #if os(macOS)
         case .app(let app): app.source
+        #endif
         case .key(let provider), .server(let provider): provider.source
         }
     }
 
+    #if os(macOS)
     var isApp: Bool { if case .app = kind { true } else { false } }
+    #endif
     var isKey: Bool { if case .key = kind { true } else { false } }
     var isServer: Bool { if case .server = kind { true } else { false } }
 
     var canSave: Bool {
         guard !isTrying else { return false }
         return switch kind {
+        #if os(macOS)
         case .app: true
+        #endif
         case .key: !trimmedText.isEmpty
         case .server: address != nil
         }
@@ -96,8 +113,8 @@ final class SourceEntry {
 
     /// What went wrong, or nil once it is kept.
     private func tryIt() async -> String? {
-        let settings = AISettings.shared
         switch kind {
+        #if os(macOS)
         case .app(let app):
             await CLITool.forgetEnvironment()
             let place = await app.locate(at: text)
@@ -107,7 +124,9 @@ final class SourceEntry {
                 return trimmedText.isEmpty ? String(localized: "\(app.name) isn't where Terminal finds it. Say where it is.")
                     : String(localized: "\(app.name) isn't there.")
             }
-            settings.add(app, at: text)
+            AISettings.shared.add(app, at: text)
+            return nil
+        #endif
         case .key(let provider):
             return await add(provider, key: trimmedText)
         case .server(var provider):
@@ -119,7 +138,6 @@ final class SourceEntry {
             // Left empty, the key it had stays.
             return await add(provider, key: asksServerKey && key.isEmpty ? ChatKeychain.key(for: provider.id) ?? "" : key)
         }
-        return nil
     }
 
     private func add(_ provider: ChatProvider, key: String) async -> String? {
@@ -160,19 +178,27 @@ struct SourceEntryRow: View {
     let close: () -> Void
     @FocusState private var isTyping: Bool
 
+    #if os(macOS)
+    private static let height = Theme.controlHeight
+    #else
+    private static let height = Theme.buttonSize
+    #endif
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             ModelLogo(source: entry.source)
-                .frame(height: Theme.controlHeight)
+                .frame(height: Self.height)
             if entry.isAsking {
                 VStack(spacing: 6) {
                     HStack(spacing: 8) {
                         field
                             .focused($isTyping)
+                        #if os(macOS)
                         if entry.isApp {
                             Button("Choose…", action: choose)
                                 .buttonBorderShape(.capsule)
                         }
+                        #endif
                     }
                     if entry.asksServerKey {
                         SecureField("API Key", text: $entry.serverKey)
@@ -189,33 +215,44 @@ struct SourceEntryRow: View {
                         .foregroundStyle(Theme.secondaryText)
                     Spacer(minLength: 0)
                 }
-                .frame(height: Theme.controlHeight)
+                .frame(height: Self.height)
             }
             HStack(spacing: 6) {
-                RoundButton(symbol: "xmark", help: String(localized: "Cancel"), isProminent: false, action: close)
+                DiscButton(symbol: "xmark", help: String(localized: "Cancel"), isProminent: false, action: close)
                 if entry.isAsking {
-                    RoundButton(symbol: "checkmark", help: String(localized: "Save"), action: save)
+                    DiscButton(symbol: "checkmark", help: String(localized: "Save"), action: save)
                         .opacity(entry.isTrying ? 0 : entry.canSave ? 1 : 0.35)
                         .disabled(!entry.canSave)
                         .overlay { if entry.isTrying { ProgressView().controlSize(.small) } }
                 }
             }
-            .frame(height: Theme.controlHeight)
+            .frame(height: Self.height)
         }
+        #if os(macOS)
         .onExitCommand(perform: close)
+        #endif
     }
 
     @ViewBuilder
     private var field: some View {
         switch entry.kind {
+        #if os(macOS)
         case .app: TextField("Path or command", text: $entry.text)
+        #endif
         case .key(let provider): SecureField("Paste your \(provider.name) key", text: $entry.text)
-        case .server: TextField("Address", text: $entry.text)
+        case .server:
+            TextField("Address", text: $entry.text)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                #endif
         }
     }
 
     private func save() { entry.save(done: close) }
 
+    #if os(macOS)
     private func choose() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -225,6 +262,7 @@ struct SourceEntryRow: View {
         entry.text = url.path
         save()
     }
+    #endif
 }
 
 /// Under the list while something is added to it: what went wrong, and
@@ -239,6 +277,12 @@ struct SourceEntryNote: View {
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            #if os(iOS)
+            if entry.isServer {
+                Text("Your Mac's name is in its Settings › General › Sharing. The server must be open to your network.")
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            #endif
             if let page = entry.keyPage {
                 Link("Get a key from \(entry.source.name)", destination: page)
                     .foregroundStyle(.primary)

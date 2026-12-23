@@ -41,6 +41,7 @@ extension MobileModel {
                 // Its notes in memory and those open follow it, so an edit
                 // is written where the note now is.
                 self.session?.moveBase(from: node.id, to: store.relativePath(of: renamed))
+                self.pathMoved(from: node.id, to: store.relativePath(of: renamed))
             }
             let newID = store.relativePath(of: renamed)
             if newID != node.id {

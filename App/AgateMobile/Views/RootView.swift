@@ -20,7 +20,7 @@ struct RootView: View {
         let promptTitle = model.encryptionPrompt == .enterRecoveryKey ? String(localized: "Recovery Key Needed") : String(localized: "Encryption Is Off")
         ZStack {
             if model.isVaultOpen {
-                tabs
+                MainTabs(tab: $tab, lastPage: $lastPage)
             } else if model.isSwitching {
                 // A vault new to this iPhone may wait on iCloud a while:
                 // the words say something is under way.
@@ -47,20 +47,14 @@ struct RootView: View {
             if locked {
                 model.showsSettings = false
                 model.showsRecoveryEntry = false
+                model.showsChat = false
             }
         }
         .overlay(alignment: .top) {
             ConflictBanner()
         }
         // Over the tab bar.
-        .overlay(alignment: .bottom) {
-            if let toast = model.toast, model.isVaultOpen {
-                ToastView(toast: toast)
-                    .padding(.bottom, 72)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(Theme.motion, value: model.toast)
+        .modifier(ToastOverlay())
         .modifier(ErrorAlert())
         .modifier(BasePrompts())
         .alert(
@@ -88,6 +82,9 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { model.showsSettings }, set: { model.showsSettings = $0 })) {
             SettingsScreen()
         }
+        .sheet(isPresented: Binding(get: { model.showsChat }, set: { model.showsChat = $0 })) {
+            ChatSheet()
+        }
         .sheet(isPresented: Binding(get: { model.showsRecoveryEntry }, set: { model.showsRecoveryEntry = $0 })) {
             RecoveryKeyEntry()
         }
@@ -98,21 +95,41 @@ struct RootView: View {
             ImportReportSheet(report: box.report)
         }
     }
+}
 
-    private var tabs: some View {
+/// The tabs of the open vault, and the way to the chat over their bar.
+private struct MainTabs: View {
+    @Environment(MobileModel.self) private var model
+    @Binding var tab: AppTab
+    /// The tab search was opened from, shown blurred behind it.
+    @Binding var lastPage: AppTab
+    @State private var home = Router()
+    @State private var bases = Router(path: SnapshotMode.basesPath)
+    @State private var search = Router()
+
+    var body: some View {
+        // Search has its own row in the bar's place.
+        let showsChatBar = AISettings.shared.isOn && !(tab == .search && search.path.isEmpty)
         TabView(selection: $tab) {
             Tab("Home", systemImage: "house", value: AppTab.home) {
-                HomeTab()
+                HomeTab(router: home)
             }
             Tab("Bases", systemImage: "square.stack.3d.up", value: AppTab.bases) {
-                BasesTab()
+                BasesTab(router: bases)
             }
             Tab(value: AppTab.search, role: .search) {
-                SearchTab(behind: lastPage) { tab = lastPage }
+                SearchTab(behind: lastPage, router: search) { tab = lastPage }
             }
         }
         .tabViewSearchActivation(.searchTabSelection)
-        .onChange(of: tab) { _, tab in
+        .tabBarMinimizeBehavior(showsChatBar ? .onScrollDown : .automatic)
+        .modifier(ChatAccessory(isShown: showsChatBar))
+        .onChange(of: tab, initial: true) { _, tab in
+            model.router = switch tab {
+            case .home: home
+            case .bases: bases
+            case .search: search
+            }
             if tab != .search { lastPage = tab }
         }
         // A note "Agate" in Share saved opens on Home.

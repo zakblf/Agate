@@ -25,6 +25,13 @@ final class ModelPicker {
     enum Filter: CaseIterable {
         case all, favorites, app, api, local
 
+        /// On iPhone, no app answers for another.
+        #if os(macOS)
+        static let shown = allCases
+        #else
+        static let shown = allCases.filter { $0 != .app }
+        #endif
+
         var kind: ModelSource.Kind? {
             switch self {
             case .all, .favorites: nil

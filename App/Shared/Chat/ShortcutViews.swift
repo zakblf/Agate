@@ -5,18 +5,18 @@ import VaultKit
 /// each on a small pill of glass. Arranged, all of them, each with its
 /// minus: a click opens one, a drag moves it; then New and Done.
 struct ShortcutPills: View {
-    @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
+    @Environment(ChatHost.self) private var host
     let chat: ChatSession
     /// Side by side in this width, rather than one over the other.
     let rowWidth: CGFloat?
 
     /// The others are in the list “/” opens.
     private static let limit = 4
+    static let height = ChatComposer.height - 2
 
     var body: some View {
         let isArranging = chat.shortcuts.isArranging
-        let proposed = ChatShortcuts.shared.proposed(about: window.chatMention)
+        let proposed = ChatShortcuts.shared.proposed(about: host.chatMention)
         let shown = isArranging ? proposed : Array(proposed.prefix(Self.limit))
         // The same pills in both, which glide from one to the other.
         let layout = rowWidth.map { AnyLayout(FlowLayout(spacing: 8, lineSpacing: 10, width: $0)) }
@@ -47,25 +47,25 @@ struct ShortcutPills: View {
     private func pill(_ shortcut: ChatShortcut) -> some View {
         if chat.shortcuts.isArranging {
             // Not a button, which would keep the drag for itself.
-            face(shortcut)
+            ShortcutFace(shortcut: shortcut)
                 .glassEffect(.regular, in: .capsule)
                 .onTapGesture { chat.edit(shortcut) }
                 .accessibilityAddTraits(.isButton)
                 .overlay(alignment: .topLeading) {
-                    Button { model.deleteShortcut(shortcut) } label: {
+                    Button { host.deleteShortcut(shortcut) } label: {
                         Image(systemName: "minus")
                             .font(.system(size: 9, weight: .heavy))
                             .foregroundStyle(.white)
                             .frame(width: 18, height: 18)
                             .background(.gray, in: .circle)
-                            .contentShape(.circle)
+                            .contentShape(Circle().inset(by: -8))
                     }
                     .buttonStyle(.plain)
                     .offset(x: -6, y: -6)
                     .help(String(localized: "Delete"))
                     .accessibilityLabel(String(localized: "Delete \(shortcut.title)"))
                 }
-                .draggable(shortcut.id) { DragPreview(title: shortcut.title) }
+                .draggable(shortcut.id) { ShortcutFace(shortcut: shortcut).background(Theme.page, in: .capsule) }
                 .dropDestination(for: String.self) { ids, _ in
                     guard let id = ids.first else { return false }
                     // Dropped on one, it takes its place, and that one moves
@@ -75,14 +75,11 @@ struct ShortcutPills: View {
                     return ChatShortcuts.shared.move(id, to: shortcut.id, after: from < to)
                 }
         } else {
-            Button { chat.use(shortcut, about: window.chatMention, in: window.chatPlace) } label: { face(shortcut) }
+            Button { chat.use(shortcut, about: host.chatMention, in: host.chatPlace) } label: { ShortcutFace(shortcut: shortcut) }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .contextMenu {
-                    Button(String(localized: "Edit…"), systemImage: "pencil") { chat.edit(shortcut) }
-                    Button(String(localized: "Delete"), systemImage: "trash", role: .destructive) {
-                        model.deleteShortcut(shortcut)
-                    }
+                    ShortcutMenu(shortcut: shortcut, chat: chat)
                     Divider()
                     Button(String(localized: "Manage Shortcuts"), systemImage: "square.grid.2x2") {
                         chat.shortcuts.isArranging = true
@@ -90,18 +87,35 @@ struct ShortcutPills: View {
                 }
         }
     }
+}
 
-    private func face(_ shortcut: ChatShortcut) -> some View {
+/// A shortcut's icon and name, as its pill holds them.
+private struct ShortcutFace: View {
+    let shortcut: ChatShortcut
+
+    var body: some View {
         HStack(spacing: 8) {
             ShortcutIcon(icon: shortcut.icon, size: 16)
             Text(shortcut.title)
-                .font(.system(size: 13))
+                .font(Theme.chatControl)
                 .lineLimit(1)
         }
         .padding(.leading, 11)
         .padding(.trailing, 14)
-        .frame(height: 34)
+        .frame(height: ShortcutPills.height)
         .contentShape(.capsule)
+    }
+}
+
+/// What a pill or a row of the list offers.
+private struct ShortcutMenu: View {
+    @Environment(ChatHost.self) private var host
+    let shortcut: ChatShortcut
+    let chat: ChatSession
+
+    var body: some View {
+        Button(String(localized: "Edit…"), systemImage: "pencil") { chat.edit(shortcut) }
+        Button(String(localized: "Delete"), systemImage: "trash", role: .destructive) { host.deleteShortcut(shortcut) }
     }
 }
 
@@ -116,13 +130,13 @@ private struct PillButton: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .medium)) }
-                Text(title).font(.system(size: 13, weight: isProminent ? .semibold : .regular))
+                Text(title).font(Theme.chatControl.weight(isProminent ? .semibold : .regular))
             }
             // As wide as its word, even while the pills move.
             .fixedSize()
             .foregroundStyle(isProminent ? Theme.onAccent : .primary)
             .padding(.horizontal, 14)
-            .frame(height: 34)
+            .frame(height: ShortcutPills.height)
             .background(isProminent ? Theme.accent : Theme.fill, in: .capsule)
             .contentShape(.capsule)
         }
@@ -135,23 +149,35 @@ private struct ShortcutIcon: View {
     let size: CGFloat
 
     var body: some View {
-        IconImage(icon: IconChoice(icon) ?? .symbol("star"), style: AnyShapeStyle(.primary), size: size)
-            .fontWeight(.medium)
+        Group {
+            switch IconChoice(icon) ?? .symbol("star") {
+            case .emoji(let emoji): Text(emoji)
+            case .symbol(let name): Image(systemName: name)
+            }
+        }
+        .font(.system(size: size * 0.8, weight: .medium))
+        .frame(width: size, height: size)
     }
 }
 
 // MARK: List
 
 /// The shortcuts on one panel of glass over the field: a click asks one.
-/// Under the pointer, each can be changed or deleted; dragged, it takes
-/// another place.
+/// Each can be changed or deleted, under the pointer or from its menu;
+/// dragged, it takes another place.
 struct ShortcutList: View {
-    @Environment(AppModel.self) private var model
+    @Environment(ChatHost.self) private var host
     let chat: ChatSession
     let width: CGFloat
     let use: (ChatShortcut) -> Void
 
+    #if os(macOS)
+    static let width: CGFloat = 270
     private static let mostRows = 8
+    #else
+    static let width: CGFloat = 300
+    private static let mostRows = 5
+    #endif
 
     var body: some View {
         let picker = chat.shortcuts
@@ -168,7 +194,7 @@ struct ShortcutList: View {
                     }
                     .scrollIndicators(.never)
                     .scrollBounceBehavior(.basedOnSize)
-                    .frame(height: CGFloat(min(options.count, Self.mostRows)) * GlassMenu.rowHeight)
+                    .frame(height: CGFloat(min(options.count, Self.mostRows)) * GlassRows.rowHeight)
                     .onChange(of: picker.selection) {
                         if options.indices.contains(picker.selection) { proxy.scrollTo(options[picker.selection].id) }
                     }
@@ -191,21 +217,24 @@ struct ShortcutList: View {
             ShortcutIcon(icon: shortcut.icon, size: 18)
             Text(shortcut.title)
             Spacer(minLength: 0)
+            #if os(macOS)
             if isSelected {
                 HStack(spacing: 2) {
                     RowButton(symbol: "pencil", help: String(localized: "Edit")) { chat.edit(shortcut) }
-                    RowButton(symbol: "trash", help: String(localized: "Delete")) { model.deleteShortcut(shortcut) }
+                    RowButton(symbol: "trash", help: String(localized: "Delete")) { host.deleteShortcut(shortcut) }
                 }
             }
+            #endif
         }
         .glassMenuRow(isLit: isSelected, endsWithButton: isSelected)
         .onHover { if $0 { picker.selection = index } }
         .onTapGesture { use(shortcut) }
-        .draggable(shortcut.id) { DragPreview(title: shortcut.title) }
+        .contextMenu { ShortcutMenu(shortcut: shortcut, chat: chat) }
+        .draggable(shortcut.id) { ShortcutFace(shortcut: shortcut).background(Theme.page, in: .capsule) }
         .dropDestination(for: String.self) { ids, location in
             guard let id = ids.first else { return false }
             return withAnimation(Theme.motion) {
-                ChatShortcuts.shared.move(id, to: shortcut.id, after: location.y > GlassMenu.rowHeight / 2)
+                ChatShortcuts.shared.move(id, to: shortcut.id, after: location.y > GlassRows.rowHeight / 2)
             }
         }
     }
@@ -219,7 +248,7 @@ private struct NewShortcutRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(Theme.chatControl.weight(.medium))
                     .frame(width: 18)
                 Text("New Shortcut…")
                 Spacer(minLength: 0)
@@ -238,7 +267,7 @@ private struct NewShortcutRow: View {
 /// Cancel in the model's place and Save in Send's. In the question, “@”
 /// names what is open as This, or any base or note.
 struct ShortcutEditor: View {
-    @Environment(WindowModel.self) private var window
+    @Environment(ChatHost.self) private var host
     let close: () -> Void
 
     @State private var shortcut: ChatShortcut
@@ -255,7 +284,7 @@ struct ShortcutEditor: View {
     }
 
     /// The room the pill takes over the field.
-    static let pillRoom: CGFloat = 44
+    static let pillRoom = ShortcutPills.height + 10
 
     var body: some View {
         let height = ChatComposer.height
@@ -272,9 +301,9 @@ struct ShortcutEditor: View {
             .accessibilityLabel(String(localized: "Cancel"))
             ChatFieldCapsule(
                 prompt: String(localized: "What to ask"), draft: $question, handle: field, takesFocus: false,
-                moved: { caret in picker.update(question, caret: caret, among: window.chatNames) },
+                moved: { caret in picker.update(question, caret: caret, among: host.chatNames) },
                 pressed: press) {
-                RoundButton(symbol: "checkmark", help: String(localized: "Save"), action: save)
+                DiscButton(symbol: "checkmark", help: String(localized: "Save"), action: save)
                     .disabled(!canSave)
                     .opacity(canSave ? 1 : 0.35)
             }
@@ -299,7 +328,9 @@ struct ShortcutEditor: View {
                 }
         }
         .animation(Theme.quick, value: picker.isShown)
+        #if os(macOS)
         .onExitCommand(perform: close)
+        #endif
         .onAppear { isNaming = true }
     }
 
@@ -314,7 +345,7 @@ struct ShortcutEditor: View {
             .help(String(localized: "Change Icon"))
             .accessibilityLabel(String(localized: "Change Icon"))
             .popover(isPresented: $isPickingIcon, arrowEdge: .top) {
-                IconPicker(current: shortcut.icon, choose: { icon in
+                IconPicker(current: shortcut.icon, color: nil, choose: { icon in
                     shortcut.icon = icon
                     isPickingIcon = false
                 })
@@ -332,10 +363,10 @@ struct ShortcutEditor: View {
                         .onSubmit { field.focus() }
                 }
         }
-        .font(.system(size: 13))
+        .font(Theme.chatControl)
         .padding(.leading, 11)
         .padding(.trailing, 10)
-        .frame(height: 34)
+        .frame(height: ShortcutPills.height)
         .glassEffect(.regular, in: .capsule)
         .overlay { Capsule().strokeBorder(Theme.accent, lineWidth: 1).allowsHitTesting(false) }
         .fixedSize()

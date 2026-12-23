@@ -10,10 +10,10 @@ import VaultKit
 struct SearchTab: View {
     /// The tab search was opened from.
     let behind: AppTab
+    @Bindable var router: Router
     /// Goes back to the tab search was opened from.
     let close: () -> Void
     @Environment(MobileModel.self) private var model
-    @State private var router = Router()
     @State private var query = ""
     @State private var results: [BaseItem] = []
     @State private var searched = ""

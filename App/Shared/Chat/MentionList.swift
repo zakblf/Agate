@@ -6,6 +6,12 @@ struct MentionList: View {
     @Bindable var picker: MentionPicker
     let pick: (MentionPicker.Option) -> Void
 
+    #if os(macOS)
+    private static let width: CGFloat = 220
+    #else
+    private static let width: CGFloat = 260
+    #endif
+
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(picker.options.enumerated()), id: \.element.id) { index, option in
@@ -16,7 +22,7 @@ struct MentionList: View {
                             BaseIcon(base: base, size: 18)
                         case .symbol(let name):
                             Image(systemName: name)
-                                .font(.system(size: 13))
+                                .font(Theme.chatControl)
                                 .foregroundStyle(Theme.secondaryText)
                         }
                     }
@@ -34,6 +40,6 @@ struct MentionList: View {
                 .onTapGesture { pick(option) }
             }
         }
-        .glassMenuPanel(width: 220)
+        .glassMenuPanel(width: Self.width)
     }
 }

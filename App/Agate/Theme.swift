@@ -155,6 +155,8 @@ enum Theme {
     static let chatSize: CGFloat = 13.5
     static let chat = Font.system(size: chatSize)
     static let chatSmall = Font.system(size: 12)
+    /// On the chat's buttons, its pills and its effort.
+    static let chatControl = Font.system(size: 13)
 
     // MARK: Icons
 

@@ -1,93 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The look of every menu of glass, the chat's lists as what Settings › AI
-/// adds: one panel, rows of an icon and a name, the one lit in gray.
-extension View {
-    /// Under the pointer beside one that is chosen, a row is only
-    /// `isHovered`. One that ends with a button has less room after it.
-    func glassMenuRow(isLit: Bool, isHovered: Bool = false, endsWithButton: Bool = false) -> some View {
-        font(Theme.chat)
-            .lineLimit(1)
-            .padding(.leading, 10)
-            .padding(.trailing, endsWithButton ? 5 : 10)
-            .frame(height: GlassMenu.rowHeight)
-            .background(isLit ? Theme.fill : isHovered ? GlassMenu.hover : .clear, in: .rect(cornerRadius: 12, style: .continuous))
-            .contentShape(.rect)
-    }
-
-    /// The name of the rows under it.
-    func glassMenuTitle() -> some View {
-        font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(Theme.tertiaryText)
-            .lineLimit(1)
-            .padding(.horizontal, 10)
-            .padding(.bottom, 4)
-            .frame(height: GlassMenu.titleHeight, alignment: .bottomLeading)
-    }
-
-    func glassMenuPanel(width: CGFloat = GlassMenu.width, radius: CGFloat = GlassMenu.radius) -> some View {
-        padding(GlassMenu.padding)
-            .frame(width: width)
-            .glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous))
-    }
-}
-
-/// What a row under the pointer can do, at its end: a symbol alone.
-struct RowButton: View {
-    let symbol: String
-    let help: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.secondaryText)
-                .frame(width: 26, height: 26)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
-    }
-}
-
-/// The search on top of a list, in a capsule of glass: it has the keys as
-/// soon as it shows, and leaves the arrows, Return and Escape to the list.
-struct GlassSearch: View {
-    let prompt: String
-    @Binding var text: String
-    let move: (Int) -> Void
-    let pick: () -> Void
-    let close: () -> Void
-    @FocusState private var isFocused: Bool
-
-    static let height: CGFloat = 36
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.tertiaryText)
-            TextField(prompt, text: $text)
-                .textFieldStyle(.plain)
-                .font(Theme.chat)
-                .focused($isFocused)
-                .onKeyPress(.upArrow) { move(-1); return .handled }
-                .onKeyPress(.downArrow) { move(1); return .handled }
-                .onSubmit(pick)
-                .onExitCommand(perform: close)
-        }
-        .padding(.horizontal, 13)
-        .frame(height: Self.height)
-        .glassEffect(.regular, in: .capsule)
-        .contentShape(.capsule)
-        .onTapGesture { isFocused = true }
-        .onAppear { isFocused = true }
-    }
-}
-
 /// A menu of the app's own, on one panel of glass beside the button that
 /// opens it, for what a system menu can't draw as well: the logos of
 /// Settings › AI. As a system menu, it has one row lit at a time, the
@@ -95,18 +8,6 @@ struct GlassSearch: View {
 @MainActor
 @Observable
 final class GlassMenu {
-    static let width: CGFloat = 250
-    /// With a search on top.
-    static let searchWidth: CGFloat = 336
-    static let rowHeight: CGFloat = 34
-    static let titleHeight: CGFloat = 30
-    static let padding: CGFloat = 6
-    static let radius: CGFloat = 18
-    /// Around the search's capsule.
-    static let searchRadius = GlassSearch.height / 2 + padding
-    /// Under the pointer, beside what is chosen: lighter than it.
-    static var hover: Color { Theme.fill.opacity(0.6) }
-
     struct Item: Identifiable {
         enum Icon {
             case logo(ModelSource)
@@ -201,7 +102,7 @@ private struct GlassMenuPanel: View {
     static let gap: CGFloat = 12
 
     static func size(of items: [GlassMenu.Item]) -> CGSize {
-        CGSize(width: GlassMenu.width, height: CGFloat(items.count) * GlassMenu.rowHeight + GlassMenu.padding * 2)
+        CGSize(width: GlassRows.width, height: CGFloat(items.count) * GlassRows.rowHeight + GlassRows.padding * 2)
     }
 
     var body: some View {

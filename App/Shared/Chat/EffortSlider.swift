@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import VaultKit
 
@@ -12,8 +11,15 @@ struct EffortSlider: View {
     /// Where the knob is held, from 0 to 1; nil at rest on a dot.
     @State private var held: Double?
 
+    #if os(macOS)
     private static let knob = CGSize(width: 26, height: 17)
     private static let track: CGFloat = 5
+    private static let height: CGFloat = 36
+    #else
+    private static let knob = CGSize(width: 34, height: 22)
+    private static let track: CGFloat = 6
+    private static let height = GlassRows.rowHeight
+    #endif
 
     var body: some View {
         let settings = AISettings.shared
@@ -24,13 +30,16 @@ struct EffortSlider: View {
         let index = info.efforts.firstIndex(of: shown ?? "medium") ?? info.efforts.count / 2
         let title = shown.map(ModelPicker.title(ofEffort:)) ?? Self.auto
         HStack(spacing: 12) {
-            RollingWord(text: title, order: index)
-                .foregroundStyle(shown == nil ? .secondary : .primary)
+            ZStack(alignment: .leading) {
                 // As wide as the widest: the slider stays where it is.
-                .frame(width: Self.widest(info.efforts), alignment: .leading)
-                .contentShape(.rect)
-                .onTapGesture { withAnimation(Theme.motion) { settings.setEffort(nil, of: model) } }
-                .help(picked == nil ? "" : String(localized: "Let \(info.name) Choose"))
+                ForEach([Self.auto] + info.efforts.map(ModelPicker.title(ofEffort:)), id: \.self) { Text($0).lineLimit(1).hidden() }
+                RollingWord(text: title, order: index)
+                    .foregroundStyle(shown == nil ? .secondary : .primary)
+            }
+            .fixedSize()
+            .contentShape(.rect)
+            .onTapGesture { withAnimation(Theme.motion) { settings.setEffort(nil, of: model) } }
+            .help(picked == nil ? "" : String(localized: "Let \(info.name) Choose"))
             GeometryReader { proxy in
                 slider(value: held ?? Double(index) / last, width: proxy.size.width, isSet: shown != nil)
                     .gesture(DragGesture(minimumDistance: 0)
@@ -42,12 +51,11 @@ struct EffortSlider: View {
                         }
                         .onEnded { _ in withAnimation(Theme.motion) { held = nil } })
             }
-            .frame(height: 28)
         }
-        .font(.system(size: 13, weight: .medium))
+        .font(Theme.chatControl.weight(.medium))
         .padding(.leading, 10)
         .padding(.trailing, 8)
-        .frame(height: 36)
+        .frame(height: Self.height)
         .accessibilityElement()
         .accessibilityLabel(String(localized: "Effort"))
         .accessibilityValue(title)
@@ -86,7 +94,7 @@ struct EffortSlider: View {
                 .scaleEffect(held == nil ? 1 : 1.12)
                 .offset(x: x - inset)
         }
-        .frame(width: width, height: 28)
+        .frame(width: width, height: Self.height)
         .contentShape(.rect)
     }
 
@@ -101,12 +109,6 @@ struct EffortSlider: View {
     }
 
     private static var auto: String { String(localized: "Auto") }
-
-    private static func widest(_ efforts: [String]) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        let titles = efforts.map(ModelPicker.title(ofEffort:)) + [auto]
-        return ceil(titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0)
-    }
 }
 
 /// A word that gives way to the next letter by letter, each through a blur,

@@ -35,6 +35,7 @@ struct ChatMessages: View {
                 .padding(.vertical, 6)
             }
             .scrollIndicators(.never)
+            .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
             .onChange(of: chat.conversation.messages.count) { proxy.scrollTo(ChatMessages.bottom, anchor: .bottom) }
             .onChange(of: chat.pending.count) { proxy.scrollTo(ChatMessages.bottom, anchor: .bottom) }
@@ -103,7 +104,7 @@ private struct MessageView: View {
     let message: ChatMessage
     let steps: [String]
     let isDiscarded: Bool
-    @Environment(WindowModel.self) private var window
+    @Environment(ChatHost.self) private var host
 
     var body: some View {
         switch message.role {
@@ -119,11 +120,15 @@ private struct MessageView: View {
                     // Not selectable: the text's own menu would show.
                     .contextMenu {
                         Button(String(localized: "Keep as Shortcut…"), systemImage: "bookmark") {
-                            window.chat.keep(message)
+                            host.chat.keep(message)
                         }
                         Button(String(localized: "Copy"), systemImage: "doc.on.doc") {
+                            #if os(macOS)
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(message.text, forType: .string)
+                            #else
+                            UIPasteboard.general.string = message.text
+                            #endif
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -181,7 +186,7 @@ private struct BubbleShape: Shape {
 /// An answer's text: its Markdown, with `[[Title]]` a link in the accent,
 /// underlined, that opens the note.
 private struct ChatText: View {
-    @Environment(AppModel.self) private var model
+    @Environment(ChatHost.self) private var host
     let text: String
 
     var body: some View {
@@ -193,7 +198,7 @@ private struct ChatText: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == Self.noteScheme else { return .systemAction }
-                openNote(titled: String(url.path(percentEncoded: false).dropFirst()))
+                host.openNote(titled: String(url.path(percentEncoded: false).dropFirst()))
                 return .handled
             })
     }
@@ -216,19 +221,9 @@ private struct ChatText: View {
         }
         return rendered
     }
-
-    private func openNote(titled title: String) {
-        guard let store = model.store, let index = model.index, !title.isEmpty else { return }
-        Task {
-            let found = await Task.detached(priority: .userInitiated) {
-                try? index.item(titled: title, in: store)
-            }.value
-            if let found { model.open(found) }
-        }
-    }
 }
 
-/// What the AI looked at to answer, in one small line, unfolded by a click.
+/// What the AI looked at to answer, in one small line, unfolded by a click or a tap.
 private struct StepsLine: View {
     let lines: [String]
     @State private var isOpen = false
@@ -354,7 +349,7 @@ private struct HairlineRows<Item, Row: View>: View {
                 line
                 row(items[index])
                     .font(Theme.chat)
-                    .frame(minHeight: 34)
+                    .frame(minHeight: GlassRows.rowHeight)
             }
             line
         }
@@ -380,10 +375,10 @@ private struct DecisionButtons: View {
     private func button(_ title: String, color: Color, fill: Color, decision: Bool) -> some View {
         Button { decide(decision) } label: {
             Text(title)
-                .font(.system(size: 13, weight: .medium))
+                .font(Theme.chatControl.weight(.medium))
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity)
-                .frame(height: 32)
+                .frame(height: GlassRows.rowHeight - 2)
                 .background(fill, in: .capsule)
                 .contentShape(.capsule)
         }
@@ -395,7 +390,7 @@ private struct DecisionButtons: View {
 /// the changes touch more than one, what it was, faded, and what it
 /// becomes.
 private struct ChangeLine: View {
-    @Environment(AppModel.self) private var model
+    @Environment(ChatHost.self) private var host
     let subject: String
     let path: String?
     let field: String?
@@ -432,9 +427,9 @@ private struct ChangeLine: View {
     private func value(_ text: String) -> some View {
         switch type {
         case .select:
-            TagChip(tag: text, color: model.tagColor(text))
+            TagChip(tag: text, color: host.tagColor(text))
         case .multiSelect:
-            ForEach(text.components(separatedBy: ", "), id: \.self) { TagChip(tag: $0, color: model.tagColor($0)) }
+            ForEach(text.components(separatedBy: ", "), id: \.self) { TagChip(tag: $0, color: host.tagColor($0)) }
         default:
             Text(text).lineLimit(1)
         }
@@ -442,7 +437,7 @@ private struct ChangeLine: View {
 
     private var type: FieldType? {
         guard let field, let path else { return nil }
-        return model.base(id: (path as NSString).deletingLastPathComponent)?.config?.field(field)?.type
+        return host.config(forItemAt: path)?.field(field)?.type
     }
 
     static func rows(of changes: [ProposedChange]) -> [ChangeLine] {
