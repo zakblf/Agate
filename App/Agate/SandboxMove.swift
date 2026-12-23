@@ -26,14 +26,15 @@ enum SandboxMove {
             }
         }
 
-        // Agate's folder in Application Support, when there is none here
-        // yet.
+        // What Agate's folder in Application Support holds and the one here
+        // does not: agate-mcp may have made this one already, for its index.
         let oldSupport = container.appending(path: "Application Support/Agate")
         guard let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
         let newSupport = support.appending(path: "Agate")
-        if fileManager.fileExists(atPath: oldSupport.path), !fileManager.fileExists(atPath: newSupport.path) {
-            try? fileManager.createDirectory(at: support, withIntermediateDirectories: true)
-            try? fileManager.copyItem(at: oldSupport, to: newSupport)
+        guard let folders = try? fileManager.contentsOfDirectory(atPath: oldSupport.path) else { return }
+        try? fileManager.createDirectory(at: newSupport, withIntermediateDirectories: true)
+        for name in folders where !fileManager.fileExists(atPath: newSupport.appending(path: name).path) {
+            try? fileManager.copyItem(at: oldSupport.appending(path: name), to: newSupport.appending(path: name))
         }
     }
 }

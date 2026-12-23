@@ -18,6 +18,9 @@ public final class SearchIndex: Sendable {
     /// Opens or creates the index at `url`. Pass nil for an in-memory index.
     public init(url: URL?) throws {
         var configuration = Configuration()
+        // Two windows' or two agents' writes at the same moment wait for
+        // each other rather than fail.
+        configuration.busyMode = .timeout(5)
         // Freed space is zeroed, so the text of a note that was locked or
         // deleted does not stay readable in the file.
         configuration.prepareDatabase { db in try db.execute(sql: "PRAGMA secure_delete = ON") }
@@ -40,12 +43,14 @@ public final class SearchIndex: Sendable {
 
     /// Where the index of a vault lives: the app's own Application Support
     /// folder, one file per vault, named after a hash of the vault's path.
-    public static func defaultLocation(forVault root: URL) -> URL {
+    /// `reader` names another program that keeps its own, agate-mcp: it and
+    /// the app may be of two versions, and each knows what it indexed.
+    public static func defaultLocation(forVault root: URL, reader: String? = nil) -> URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let digest = SHA256.hash(data: Data(root.standardizedFileURL.path.utf8))
         let name = digest.prefix(12).map { String(format: "%02x", $0) }.joined()
-        return support.appendingPathComponent("Agate/Index/\(name).sqlite")
+        return support.appendingPathComponent("Agate/Index/\(name)\(reader.map { "-" + $0 } ?? "").sqlite")
     }
 
     /// Deletes, in the background, the indexes of other vaults left

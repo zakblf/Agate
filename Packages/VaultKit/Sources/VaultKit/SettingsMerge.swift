@@ -38,8 +38,11 @@ public enum SettingsMerge {
         // A base filed in a category on one device is not also loose.
         let filed = Set(merged.categories.flatMap(\.bases))
         merged.baseOrder += other.baseOrder.filter { !current.baseOrder.contains($0) && !filed.contains($0) }
-        merged.id = current.id ?? other.id
-        merged.keyCheck = current.keyCheck ?? other.keyCheck
+        // The check goes with the id its key is kept under: never one from
+        // each side.
+        let encrypted = current.keyCheck == nil && other.keyCheck != nil ? other : current
+        merged.id = encrypted.id ?? current.id ?? other.id
+        merged.keyCheck = encrypted.keyCheck
         merged.unknownKeys.add(other.unknownKeys)
         return merged
     }
