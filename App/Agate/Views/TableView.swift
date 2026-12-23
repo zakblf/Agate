@@ -326,7 +326,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     /// PDF or image of a locked base has no `base.json` of its own to write
     /// to.
     static func isEditable(_ item: BaseItem, _ field: FieldDefinition) -> Bool {
-        !ViewEngine.isBuiltIn(field.id) && (item.kind == .note || !item.isInLockedBase)
+        !ViewEngine.isBuiltIn(field.id) && item.takesValues
     }
 
     // MARK: Data source
