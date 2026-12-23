@@ -30,7 +30,7 @@ struct PageHeader<Trailing: View>: View {
                 .accessibilityLabel(Text(verbatim: isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites")))
             }
             Spacer(minLength: 8)
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 trailing()
             }
         }

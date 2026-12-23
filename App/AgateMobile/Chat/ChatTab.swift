@@ -135,7 +135,17 @@ struct ChatHistoryScreen: View {
                     .foregroundStyle(Theme.tertiaryText)
             }
         }
-        .searchable(text: $history.query, prompt: "Search Chats")
+        .scrollDismissesKeyboard(.immediately)
+        // The app's own field: with the tab bar hidden, iOS shows none for
+        // `searchable`.
+        .safeAreaInset(edge: .bottom) {
+            GlassSearch(
+                prompt: String(localized: "Search Chats"), text: $history.query,
+                move: { _ in }, pick: {}, close: {})
+                .padding(.horizontal, Theme.margin)
+                .padding(.bottom, 8)
+                .dynamicTypeSize(...Theme.controlTypeLimit)
+        }
         .navigationTitle("All Chats")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
