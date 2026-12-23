@@ -59,7 +59,7 @@ extension MobileModel {
     /// bar: opened again, it is about that note.
     private func openFromChat(_ path: String) {
         showsChat = false
-        if router?.path.last != .note(path) { router?.open(.note(path)) }
+        if router?.path.last == .note(path) { tab = .home } else { open(.note(path)) }
     }
 
     /// Deletes a chat, a new one in its place where it showed; Undo puts it

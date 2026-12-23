@@ -11,6 +11,10 @@ enum Counts {
         count == 1 ? String(localized: "1 base") : String(localized: "\(count) bases")
     }
 
+    static func tabs(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 Tab") : String(localized: "\(count) Tabs")
+    }
+
     static func items(_ count: Int) -> String {
         count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")
     }

@@ -34,6 +34,8 @@ struct BaseActionButtons: View {
 
     var body: some View {
         let favoriteTitle: String = model.isFavorite(node) ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites")
+        Button("Open in New Tab", systemImage: "plus.square.on.square") { model.openInNewTab(.base(node.id)) }
+        Divider()
         Button(favoriteTitle, systemImage: model.isFavorite(node) ? "star.slash" : "star") {
             Task { await model.toggleFavorite(node) }
         }

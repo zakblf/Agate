@@ -82,7 +82,7 @@ final class MobileModel {
     let options = OptionsPanel()
     /// The tab in front, and where it is: the page the chat is about.
     var tab = SnapshotMode.tab
-    var router: Router?
+    var pages = PageTabs(path: SnapshotMode.path)
     /// The bases and notes renamed or moved since the vault opened.
     var moves: [(old: String, new: String)] = []
     /// The note just made, whose page opens with the keyboard on its title.
@@ -109,7 +109,10 @@ final class MobileModel {
     var keyring = Keyring() {
         didSet {
             session?.setKeyring(keyring)
-            if !oldValue.ids.isSubset(of: keyring.ids) { CoverCache.shared.removeAll() }
+            if !oldValue.ids.isSubset(of: keyring.ids) {
+                CoverCache.shared.removeAll()
+                pages.forgetPictures()
+            }
         }
     }
     var unlockedBases: [String: UnlockedBase] = [:]
@@ -290,6 +293,7 @@ final class MobileModel {
             index = memory
         }
         self.store = store
+        restorePages()
         let session = VaultSession(store: store, index: index)
         session.onEvent = { [weak self] event in self?.noteEvent(event) }
         self.session = session
@@ -376,6 +380,7 @@ final class MobileModel {
 
     /// Lets go of what can be made again, when iOS runs short of memory.
     func trimMemory() {
+        pages.forgetPictures()
         session?.trimMemory()
         CoverCache.shared.removeAll()
     }

@@ -8,24 +8,17 @@ import VaultKit
 /// `MainTabs` blurs. The field and its keys are in the bar's place (`Dock`).
 struct SearchTab: View {
     @Bindable var search: SearchQuery
-    @Bindable var router: Router
     @Environment(MobileModel.self) private var model
     @State private var results: [BaseItem] = []
     @State private var searched = ""
 
     var body: some View {
-        NavigationStack(path: $router.path) {
-            ScrollView {
-                content
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.vertical, 12)
-            }
-            .scrollDismissesKeyboard(.immediately)
-            // The page behind shows through.
-            .containerBackground(.clear, for: .navigation)
-            .toolbar(.hidden, for: .navigationBar)
-            .agateDestinations()
+        ScrollView {
+            content
+                .padding(.horizontal, Theme.margin)
+                .padding(.vertical, 12)
         }
+        .scrollDismissesKeyboard(.immediately)
         .task {
             let tags = await model.tagCounts()
             if tags != search.tags { search.tags = tags }
@@ -43,7 +36,6 @@ struct SearchTab: View {
             results = found
             searched = text
         }
-        .environment(router)
     }
 
     private var scope: SearchScope { search.scope }
@@ -106,7 +98,7 @@ struct SearchTab: View {
             MasonryLayout(columns: 3, spacing: 8) {
                 ForEach(items) { item in
                     Button {
-                        router.open(.note(item.id))
+                        model.open(.note(item.id))
                     } label: {
                         SearchThumbnail(item: item)
                     }
@@ -141,7 +133,7 @@ struct SearchTab: View {
             VStack(spacing: 0) {
                 ForEach(bases) { node in
                     Button {
-                        router.open(.base(node.id))
+                        model.open(.base(node.id))
                     } label: {
                         HStack(spacing: 12) {
                             if model.canOpen(node) {
@@ -189,7 +181,7 @@ struct SearchTab: View {
             LazyVStack(spacing: 0) {
                 ForEach(items) { item in
                     Button {
-                        router.open(.note(item.id))
+                        model.open(.note(item.id))
                     } label: {
                         ItemRow(item: item, showsBase: true, cover: showsCover ? cover(of: item) : nil, isOnGlass: true)
                     }
@@ -228,9 +220,6 @@ final class SearchQuery {
     }
     var scope = SearchScope.all
     var tags: [TagCount] = []
-    /// The keyboard comes up with the field: when search opens, not when a
-    /// note goes back to its results.
-    var opensKeyboard = true
     /// The list opened with a key, as opposed to by typing.
     private var opened: SearchList?
 
@@ -327,10 +316,7 @@ struct SearchField: View {
         .dynamicTypeSize(...Theme.controlTypeLimit)
         .contentShape(.capsule)
         .onTapGesture { isFocused = true }
-        .onAppear {
-            isFocused = search.opensKeyboard
-            search.opensKeyboard = false
-        }
+        .onAppear { isFocused = true }
     }
 }
 

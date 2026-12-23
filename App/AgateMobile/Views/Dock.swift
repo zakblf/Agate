@@ -1,11 +1,11 @@
 import SwiftUI
 import VaultKit
 
-/// The bar over every page: Home, Search and Chat on one glass, their
+/// The bar over every page: Home, the tabs, Search and Chat on one glass, their
 /// symbols alone, and beside it the + that makes something new. The glass is
 /// what opens: it grows into the chat's panel, and narrows to the search
 /// field, whose keys part from it. Our own rather than the system's, whose
-/// glass can do neither. While AI is off, Home and Search share it.
+/// glass can do neither. While AI is off, the others share it.
 struct Dock: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -174,6 +174,8 @@ struct Dock: View {
         HStack(spacing: 0) {
             // Lit on Home alone: elsewhere, it is the way back to it.
             item("Home", "house", isOn: model.tab == .home && model.router?.path.isEmpty != false) { pick(.home) }
+            item("Tabs", "tabs", isOn: model.tab == .tabs) { pick(.tabs) }
+                .accessibilityValue(Counts.tabs(model.pages.all.count))
             item("Search", "magnifyingglass", isOn: model.tab == .search) { pick(.search) }
             if AISettings.shared.isOn {
                 item("Chat", "sparkles", isOn: false) { model.showsChat = true }
@@ -191,9 +193,15 @@ struct Dock: View {
         _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 21, weight: .medium))
-                .symbolVariant(isOn && symbol == "house" ? .fill : .none)
+            Group {
+                if symbol == "tabs" {
+                    TabsGlyph(count: model.pages.all.count)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 21, weight: .medium))
+                        .symbolVariant(isOn && symbol == "house" ? .fill : .none)
+                }
+            }
                 // The magnifier goes to the head of the field, the sparkles
                 // to the stone.
                 .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
@@ -214,7 +222,7 @@ struct Dock: View {
         .accessibilityLabel(Text(title))
         .accessibilityAddTraits(isOn ? .isSelected : [])
         // As iOS's bar, held down at the largest text sizes.
-        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol == "tabs" ? "square.on.square" : symbol) }
     }
 }
 
@@ -275,7 +283,8 @@ private struct NewButton: View {
 
     /// The base shown, or that of the note shown.
     private var base: SidebarNode? {
-        switch model.router?.path.last {
+        guard model.tab == .home else { return nil }
+        return switch model.router?.path.last {
         case .base(let id): model.node(id: id)
         case .note(let path): model.node(id: (model.movedPath(path) as NSString).deletingLastPathComponent)
         case .recent, nil: nil

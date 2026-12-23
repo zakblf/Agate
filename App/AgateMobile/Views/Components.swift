@@ -516,6 +516,10 @@ struct ItemActionButtons: View {
 
     var body: some View {
         if !isSwipe {
+            if onDone == nil {
+                Button("Open in New Tab", systemImage: "plus.square.on.square") { model.openInNewTab(.note(item.id)) }
+                Divider()
+            }
             let targets = model.moveTargets(for: item)
             if !targets.isEmpty {
                 Menu {

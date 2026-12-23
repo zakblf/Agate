@@ -2,7 +2,7 @@ import SwiftUI
 import VaultKit
 
 /// Where a tab's navigation stack can go.
-enum Route: Hashable {
+enum Route: Hashable, Codable {
     /// The vault's recent notes.
     case recent
     case base(String)

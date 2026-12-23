@@ -1,0 +1,215 @@
+import SwiftUI
+import UIKit
+import VaultKit
+
+/// A tab: the pages open in it over Home.
+@MainActor
+@Observable
+final class PageTab: Identifiable {
+    nonisolated let id: UUID
+    let router: Router
+    /// Its page as it was left, for its card. Kept in memory only, as it
+    /// may show a note unlocked for now; nil for a tab not shown since the
+    /// app opened.
+    var picture: UIImage?
+
+    init(id: UUID = UUID(), path: [Route] = []) {
+        self.id = id
+        router = Router(path: path)
+    }
+}
+
+/// The open vault's tabs, found again at the next launch, and the one in
+/// front.
+@MainActor
+@Observable
+final class PageTabs {
+    private(set) var all: [PageTab]
+    private(set) var activeID: UUID
+    /// The page on its way between the screen and its card.
+    var flight: Flight?
+    /// Where each card is on the screen, for that page.
+    @ObservationIgnored var cards: [UUID: CGRect] = [:]
+
+    struct Flight: Equatable {
+        let id = UUID()
+        let tab: UUID
+        let picture: UIImage
+        var isInCard: Bool
+    }
+
+    init(path: [Route] = []) {
+        let tab = PageTab(path: path)
+        all = [tab]
+        activeID = tab.id
+    }
+
+    var active: PageTab { all.first { $0.id == activeID } ?? all[0] }
+
+    func select(_ id: UUID) {
+        guard all.contains(where: { $0.id == id }) else { return }
+        activeID = id
+    }
+
+    /// Opens a tab just after the one in front, and shows it.
+    func open(_ path: [Route]) {
+        let tab = PageTab(path: path)
+        all.insert(tab, at: (all.firstIndex { $0.id == activeID } ?? all.count - 1) + 1)
+        activeID = tab.id
+    }
+
+    /// Closes a tab; one next to it comes in front, or a new one on Home
+    /// after the last.
+    func close(_ id: UUID) {
+        guard let index = all.firstIndex(where: { $0.id == id }) else { return }
+        all.remove(at: index)
+        if all.isEmpty { all = [PageTab()] }
+        if activeID == id { activeID = all[min(index, all.count - 1)].id }
+    }
+
+    func closeOthers(than id: UUID) {
+        guard let kept = all.first(where: { $0.id == id }) else { return }
+        all = [kept]
+        activeID = id
+    }
+
+    func forgetPictures() {
+        for tab in all where tab.picture != nil { tab.picture = nil }
+    }
+
+    // MARK: From one launch to the next
+
+    struct Saved: Codable, Equatable {
+        struct Tab: Codable, Equatable {
+            var id: UUID
+            var path: [Route]
+        }
+
+        var tabs: [Tab]
+        var active: UUID
+    }
+
+    var saved: Saved {
+        Saved(tabs: all.map { Saved.Tab(id: $0.id, path: $0.router.path) }, active: activeID)
+    }
+
+    func restore(_ saved: Saved) {
+        guard !saved.tabs.isEmpty else { return }
+        all = saved.tabs.map { PageTab(id: $0.id, path: $0.path) }
+        activeID = all.contains { $0.id == saved.active } ? saved.active : all[0].id
+    }
+}
+
+extension MobileModel {
+    /// The pages of the tab in front.
+    var router: Router? { isVaultOpen ? pages.active.router : nil }
+
+    // MARK: Opening
+
+    /// Opens a page in the tab in front, which comes over the search or the
+    /// tabs it is opened from.
+    func open(_ route: Route) {
+        guard tab != .home else { return pages.active.router.open(route) }
+        // In place as they fade, rather than sliding in behind them.
+        withoutAnimation { pages.active.router.open(route) }
+        tab = .home
+    }
+
+    func openInNewTab(_ route: Route) {
+        pages.active.picture = pagePicture()
+        UIApplication.hideKeyboard()
+        pages.open([route])
+        tab = .home
+    }
+
+    /// Shows the tabs side by side, or goes back to the one in front.
+    func showTabs() {
+        guard tab != .tabs else { return show(pages.active) }
+        UIApplication.hideKeyboard()
+        pages.active.picture = pagePicture()
+        pages.flight = flight(of: pages.active, isInCard: false)
+        tab = .tabs
+    }
+
+    /// Goes from the tabs to one of them.
+    func show(_ page: PageTab) {
+        let path = current(page.router.path)
+        if page.id != pages.activeID, page.router.path != path { page.router.path = path }
+        pages.flight = flight(of: page, isInCard: true)
+        pages.select(page.id)
+        tab = .home
+    }
+
+    private func flight(of page: PageTab, isInCard: Bool) -> PageTabs.Flight? {
+        guard !UIAccessibility.isReduceMotionEnabled, let picture = page.picture else { return nil }
+        return PageTabs.Flight(tab: page.id, picture: picture, isInCard: isInCard)
+    }
+
+    private func withoutAnimation(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
+    }
+
+    /// The page as it is on screen, without the bar over it.
+    private func pagePicture() -> UIImage? {
+        func navigation(in controller: UIViewController) -> UINavigationController? {
+            controller as? UINavigationController ?? controller.children.lazy.compactMap(navigation).first
+        }
+        guard let root = AppAppearance.windows.first(where: \.isKeyWindow)?.rootViewController,
+              let view = navigation(in: root)?.view, view.bounds.width > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat.preferred()
+        // Enough for its card and the way there.
+        format.scale = 2
+        format.opaque = true
+        return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
+            Theme.pageColor.resolvedColor(with: view.traitCollection).setFill()
+            context.fill(view.bounds)
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        }
+    }
+
+    // MARK: Keeping
+
+    private var pagesKey: String? {
+        guard !ScriptedRun.isActive, let store else { return nil }
+        return "tabs." + SearchIndex.defaultLocation(forVault: store.root).deletingPathExtension().lastPathComponent
+    }
+
+    /// The pages of a path that are still there, where they are now.
+    private func current(_ path: [Route]) -> [Route] {
+        guard let store else { return [] }
+        var shown: [Route] = []
+        for route in path {
+            switch route {
+            case .recent:
+                shown.append(route)
+            case .base(let id):
+                let id = node(id: id)?.id ?? id
+                guard FileManager.default.fileExists(atPath: store.url(forRelativePath: id).path) else { return shown }
+                shown.append(.base(id))
+            case .note(let path):
+                let path = movedPath(path)
+                guard FileManager.default.fileExists(atPath: store.url(forRelativePath: path).path) else { return shown }
+                shown.append(.note(path))
+            }
+        }
+        return shown
+    }
+
+    func savePages() {
+        guard let key = pagesKey else { return }
+        var saved = pages.saved
+        for index in saved.tabs.indices { saved.tabs[index].path = current(saved.tabs[index].path) }
+        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: key)
+    }
+
+    /// The tabs of the vault just opened, as they were.
+    func restorePages() {
+        pages = PageTabs(path: SnapshotMode.path)
+        guard let key = pagesKey, let data = UserDefaults.standard.data(forKey: key),
+              var saved = try? JSONDecoder().decode(PageTabs.Saved.self, from: data) else { return }
+        for index in saved.tabs.indices { saved.tabs[index].path = current(saved.tabs[index].path) }
+        pages.restore(saved)
+    }
+}

@@ -2,7 +2,10 @@ import SwiftUI
 import VaultKit
 
 enum AppTab: Hashable {
+    /// The page of the tab in front.
     case home
+    /// The tabs side by side.
+    case tabs
     case search
 }
 
@@ -89,32 +92,35 @@ struct RootView: View {
     }
 }
 
-/// The pages of the open vault, and the bar over them. Search blurs the
-/// page it was opened from; the chat is a panel that grows from the bar.
+/// The pages of the open vault, a tab at a time, and the bar over them.
+/// Search blurs the page it was opened from; the chat is a panel that grows
+/// from the bar.
 private struct MainTabs: View {
     @Environment(MobileModel.self) private var model
-    @State private var home = Router(path: SnapshotMode.path)
-    @State private var found = Router()
+    @Environment(\.colorScheme) private var scheme
     @State private var search = SearchQuery()
     /// What the keyboard covers of the screen.
     @State private var keyboard: CGFloat = 0
-    /// The pages, and the results, ignore a keyboard that is not theirs,
-    /// until it has left: told sooner, they would jump.
+    /// The page ignores a keyboard that is not its own, until it has left:
+    /// told sooner, it would jump.
     @State private var isPageStill = false
-    @State private var isFoundStill = false
-    /// The results while they fade: taken out at once, they would vanish.
+    /// The results, and the tabs, while they fade: taken out at once, they
+    /// would vanish.
     @State private var keepsResults = false
+    @State private var keepsTabs = false
 
     var body: some View {
-        let isSearch = model.tab == .search
-        let isCovered = isSearch || model.showsChat || model.options.isOpen
-        let isListing = found.path.isEmpty
+        let pages = model.pages
+        let isSearch = model.tab == .search, isTabs = model.tab == .tabs
+        let isCovered = isSearch || isTabs || model.showsChat || model.options.isOpen
         let room = keyboard > 0 ? 0 : Dock.room
         let pageRoom = isCovered || isPageStill ? Dock.room : room
         ZStack {
             Theme.page
                 .ignoresSafeArea()
-            HomeTab(router: home)
+            HomeTab(router: pages.active.router)
+                .id(pages.activeID)
+                .transition(.opacity)
                 .overDock(pageRoom)
                 .blur(radius: isSearch ? 20 : 0)
                 .ignoresSafeArea(isCovered || isPageStill ? .keyboard : [], edges: .bottom)
@@ -124,31 +130,48 @@ private struct MainTabs: View {
                 .allowsHitTesting(!isCovered)
                 .accessibilityHidden(isCovered)
             if isSearch || keepsResults {
-                SearchTab(search: search, router: found)
-                    .overDock(isListing ? Dock.searchRoom + keyboard : room)
-                    .ignoresSafeArea(isListing || isFoundStill ? .keyboard : [], edges: .bottom)
+                SearchTab(search: search)
+                    .overDock(Dock.searchRoom + keyboard)
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
                     .geometryGroup()
                     .opacity(isSearch ? 1 : 0)
                     .allowsHitTesting(isSearch)
                     .accessibilityHidden(!isSearch)
                     .transition(.opacity)
             }
-            Dock(isSearching: isSearch && isListing, search: search, pick: pick) {
+            if isTabs || keepsTabs {
+                TabsPage()
+                    .overDock(Dock.room)
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+                    // At once under the page that flies to its card; faded
+                    // as one flies out.
+                    .opacity(isTabs ? 1 : 0)
+                    .animation(isTabs && pages.flight != nil ? nil : Theme.motion, value: isTabs)
+                    .allowsHitTesting(isTabs)
+                    .accessibilityHidden(!isTabs)
+                    .transition(.identity)
+            }
+            if let flight = pages.flight {
+                FlyingPage(flight: flight)
+                    .id(flight.id)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            }
+            Dock(isSearching: isSearch, search: search, pick: pick) {
                 model.tab = .home
             }
         }
         .animation(Theme.motion, value: isSearch)
+        .animation(Theme.quick, value: pages.activeID)
         .onGeometryChange(for: CGFloat.self) {
             $0.safeAreaInsets.bottom > 100 ? $0.safeAreaInsets.bottom : 0
         } action: { keyboard = $0 }
         .task(id: isCovered) { await follow(isCovered, $isPageStill) }
-        .task(id: isListing) { await follow(isListing, $isFoundStill) }
+        .task(id: isTabs) { await follow(isTabs, $keepsTabs) }
         .task(id: isSearch) { await follow(isSearch, $keepsResults) }
-        .onChange(of: model.tab, initial: true) { _, tab in
-            // For the next time, unless a note is open over the results.
-            if tab != .search { search.opensKeyboard = found.path.isEmpty }
-            model.router = router(of: tab)
-        }
+        .onChange(of: pages.saved) { model.savePages() }
+        .onChange(of: model.moves.count) { model.savePages() }
+        // They were drawn in the other appearance.
+        .onChange(of: scheme) { pages.forgetPictures() }
         .onChange(of: AISettings.shared.isOn) { _, isOn in
             if !isOn { model.showsChat = false }
         }
@@ -167,18 +190,16 @@ private struct MainTabs: View {
         if !Task.isCancelled { state.wrappedValue = isOn }
     }
 
-    private func router(of tab: AppTab) -> Router {
-        switch tab {
-        case .home: home
-        case .search: found
-        }
-    }
-
-    /// Home is always its first page: it is the way back from anywhere.
-    /// Search, picked again over a note, goes back to its results.
+    /// Home is always the first page of the tab in front: the way back from
+    /// anywhere.
     private func pick(_ tab: AppTab) {
-        if tab == .home || tab == model.tab { router(of: tab).path = [] }
-        model.tab = tab
+        switch tab {
+        case .home:
+            model.pages.active.router.path = []
+            model.tab = .home
+        case .tabs: model.showTabs()
+        case .search: model.tab = .search
+        }
     }
 }
 

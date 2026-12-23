@@ -13,7 +13,7 @@ extension MobileModel {
         do {
             let url = try await runInBackground { try store.createBase(named: name, config: BaseConfig(color: color)) }
             await reloadSidebar()
-            router?.open(.base(store.relativePath(of: url)))
+            open(.base(store.relativePath(of: url)))
         } catch {
             show(error)
         }
@@ -90,7 +90,7 @@ extension MobileModel {
         let title = config.newNoteTitle(templateID: templateID)
         if let path = await createNote(in: node, title: title, properties: properties, templateID: templateID) {
             newNotePath = path
-            router?.open(.note(path))
+            open(.note(path))
         }
     }
 

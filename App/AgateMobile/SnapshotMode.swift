@@ -21,7 +21,7 @@ enum ScriptedRun {
 /// screenshot`, then launches the app again for the next one. Light or
 /// dark is the simulator's own setting.
 ///
-/// The screens: `home`, `recent`, `search`, Reads as a `list`, `table`,
+/// The screens: `home`, `recent`, `tabs` (four of them), `search`, Reads as a `list`, `table`,
 /// `cards` or `kanban`, Reminders as a `checklist` or a
 /// `table-checkboxes`, `empty` (Cryptocurrency, once the script has
 /// emptied its folder), `note` (Dune), `note-edit` (Dune, its last line
@@ -139,6 +139,13 @@ enum SnapshotMode {
         switch screen {
         case "options-home":
             model.options.open(.home)
+        case "tabs":
+            for route in [Route.base("Reads"), .note("Reads/Dune.md"), .note("Reminders/Pay the electricity bill.md")] {
+                try? await Task.sleep(for: .seconds(1.5))
+                model.openInNewTab(route)
+            }
+            try? await Task.sleep(for: .seconds(1.5))
+            model.showTabs()
         case "settings":
             model.showsSettings = true
         case "icon":
