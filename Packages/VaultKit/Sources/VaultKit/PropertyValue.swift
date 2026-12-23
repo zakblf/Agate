@@ -63,6 +63,15 @@ public enum PropertyValue: Sendable, Hashable, Codable {
         if case .raw = self { true } else { false }
     }
 
+    /// A nested value on one line, as a table, a card or a list shows it,
+    /// whatever the type of its field; nil for any other value.
+    public var nestedLine: String? {
+        guard case .raw(let yaml) = self else { return nil }
+        return yaml.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .joined(separator: " ")
+    }
+
     /// No value, or one with nothing in it: its field shows as empty.
     public static func isBlank(_ value: PropertyValue?) -> Bool {
         switch value {

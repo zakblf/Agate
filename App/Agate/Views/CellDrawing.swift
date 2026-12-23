@@ -474,6 +474,9 @@ enum CellDrawing {
         func option(_ label: String, at x: CGFloat) -> CGFloat {
             chip(label, color: model.tagBaseColor(label), dark: dark, x: x, midY: midY, maxX: maxX)
         }
+        if let line = value.nestedLine {
+            return text(line, font: body, color: .secondaryLabelColor, x: x, midY: midY, maxX: maxX)
+        }
         let textColor: NSColor = onCard ? .labelColor : .secondaryLabelColor
         switch field.type {
         case .select:
@@ -485,7 +488,7 @@ enum CellDrawing {
                 position = option(label, at: position) + 4
             }
             return position - 4
-        case .rating where !value.isNested:
+        case .rating:
             return stars(value.stars, max: field.starCount, size: starSize, x: x, midY: midY).last?.maxX ?? x
         case .checkbox:
             return checkbox(isOn: value.boolValue == true, x: x, midY: midY).maxX

@@ -331,7 +331,14 @@ struct FieldValueView: View {
 
     var body: some View {
         if let value = ViewEngine.value(of: item, field: field.id) {
-            content(value)
+            if let line = value.nestedLine {
+                Text(line)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+            } else {
+                content(value)
+            }
         } else if showsUnsetCheckbox && field.type == .checkbox {
             CheckBox(isOn: false, size: 14)
         }
@@ -348,7 +355,7 @@ struct FieldValueView: View {
                     TagChip(tag: text, color: model.tagColor(text))
                 }
             }
-        case .rating where !value.isNested:
+        case .rating:
             StarsView(value: value.stars, max: field.starCount, size: 11)
         case .checkbox:
             CheckBox(isOn: value.boolValue == true, size: 14)
@@ -378,7 +385,7 @@ struct FieldValueView: View {
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)
             }
-        case .text, .number, .image, .link, .rating:
+        case .text, .number, .image, .link:
             Text(value.textValue ?? "")
                 .font(.caption)
                 .foregroundStyle(Theme.secondaryText)

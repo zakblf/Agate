@@ -1239,8 +1239,7 @@ final class GridCell: NSView, DrawsLinks {
             return
         }
         let value = ViewEngine.value(of: item, field: field.id)
-        if case .raw(let yaml) = value {
-            let line = yaml.split(whereSeparator: \.isNewline).joined(separator: " ")
+        if let line = value?.nestedLine {
             CellDrawing.text(line, font: CellDrawing.body, color: .secondaryLabelColor, x: x, midY: midY, maxX: maxX)
             return
         }
