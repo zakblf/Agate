@@ -256,6 +256,13 @@ private struct HomeWallCard: View {
             .frame(width: size?.width, height: size?.height)
             .animation(Theme.motion, value: image != nil)
             .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+            // A page of a PDF, white, shows its edge on the white page.
+            .overlay {
+                if image != nil {
+                    RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                        .strokeBorder(Theme.border, lineWidth: Theme.hairline)
+                }
+            }
             .contentShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
         }
         .buttonStyle(.pressable)
