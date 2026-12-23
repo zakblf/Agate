@@ -428,7 +428,7 @@ struct CommitTextField: View {
 
     private func commit() {
         let clean = draft.trimmingCharacters(in: .whitespaces)
-        if clean != text { onCommit(clean) }
+        if clean != text.trimmingCharacters(in: .whitespaces) { onCommit(clean) }
     }
 }
 
@@ -517,18 +517,6 @@ private struct FieldFlow: Layout {
             lineHeight = max(lineHeight, size.height)
         }
         return frames
-    }
-}
-
-extension PropertyValue {
-    /// No value, or one with nothing in it: the field shows as empty.
-    static func isBlank(_ value: PropertyValue?) -> Bool {
-        switch value {
-        case nil, .null?: true
-        case .text(let text)?: text.trimmingCharacters(in: .whitespaces).isEmpty
-        case .list(let list)?: list.isEmpty
-        default: false
-        }
     }
 }
 

@@ -47,6 +47,16 @@ public enum PropertyValue: Sendable, Hashable, Codable {
         }
     }
 
+    /// No value, or one with nothing in it: its field shows as empty.
+    public static func isBlank(_ value: PropertyValue?) -> Bool {
+        switch value {
+        case nil, .null?: true
+        case .text(let text)?: text.trimmingCharacters(in: .whitespaces).isEmpty
+        case .list(let list)?: list.isEmpty
+        default: false
+        }
+    }
+
     static func format(_ n: Double) -> String {
         if n.rounded() == n, abs(n) < 9e15 { return String(Int64(n)) }
         return String(n)
@@ -89,6 +99,18 @@ public struct Property: Sendable, Hashable, Codable {
     public init(key: String, value: PropertyValue) {
         self.key = key
         self.value = value
+    }
+
+    /// The field it is shown and edited as when its base defines none: the
+    /// one that keeps the shape of its value.
+    public var impliedField: FieldDefinition {
+        let type: FieldType = switch value {
+        case .list: .multiSelect
+        case .bool: .checkbox
+        case .number: .number
+        case .text, .null, .raw: .text
+        }
+        return FieldDefinition(id: key, name: key, type: type)
     }
 }
 

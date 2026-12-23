@@ -34,12 +34,7 @@ struct PropertiesView: View {
         let known = Set((base?.config?.fields ?? []).map(\.id) + ["created"])
         return document.note.frontmatter.properties
             .filter { !known.contains($0.key) }
-            .map { property in
-                if case .list = property.value {
-                    return FieldDefinition(id: property.key, name: property.key, type: .multiSelect)
-                }
-                return FieldDefinition(id: property.key, name: property.key, type: .text)
-            }
+            .map(\.impliedField)
     }
 }
 
@@ -75,13 +70,7 @@ struct FilePropertiesView: View {
             extra.append(FieldDefinition(id: "tags", name: "tags", type: .multiSelect))
         }
         known.insert("tags")
-        for property in current.properties.properties where !known.contains(property.key) {
-            if case .list = property.value {
-                extra.append(FieldDefinition(id: property.key, name: property.key, type: .multiSelect))
-            } else {
-                extra.append(FieldDefinition(id: property.key, name: property.key, type: .text))
-            }
-        }
+        extra += current.properties.properties.filter { !known.contains($0.key) }.map(\.impliedField)
         return extra
     }
 }
@@ -522,7 +511,17 @@ private struct FieldEditor: View {
                     }
                 }
             default:
-                textField
+                if case .raw(let yaml) = value {
+                    // A nested structure Agate does not edit: shown, kept as is.
+                    Text(yaml)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(3)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 28)
+                } else {
+                    textField
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -568,18 +567,6 @@ private struct FieldEditor: View {
         switch field.type {
         case .url: "https://"
         default: String(localized: "Empty")
-        }
-    }
-}
-
-private extension PropertyValue {
-    /// No value, or one with nothing in it: the field shows as empty.
-    static func isBlank(_ value: PropertyValue?) -> Bool {
-        switch value {
-        case nil, .null?: true
-        case .text(let text)?: text.trimmingCharacters(in: .whitespaces).isEmpty
-        case .list(let list)?: list.isEmpty
-        default: false
         }
     }
 }

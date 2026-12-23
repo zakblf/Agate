@@ -10,6 +10,17 @@ struct ShownFieldsTests {
         FieldDefinition(id: "rating", name: "Rating", type: .rating),
     ])
 
+    @Test func aValueWithNoFieldKeepsItsShape() {
+        let types = [PropertyValue.list(["a"]), .bool(true), .number(5), .text("5"), .raw("a:\n  b: 1\n")]
+            .map { Property(key: "extra", value: $0).impliedField.type }
+        #expect(types == [.multiSelect, .checkbox, .number, .text, .text])
+    }
+
+    @Test func aBlankValueShowsAsEmpty() {
+        #expect(PropertyValue.isBlank(nil) && PropertyValue.isBlank(.null) && PropertyValue.isBlank(.text("  ")) && PropertyValue.isBlank(.list([])))
+        #expect(!PropertyValue.isBlank(.bool(false)) && !PropertyValue.isBlank(.number(0)) && !PropertyValue.isBlank(.raw("a: 1")))
+    }
+
     @Test func eachLayoutShowsItsDefaults() {
         #expect(ShownFields.ids(for: ViewConfig(id: "l", name: "L", type: .list), config: config) == ["modified"])
         #expect(ShownFields.ids(for: ViewConfig(id: "t", name: "T", type: .table), config: config) == ["author", "status", "cover", "rating"])

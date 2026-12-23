@@ -226,6 +226,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         if let selected = selection, rowOfItem[selected.item] == nil || !columns.contains(where: { $0.id == selected.field }) {
             selection = nil
         }
+        followEditedCell()
         if isNewPlace {
             scrollView.scrollToTop()
         }
@@ -647,6 +648,8 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
                 onChange: { [weak self] text in self?.set(text.map { .text($0) }, field: field, item: item) }
             ), row: row, column: column)
         default:
+            // A nested structure Agate does not edit: kept as is.
+            if case .raw = value { return }
             beginTextEditing(item, field: field, row: row, column: column, caret: caret)
         }
     }
@@ -666,15 +669,31 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     private func beginTextEditing(_ item: BaseItem, field: FieldDefinition, row: Int, column: Int, caret: NSPoint?) {
         finishTextEditing()
         let text = ViewEngine.value(of: item, field: field.id)?.textValue ?? ""
-        let rect = table.frameOfCell(atColumn: column, row: row)
         editor.stringValue = text
-        editor.frame = NSRect(x: rect.minX + 8, y: rect.midY - 10, width: max(rect.width - 16, 40), height: 20)
+        editor.frame = editorFrame(row: row, column: column)
         table.addSubview(editor)
         textEdit = TextEdit(item: item, field: field, original: text)
         table.window?.makeFirstResponder(editor)
         if let caret, let textView = editor.currentEditor() as? NSTextView {
             let index = textView.characterIndexForInsertion(at: textView.convert(caret, from: table))
             textView.setSelectedRange(NSRange(location: min(index, (text as NSString).length), length: 0))
+        }
+    }
+
+    private func editorFrame(row: Int, column: Int) -> NSRect {
+        let rect = table.frameOfCell(atColumn: column, row: row)
+        return NSRect(x: rect.minX + 8, y: rect.midY - 10, width: max(rect.width - 16, 40), height: 20)
+    }
+
+    /// The cell being typed in may move under the text, when notes arrive
+    /// from another device: the text follows it, or is let go with its note.
+    private func followEditedCell() {
+        guard let edit = textEdit else { return }
+        if let row = rowOfItem[edit.item.id], let column = columns.firstIndex(where: { $0.id == edit.field.id }) {
+            editor.frame = editorFrame(row: row, column: column)
+        } else {
+            textEdit?.isCancelled = true
+            finishTextEditing()
         }
     }
 
@@ -713,7 +732,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             guard let self, self.textEdit == nil else { return }
             self.editor.removeFromSuperview()
         }
-        guard !edit.isCancelled, text != edit.original else { return }
+        guard !edit.isCancelled, text != edit.original.trimmingCharacters(in: .whitespaces) else { return }
         set(text.isEmpty ? nil : ViewEngine.typedValue(text, for: edit.field), field: edit.field, item: edit.item)
     }
 
