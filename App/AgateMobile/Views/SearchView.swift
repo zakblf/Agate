@@ -302,7 +302,7 @@ struct SearchField: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(Theme.secondaryText)
-                .matchedGeometryEffect(id: "magnifier", in: shapes, properties: .position)
+                .matchedGeometryEffect(id: "magnifyingglass", in: shapes, properties: .position)
                 .accessibilityHidden(true)
             TextField("Search", text: $search.text)
                 .focused($isFocused)

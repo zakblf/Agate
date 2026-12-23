@@ -1,7 +1,7 @@
 import SwiftUI
 import VaultKit
 
-/// A short message over the tab bar after a deletion, a move or an
+/// A short message over the bar after a deletion, a move or an
 /// import, with Undo or Details, as on the Mac.
 struct Toast: Identifiable, Equatable {
     let id = UUID()
@@ -94,18 +94,23 @@ struct ToastView: View {
 /// The toast over what is at the bottom: the bar, or the chat's field.
 struct ToastOverlay: ViewModifier {
     @Environment(MobileModel.self) private var model
-    /// In the chat's panel, which hides the page's toast.
-    let isInChat: Bool
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottom) {
-                if let toast = model.toast, model.isVaultOpen, model.showsChat == isInChat {
+                if let toast = model.toast, model.isVaultOpen {
                     ToastView(toast: toast)
                         .padding(.bottom, 72)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .animation(Theme.motion, value: model.toast)
+    }
+}
+
+extension UIApplication {
+    /// Puts the keyboard away, whatever it writes in.
+    static func hideKeyboard() {
+        shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }

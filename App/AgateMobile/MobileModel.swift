@@ -76,9 +76,8 @@ final class MobileModel {
     private(set) var chats: ChatLibrary?
     /// Settings › AI, opened from the chat to connect a model.
     var showsAISettings = false
-    /// The chat's panel, and the list of every chat in it.
+    /// The chat's panel.
     var showsChat = false
-    var showsAllChats = false
     /// The tab in front, and where it is: the page the chat is about.
     var tab = SnapshotMode.tab
     var router: Router?

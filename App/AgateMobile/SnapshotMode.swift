@@ -194,7 +194,7 @@ enum SnapshotMode {
             model.chats?.conversations.forEach { model.chats?.delete($0.id) }
             ChatSamples.chats().forEach { model.chats?.save($0) }
             if let first = model.chats?.conversations.first { chat.open(first) }
-            model.showsAllChats = true
+            chat.showAll()
         case "chat-edit":
             chat.edit(ChatShortcut(title: "Five Stars", question: "Which books of @This did I rate five stars?"))
         default:

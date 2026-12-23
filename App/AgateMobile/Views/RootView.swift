@@ -42,7 +42,7 @@ struct RootView: View {
         .onChange(of: model.isAppLocked) { _, locked in
             // Nothing stays above the lock screen.
             if locked {
-                model.showsChat = false
+                model.showsAISettings = false
                 model.showsSettings = false
                 model.showsRecoveryEntry = false
             }
@@ -50,7 +50,7 @@ struct RootView: View {
         .overlay(alignment: .top) {
             ConflictBanner()
         }
-        .modifier(ToastOverlay(isInChat: false))
+        .modifier(ToastOverlay())
         .modifier(ErrorAlert())
         .modifier(BasePrompts())
         .alert(
@@ -101,42 +101,39 @@ private struct MainTabs: View {
     @State private var found = Router()
     @State private var search = SearchQuery()
     @State private var isKeyboardUp = false
-    @Namespace private var glass
 
     var body: some View {
-        @Bindable var model = model
         let isSearch = model.tab == .search
+        // What is written over the page leaves it still.
+        let isCovered = isSearch || model.showsChat
         let room = isKeyboardUp ? 0 : Dock.room
         ZStack {
             Theme.page
                 .ignoresSafeArea()
             TabView(selection: $page) {
                 Tab("Home", systemImage: "house", value: AppTab.home) {
-                    HomeTab(router: home).overDock(room)
+                    HomeTab(router: home).overDock(isCovered ? Dock.room : room)
                 }
                 Tab("Bases", systemImage: "square.stack.3d.up", value: AppTab.bases) {
-                    BasesTab(router: bases).overDock(room)
+                    BasesTab(router: bases).overDock(isCovered ? Dock.room : room)
                 }
             }
             .blur(radius: isSearch ? 20 : 0)
-            .allowsHitTesting(!isSearch)
-            .accessibilityHidden(isSearch)
+            .ignoresSafeArea(isCovered ? .keyboard : [])
+            .allowsHitTesting(!isCovered)
+            .accessibilityHidden(isCovered)
             if isSearch {
-                // Its row rides over the keyboard.
+                // Its row, unlike the bar, rides over the keyboard.
                 SearchTab(search: search, router: found)
                     .overDock(found.path.isEmpty ? Dock.searchRoom : room)
                     .transition(.opacity)
             }
-            Dock(isSearching: isSearch && found.path.isEmpty, search: search, glass: glass, pick: pick) {
+            Dock(isSearching: isSearch && found.path.isEmpty, search: search, pick: pick) {
                 model.tab = page
             }
         }
         .animation(Theme.motion, value: isSearch)
         .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 100 } action: { isKeyboardUp = $0 }
-        .sheet(isPresented: $model.showsChat) {
-            ChatPanel()
-                .navigationTransition(.zoom(sourceID: Dock.panelID, in: glass))
-        }
         .onChange(of: model.tab, initial: true) { _, tab in
             if tab != .search { page = tab }
             model.router = router(of: tab)

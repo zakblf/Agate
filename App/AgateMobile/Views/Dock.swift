@@ -1,18 +1,22 @@
 import SwiftUI
 
 /// The bar over every page: Home, Bases, Chat, while AI is on, and Search,
-/// on one capsule of glass. That glass is what opens: it narrows to the
-/// search field, whose keys part from it, and the chat's panel grows from
-/// it. Our own rather than the system's, whose glass cannot do either.
+/// on one glass. That glass is what opens: it grows into the chat's panel,
+/// and narrows to the search field, whose keys part from it. Our own rather
+/// than the system's, whose glass can do neither.
 struct Dock: View {
     @Environment(MobileModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The search row in the bar's place.
     let isSearching: Bool
     let search: SearchQuery
-    /// Where the chat's panel finds the glass it grows from.
-    let glass: Namespace.ID
     let pick: (AppTab) -> Void
     let closeSearch: () -> Void
+    /// The chat's panel as a page, rather than half the screen.
+    @State private var isFull = false
+    /// How far the finger pulls the panel's top up.
+    @State private var pull: CGFloat = 0
     @Namespace private var shapes
 
     /// The system's bar: its height, and its distance to the screen's edges.
@@ -22,49 +26,110 @@ struct Dock: View {
     /// search row.
     static let room: CGFloat = 49
     static let searchRoom: CGFloat = Theme.buttonSize + 8
-    static let panelID = "chat"
+    /// The panel, as a sheet of iOS at half its height.
+    static let panelInset: CGFloat = 8
+    private static let panelRadius: CGFloat = 40
 
     var body: some View {
-        VStack(spacing: 8) {
-            if isSearching {
-                SearchListPanel(search: search)
-            }
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    ZStack {
-                        if isSearching {
-                            SearchField(search: search, shapes: shapes)
+        let isChatting = model.showsChat
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let screen = proxy.size.height + insets.top + insets.bottom
+            let keyboard = insets.bottom > 100 ? insets.bottom : 0
+            let page = screen - insets.top - Self.panelInset * 2
+            let half = (screen * 0.53).rounded()
+            let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
+            let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
+                : isSearching ? Theme.buttonSize : Self.height
+            let glass = RoundedRectangle(cornerRadius: isChatting ? Self.panelRadius : height / 2, style: .continuous)
+            ZStack(alignment: .bottom) {
+                behind(isChatting: isChatting)
+                VStack(spacing: 8) {
+                    if isSearching {
+                        SearchListPanel(search: search)
+                    }
+                    HStack(spacing: 8) {
+                        ZStack {
+                            if isChatting {
+                                ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
+                                    release(at: $0, half: half, page: page)
+                                }
                                 .transition(.opacity)
-                        } else {
-                            tabs
-                                .transition(.opacity.animation(Theme.quick))
+                            } else if isSearching {
+                                SearchField(search: search, shapes: shapes)
+                                    .transition(.opacity)
+                            } else {
+                                tabs
+                                    .transition(.opacity.animation(Theme.quick))
+                            }
+                        }
+                        // From the bottom: the field shows first, where the
+                        // bar was.
+                        .frame(height: height, alignment: .bottom)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(glass)
+                        .contentShape(glass)
+                        .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
+                        if isSearching {
+                            SearchKeys(search: search, close: closeSearch)
+                                .transition(.offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity))
                         }
                     }
-                    .frame(height: isSearching ? Theme.buttonSize : Self.height)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    if isSearching {
-                        SearchKeys(search: search, close: closeSearch)
-                    }
                 }
+                .padding(.horizontal, isChatting ? Self.panelInset : isSearching ? Theme.margin : Self.inset)
+                // The keyboard covers the bar and lifts the search row; the
+                // panel goes under it, and makes room itself.
+                .padding(.bottom, isChatting ? Self.panelInset : isSearching ? insets.bottom + 8 : Self.inset)
             }
-            // The panel hides what it grows from until it is back: this,
-            // rather than the bar.
-            .background {
-                Color.clear
-                    .matchedTransitionSource(id: Self.panelID, in: glass) {
-                        $0.clipShape(.rect(cornerRadius: Self.height / 2))
-                    }
-            }
-            .opacity(model.showsChat ? 0 : 1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea()
         }
-        .padding(.horizontal, isSearching ? Theme.margin : Self.inset)
-        .padding(.bottom, isSearching ? 8 : Self.inset)
-        .frame(maxHeight: .infinity, alignment: .bottom)
-        // The keyboard covers the bar and lifts the search row.
-        .ignoresSafeArea(isSearching ? [] : .all, edges: .bottom)
-        .animation(Theme.motion, value: isSearching)
-        .animation(Theme.motion, value: search.shown)
-        .animation(Theme.motion, value: model.showsChat)
+        .animation(motion, value: isSearching)
+        .animation(motion, value: isChatting)
+        .animation(motion, value: search.shown)
+        // At once: what is written in only leaves once it has faded.
+        .onChange(of: isSearching) { if !isSearching { UIApplication.hideKeyboard() } }
+        .onChange(of: isChatting) {
+            guard !isChatting else { return }
+            UIApplication.hideKeyboard()
+            isFull = false
+            pull = 0
+        }
+    }
+
+    private var motion: Animation { reduceMotion ? Theme.quick : Theme.motion }
+
+    /// The page fades under the bar, and darkens behind the panel, which a
+    /// tap there closes.
+    @ViewBuilder
+    private func behind(isChatting: Bool) -> some View {
+        if !isSearching {
+            LinearGradient(colors: [Theme.page.opacity(0), Theme.page.opacity(0.9)], startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.height + Self.inset * 2)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+        if isChatting {
+            Color.black.opacity(scheme == .dark ? 0.4 : 0.2)
+                .contentShape(.rect)
+                .onTapGesture { model.showsChat = false }
+                .accessibilityHidden(true)
+                .transition(.opacity)
+        }
+    }
+
+    /// The panel let go: back in the bar, half the screen or a page,
+    /// whichever is nearest to where it was going.
+    private func release(at height: CGFloat, half: CGFloat, page: CGFloat) {
+        withAnimation(motion) {
+            if height < half * 0.6 {
+                model.showsChat = false
+            } else {
+                isFull = height > (half + page) / 2
+                if !isFull { UIApplication.hideKeyboard() }
+            }
+            pull = 0
+        }
     }
 
     private var tabs: some View {
@@ -77,7 +142,8 @@ struct Dock: View {
             item("Search", "magnifyingglass", tab: .search)
         }
         .padding(4)
-        .animation(Theme.motion, value: model.tab)
+        .frame(height: Self.height)
+        .animation(motion, value: model.tab)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
     }
@@ -94,8 +160,9 @@ struct Dock: View {
                 Image(systemName: symbol)
                     .font(.system(size: 19, weight: .medium))
                     .frame(height: 24)
-                    .matchedGeometryEffect(
-                        id: symbol == "magnifyingglass" ? "magnifier" : symbol, in: shapes, properties: .position)
+                    // The magnifier goes to the head of the field, the
+                    // sparkles to the stone.
+                    .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
                 Text(title)
                     .font(.system(size: 10, weight: .semibold))
                     .lineLimit(1)
@@ -118,11 +185,10 @@ struct Dock: View {
 }
 
 extension View {
-    /// A page that ends over the bar, and fades under it. The system's own
-    /// bar stays away.
+    /// A page that ends over the bar. The system's own bar stays away.
     func overDock(_ room: CGFloat) -> some View {
         toolbarVisibility(.hidden, for: .tabBar)
-            .safeAreaBar(edge: .bottom, spacing: 0) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 Color.clear.frame(height: room)
             }
     }

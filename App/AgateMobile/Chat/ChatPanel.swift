@@ -1,60 +1,110 @@
 import SwiftUI
 import VaultKit
 
-/// The chat, a panel of glass that grows from the bar, over the page it is
-/// about: what was asked and answered, then where to write. Half the
-/// screen, or a page once pulled up, written in or asked something;
-/// pulled down, it goes back in the bar. Before the first question, Agate's
-/// stone and the shortcuts.
+/// The chat, on the bar's glass once it has grown (`Dock`), over the page it
+/// is about: what was asked and answered, then where to write. Half the
+/// screen, or a page once pulled up, written in or asked something; pulled
+/// down, it goes back in the bar. Before the first question, Agate's stone
+/// and the shortcuts. The list of every chat takes the place of it all.
 struct ChatPanel: View {
     @Environment(MobileModel.self) private var model
-    /// What the lists over the field can take: the keyboard leaves less.
-    @State private var room = CGSize.zero
-    @State private var size = PresentationDetent.medium
+    /// Once open: on its way, the glass is smaller.
+    let size: CGSize
+    /// What the keyboard covers of the screen.
+    let keyboard: CGFloat
+    /// Where the stone comes from: the bar's sparkles.
+    let shapes: Namespace.ID
+    @Binding var isFull: Bool
+    /// How far the finger pulls its top up.
+    @Binding var pull: CGFloat
+    /// Let go, with the height it was going to.
+    let release: (CGFloat) -> Void
+
+    private static let inset: CGFloat = 14
+    private static let headerHeight: CGFloat = 60
 
     var body: some View {
         @Bindable var model = model
         let chat = model.chat
-        NavigationStack {
-            conversation(chat)
-                .safeAreaInset(edge: .bottom, spacing: 0) { writing(chat) }
-                // The sheet's own glass shows.
-                .containerBackground(.clear, for: .navigation)
-                .toolbar { buttons(chat) }
-                .navigationDestination(isPresented: $model.showsAllChats) { ChatHistoryScreen() }
-        }
-        .presentationDetents([.medium, .large], selection: $size)
-        .presentationDragIndicator(.visible)
-        // Reading an answer scrolls it; the top pulls the panel.
-        .presentationContentInteraction(.scrolls)
-        // Half a panel has no room for the keyboard, nor for an answer.
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            if !model.showsAISettings { size = .large }
-        }
-        .onChange(of: chat.isRunning) { if chat.isRunning { size = .large } }
-        .modifier(ToastOverlay(isInChat: true))
-        .modifier(ErrorAlert())
-        .sheet(isPresented: $model.showsAISettings) { SettingsScreen(opensOn: .ai) }
-        .task { await AISettings.shared.loadModels() }
-        .onDisappear { model.showsAllChats = false }
-    }
-
-    @ToolbarContentBuilder
-    private func buttons(_ chat: ChatSession) -> some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button("Close Chat", systemImage: "xmark") { model.showsChat = false }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Button("All Chats", systemImage: "clock") {
-                chat.editing = nil
-                model.showsAllChats = true
+        let isListing = chat.history.isShown
+        VStack(spacing: 0) {
+            header(chat, isListing: isListing)
+            if isListing {
+                ChatHistoryList(chat: chat, inset: Self.inset)
+                    .transition(.opacity)
+            } else {
+                VStack(spacing: 0) {
+                    conversation(chat)
+                    writing(chat)
+                }
+                .transition(.opacity)
             }
         }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        ToolbarItem(placement: .topBarTrailing) {
-            Button("New Chat", systemImage: "square.and.pencil", action: chat.startNew)
-                .disabled(chat.isEmpty)
+        .padding(.bottom, max(keyboard - Dock.panelInset, 0))
+        .animation(Theme.quick, value: isListing)
+        .onChange(of: needsPage, initial: true) {
+            if needsPage { withAnimation(Theme.motion) { isFull = true } }
         }
+        .sheet(isPresented: $model.showsAISettings) { SettingsScreen(opensOn: .ai) }
+        .task { await AISettings.shared.loadModels() }
+        .onDisappear {
+            chat.history.close()
+            chat.models.close()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { model.showsChat = false }
+    }
+
+    /// Half a panel has no room for the keyboard, an answer or a list.
+    private var needsPage: Bool {
+        let chat = model.chat
+        return keyboard > 0 && !model.showsAISettings || chat.isRunning || chat.models.isShown || chat.history.isShown
+    }
+
+    /// Close on the left, or back to the chat from the list of them all.
+    /// The panel is pulled by it.
+    private func header(_ chat: ChatSession, isListing: Bool) -> some View {
+        let isNew = chat.isEmpty && !isListing
+        return HStack(spacing: 10) {
+            if isListing {
+                RoundButton(systemImage: "chevron.left", label: String(localized: "Back to Chat"), action: chat.history.close)
+            } else {
+                RoundButton(systemImage: "xmark", label: String(localized: "Close Chat")) { model.showsChat = false }
+            }
+            Spacer()
+            if !isListing {
+                RoundButton(systemImage: "clock", label: String(localized: "All Chats"), action: chat.showAll)
+            }
+            RoundButton(systemImage: "square.and.pencil", label: String(localized: "New Chat")) {
+                chat.startNew()
+                chat.history.close()
+            }
+            .disabled(isNew)
+            .opacity(isNew ? 0.4 : 1)
+        }
+        .overlay {
+            if isListing {
+                Text("All Chats").font(.headline)
+            }
+        }
+        .padding(.horizontal, Self.inset)
+        .frame(height: Self.headerHeight, alignment: .bottom)
+        .overlay(alignment: .top) {
+            Capsule()
+                .fill(Theme.tertiaryText)
+                .frame(width: 36, height: 5)
+                .padding(.top, 5)
+                .accessibilityHidden(true)
+        }
+        .contentShape(.rect)
+        .gesture(pulling)
+    }
+
+    private var pulling: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .onChanged { pull = -$0.translation.height }
+            .onEnded { release(size.height - $0.predictedEndTranslation.height) }
     }
 
     private func conversation(_ chat: ChatSession) -> some View {
@@ -64,9 +114,8 @@ struct ChatPanel: View {
             // A tap on nothing puts the keyboard and the lists away.
             Color.clear
                 .contentShape(.rect)
-                .onTapGesture {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                }
+                .onTapGesture { UIApplication.hideKeyboard() }
+                .gesture(pulling)
             if !chat.isEmpty || chat.isRunning {
                 ChatMessages(chat: chat)
                     .opacity(isEditing ? 0.3 : 1)
@@ -76,14 +125,17 @@ struct ChatPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
             } else {
-                Stone(size: 88)
+                Stone(size: 80)
+                    .matchedGeometryEffect(id: "sparkles", in: shapes, properties: .position)
                     // Glass would show it through a list.
                     .opacity(chat.showsList ? 0 : isEditing ? 0.3 : 1)
                     .animation(Theme.quick, value: chat.showsList)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // In the middle of what the shortcuts leave.
+                    .padding(.bottom, isFull ? 0 : ShortcutPills.height * 2)
                     .allowsHitTesting(false)
                 ShortcutPills(chat: chat, rowWidth: room.width)
-                    .padding(.horizontal, Theme.margin)
+                    .padding(.horizontal, Self.inset)
                     .padding(.bottom, 6)
                     .dynamicTypeSize(...Theme.controlTypeLimit)
             }
@@ -92,9 +144,6 @@ struct ChatPanel: View {
                     .contentShape(.rect)
                     .onTapGesture(perform: chat.models.close)
             }
-        }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: {
-            room = CGSize(width: $0.width - Theme.margin * 2, height: $0.height)
         }
         .animation(Theme.motion, value: chat.isEmpty)
     }
@@ -111,10 +160,17 @@ struct ChatPanel: View {
             }
         }
         .animation(Theme.quick, value: chat.editing?.id)
-        .padding(.horizontal, Theme.margin)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Self.inset)
+        .padding(.top, 8)
+        .padding(.bottom, keyboard > 0 ? 8 : Self.inset)
         // Its circles and its lists have one size.
         .dynamicTypeSize(...Theme.controlTypeLimit)
+    }
+
+    /// What the lists over the field can take: the keyboard leaves less.
+    private var room: CGSize {
+        CGSize(width: size.width - Self.inset * 2,
+               height: size.height - Self.headerHeight - ChatComposer.height - Self.inset - 8 - keyboard)
     }
 }
 
@@ -122,63 +178,51 @@ struct ChatPanel: View {
 
 /// Every chat, newest first, under the day they were had. The search is at
 /// the bottom, near the thumb, in the field's place.
-struct ChatHistoryScreen: View {
+private struct ChatHistoryList: View {
     @Environment(MobileModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-
-    private var chat: ChatSession { model.chat }
+    let chat: ChatSession
+    let inset: CGFloat
 
     var body: some View {
         @Bindable var history = chat.history
         let all = model.chats?.conversations ?? []
         let sections = ChatHistory.sections(of: history.matches(in: all))
-        List {
-            ForEach(sections) { section in
-                Section {
-                    ForEach(section.chats) { row($0) }
-                } header: {
-                    SectionTitle(section.title)
+        VStack(spacing: 0) {
+            List {
+                ForEach(sections) { section in
+                    Section {
+                        ForEach(section.chats) { row($0) }
+                    } header: {
+                        SectionTitle(section.title)
+                    }
+                }
+                .listRowSeparator(.hidden)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.immediately)
+            .overlay {
+                if sections.isEmpty {
+                    Text(all.isEmpty ? String(localized: "No Chats Yet") : String(localized: "No Results"))
+                        .font(Theme.chat)
+                        .foregroundStyle(Theme.tertiaryText)
                 }
             }
-            .listRowSeparator(.hidden)
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .containerBackground(.clear, for: .navigation)
-        .overlay {
-            if sections.isEmpty {
-                Text(all.isEmpty ? String(localized: "No Chats Yet") : String(localized: "No Results"))
-                    .font(Theme.chat)
-                    .foregroundStyle(Theme.tertiaryText)
-            }
-        }
-        .scrollDismissesKeyboard(.immediately)
-        .safeAreaInset(edge: .bottom) {
             GlassSearch(
                 prompt: String(localized: "Search Chats"), text: $history.query,
                 move: { _ in }, pick: {}, close: {})
-                .padding(.horizontal, Theme.margin)
-                .padding(.bottom, 8)
+                .padding(.horizontal, inset)
+                .padding(.top, 8)
+                .padding(.bottom, inset)
                 .dynamicTypeSize(...Theme.controlTypeLimit)
         }
-        .navigationTitle("All Chats")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("New Chat", systemImage: "square.and.pencil") {
-                    chat.startNew()
-                    dismiss()
-                }
-            }
-        }
-        .onDisappear { history.query = "" }
     }
 
     private func row(_ conversation: ChatConversation) -> some View {
         let isOpen = chat.conversation.id == conversation.id
         return Button {
             chat.open(conversation)
-            dismiss()
+            chat.history.close()
         } label: {
             HStack(spacing: 10) {
                 Text(conversation.displayTitle)

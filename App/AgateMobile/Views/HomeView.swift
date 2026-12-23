@@ -69,7 +69,7 @@ struct HomePage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 // The vault's name is the page's title, and its menu moves
-                // to another vault; the tab bar already says Home.
+                // to another vault; the bar already says Home.
                 HStack(alignment: .center, spacing: 10) {
                     VaultSwitcher()
                     Spacer(minLength: 8)
