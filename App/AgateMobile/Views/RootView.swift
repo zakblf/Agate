@@ -100,17 +100,21 @@ private struct MainTabs: View {
     @State private var bases = Router(path: SnapshotMode.basesPath)
     @State private var found = Router()
     @State private var search = SearchQuery()
-    @State private var isKeyboardUp = false
-    /// The page ignores the keyboard of what is over it, until it has left.
-    @State private var isStill = false
+    /// What the keyboard covers of the screen.
+    @State private var keyboard: CGFloat = 0
+    /// The pages, and the results, ignore a keyboard that is not theirs,
+    /// until it has left: told sooner, they would jump.
+    @State private var isPageStill = false
+    @State private var isFoundStill = false
     /// The results while they fade: taken out at once, they would vanish.
     @State private var keepsResults = false
 
     var body: some View {
         let isSearch = model.tab == .search
         let isCovered = isSearch || model.showsChat
-        let room = isKeyboardUp ? 0 : Dock.room
-        let pageRoom = isCovered || isStill ? Dock.room : room
+        let isListing = found.path.isEmpty
+        let room = keyboard > 0 ? 0 : Dock.room
+        let pageRoom = isCovered || isPageStill ? Dock.room : room
         ZStack {
             Theme.page
                 .ignoresSafeArea()
@@ -123,30 +127,29 @@ private struct MainTabs: View {
                 }
             }
             .blur(radius: isSearch ? 20 : 0)
-            .ignoresSafeArea(isCovered || isStill ? .keyboard : [], edges: .bottom)
+            .ignoresSafeArea(isCovered || isPageStill ? .keyboard : [], edges: .bottom)
             .allowsHitTesting(!isCovered)
             .accessibilityHidden(isCovered)
             if isSearch || keepsResults {
-                // Its row, unlike the bar, rides over the keyboard.
                 SearchTab(search: search, router: found)
-                    .overDock(found.path.isEmpty ? Dock.searchRoom : room)
+                    .overDock(isListing ? Dock.searchRoom + keyboard : room)
+                    .ignoresSafeArea(isListing || isFoundStill ? .keyboard : [], edges: .bottom)
                     .opacity(isSearch ? 1 : 0)
                     .allowsHitTesting(isSearch)
                     .accessibilityHidden(!isSearch)
                     .transition(.opacity)
             }
-            Dock(isSearching: isSearch && found.path.isEmpty, search: search, pick: pick) {
+            Dock(isSearching: isSearch && isListing, search: search, pick: pick) {
                 model.tab = page
             }
         }
         .animation(Theme.motion, value: isSearch)
-        .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 100 } action: { isKeyboardUp = $0 }
-        .onChange(of: isCovered) { isStill = isCovered || isKeyboardUp }
-        .onChange(of: isKeyboardUp) { isStill = isCovered }
-        .task(id: isSearch) {
-            if !isSearch { try? await Task.sleep(for: .milliseconds(400)) }
-            if !Task.isCancelled { keepsResults = isSearch }
-        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.safeAreaInsets.bottom > 100 ? $0.safeAreaInsets.bottom : 0
+        } action: { keyboard = $0 }
+        .task(id: isCovered) { await follow(isCovered, $isPageStill) }
+        .task(id: isListing) { await follow(isListing, $isFoundStill) }
+        .task(id: isSearch) { await follow(isSearch, $keepsResults) }
         .onChange(of: model.tab, initial: true) { _, tab in
             if tab != .search {
                 page = tab
@@ -164,6 +167,12 @@ private struct MainTabs: View {
             model.showsChat = false
             model.tab = .home
         }
+    }
+
+    /// On at once, off once the keyboard and the fades are over.
+    private func follow(_ isOn: Bool, _ state: Binding<Bool>) async {
+        if !isOn { try? await Task.sleep(for: .milliseconds(500)) }
+        if !Task.isCancelled { state.wrappedValue = isOn }
     }
 
     private func router(of tab: AppTab) -> Router {

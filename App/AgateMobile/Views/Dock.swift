@@ -51,7 +51,7 @@ struct Dock: View {
                         SearchListPanel(search: search)
                     }
                     HStack(spacing: 8) {
-                        ZStack {
+                        ZStack(alignment: .bottom) {
                             if isChatting {
                                 ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
                                     release(at: $0, half: half, page: page)
@@ -79,12 +79,15 @@ struct Dock: View {
                         }
                     }
                 }
-                // As one: what comes and goes rides over the keyboard too.
+                // As one, the height of the screen: what comes in is at its
+                // place at once, wherever the top of the glass is, and rides
+                // over the keyboard too.
+                .frame(height: screen, alignment: .bottom)
                 .geometryGroup()
                 .padding(.horizontal, isChatting ? Self.panelInset : isSearching ? Theme.margin : Self.inset)
                 // The keyboard covers the bar and lifts the search row; the
                 // panel goes under it, and makes room itself.
-                .padding(.bottom, isChatting ? Self.panelInset : isSearching ? insets.bottom + 8 : Self.inset)
+                .offset(y: -(isChatting ? Self.panelInset : isSearching ? insets.bottom + 8 : Self.inset))
             }
             .frame(width: proxy.size.width, height: screen, alignment: .bottom)
             .offset(y: -insets.top)
@@ -182,6 +185,8 @@ struct Dock: View {
                     .lineLimit(1)
             }
             .foregroundStyle(Color.primary)
+            // Flat: glass would keep them bright as they fade.
+            .compositingGroup()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if isOn {
