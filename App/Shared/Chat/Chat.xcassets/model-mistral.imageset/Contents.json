@@ -2,13 +2,18 @@
   "images": [
     {
       "filename": "mistral@1x.png",
-      "idiom": "mac",
+      "idiom": "universal",
       "scale": "1x"
     },
     {
       "filename": "mistral@2x.png",
-      "idiom": "mac",
+      "idiom": "universal",
       "scale": "2x"
+    },
+    {
+      "filename": "mistral@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
   "info": {

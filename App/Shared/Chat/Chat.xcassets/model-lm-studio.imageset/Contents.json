@@ -2,13 +2,18 @@
   "images": [
     {
       "filename": "lm-studio@1x.png",
-      "idiom": "mac",
+      "idiom": "universal",
       "scale": "1x"
     },
     {
       "filename": "lm-studio@2x.png",
-      "idiom": "mac",
+      "idiom": "universal",
       "scale": "2x"
+    },
+    {
+      "filename": "lm-studio@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
   "info": {

@@ -35,6 +35,8 @@ final class ChatSession {
     let shortcuts = ShortcutPicker()
     /// The models the robot lists.
     let models = ModelPicker()
+    /// Whether one of these lists is over the field.
+    var showsList: Bool { picker.isShown || shortcuts.isShown || models.isShown }
     /// The list of every chat, and its search.
     let history = ChatHistory()
     /// The shortcut being made or changed, in the field's place.

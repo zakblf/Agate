@@ -35,6 +35,8 @@ private struct ChatBar: View {
             .foregroundStyle(Theme.secondaryText)
             .padding(.horizontal, 16)
             .frame(maxHeight: .infinity)
+            // What scrolls under the glass would be read through the words.
+            .background(Theme.page.opacity(0.6), in: .capsule)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -103,7 +105,9 @@ struct ChatSheet: View {
                     .allowsHitTesting(false)
             } else {
                 Stone(size: 88)
-                    .opacity(isEditing ? 0.3 : 1)
+                    // Glass would show it through a list.
+                    .opacity(chat.showsList ? 0 : isEditing ? 0.3 : 1)
+                    .animation(Theme.quick, value: chat.showsList)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
                 ShortcutPills(chat: chat, rowWidth: room.width)

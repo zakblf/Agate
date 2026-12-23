@@ -180,7 +180,9 @@ private struct ChatContent: View {
                         } else {
                             if isWide {
                                 Stone(size: 88)
-                                    .opacity(isEditing ? 0.3 : 1)
+                                    // Glass would show it through a list.
+                                    .opacity(chat.showsList ? 0 : isEditing ? 0.3 : 1)
+                                    .animation(Theme.quick, value: chat.showsList)
                                     .frame(maxHeight: .infinity)
                                     .transition(.scale(scale: 0.5).combined(with: .opacity))
                             }
