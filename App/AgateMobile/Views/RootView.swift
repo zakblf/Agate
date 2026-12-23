@@ -5,23 +5,19 @@ import VaultKit
 enum AppTab: Hashable {
     case home
     case bases
-    case chat
     case search
 }
 
-/// The welcome screen until a vault is open, then the tab bar: Home,
-/// Bases, Chat and Search. A note is made in its base, from the base's +.
+/// The welcome screen until a vault is open, then its pages over one bar:
+/// Home, Bases, Chat and Search. A note is made in its base, from the base's +.
 struct RootView: View {
     @Environment(MobileModel.self) private var model
-    @State private var tab = SnapshotMode.tab
-    /// The tab search was opened from, shown blurred behind it.
-    @State private var lastPage = SnapshotMode.basesPath.isEmpty ? AppTab.home : .bases
 
     var body: some View {
         let promptTitle = model.encryptionPrompt == .enterRecoveryKey ? String(localized: "Recovery Key Needed") : String(localized: "Encryption Is Off")
         ZStack {
             if model.isVaultOpen {
-                MainTabs(tab: $tab, lastPage: $lastPage)
+                MainTabs()
             } else if model.isSwitching {
                 // A vault new to this iPhone may wait on iCloud a while:
                 // the words say something is under way.
@@ -46,6 +42,7 @@ struct RootView: View {
         .onChange(of: model.isAppLocked) { _, locked in
             // Nothing stays above the lock screen.
             if locked {
+                model.showsChat = false
                 model.showsSettings = false
                 model.showsRecoveryEntry = false
             }
@@ -53,8 +50,7 @@ struct RootView: View {
         .overlay(alignment: .top) {
             ConflictBanner()
         }
-        // Over the tab bar.
-        .modifier(ToastOverlay(isOverChat: tab == .chat))
+        .modifier(ToastOverlay(isInChat: false))
         .modifier(ErrorAlert())
         .modifier(BasePrompts())
         .alert(
@@ -94,52 +90,83 @@ struct RootView: View {
     }
 }
 
-/// The tabs of the open vault; the chat's while AI is on.
+/// The pages of the open vault, and the bar over them. Search blurs the
+/// page it was opened from; the chat is a panel that grows from the bar.
 private struct MainTabs: View {
     @Environment(MobileModel.self) private var model
-    @Binding var tab: AppTab
-    /// The tab search was opened from, shown blurred behind it.
-    @Binding var lastPage: AppTab
+    /// The page in front, or behind search.
+    @State private var page = SnapshotMode.basesPath.isEmpty ? AppTab.home : .bases
     @State private var home = Router()
     @State private var bases = Router(path: SnapshotMode.basesPath)
-    @State private var chat = Router()
-    @State private var search = Router()
+    @State private var found = Router()
+    @State private var search = SearchQuery()
+    @State private var isKeyboardUp = false
+    @Namespace private var glass
 
     var body: some View {
-        TabView(selection: $tab) {
-            Tab("Home", systemImage: "house", value: AppTab.home) {
-                HomeTab(router: home)
-            }
-            Tab("Bases", systemImage: "square.stack.3d.up", value: AppTab.bases) {
-                BasesTab(router: bases)
-            }
-            if AISettings.shared.isOn {
-                Tab("Chat", systemImage: "sparkles", value: AppTab.chat) {
-                    ChatTab(router: chat)
+        @Bindable var model = model
+        let isSearch = model.tab == .search
+        let room = isKeyboardUp ? 0 : Dock.room
+        ZStack {
+            Theme.page
+                .ignoresSafeArea()
+            TabView(selection: $page) {
+                Tab("Home", systemImage: "house", value: AppTab.home) {
+                    HomeTab(router: home).overDock(room)
+                }
+                Tab("Bases", systemImage: "square.stack.3d.up", value: AppTab.bases) {
+                    BasesTab(router: bases).overDock(room)
                 }
             }
-            Tab(value: AppTab.search, role: .search) {
-                SearchTab(behind: lastPage, router: search) { tab = lastPage }
+            .blur(radius: isSearch ? 20 : 0)
+            .allowsHitTesting(!isSearch)
+            .accessibilityHidden(isSearch)
+            if isSearch {
+                // Its row rides over the keyboard.
+                SearchTab(search: search, router: found)
+                    .overDock(found.path.isEmpty ? Dock.searchRoom : room)
+                    .transition(.opacity)
+            }
+            Dock(isSearching: isSearch && found.path.isEmpty, search: search, glass: glass, pick: pick) {
+                model.tab = page
             }
         }
-        .tabViewSearchActivation(.searchTabSelection)
-        .onChange(of: tab, initial: true) { _, tab in
-            model.router = switch tab {
-            case .home: home
-            case .bases: bases
-            // About what the tab before it shows.
-            case .chat: model.router ?? (lastPage == .bases ? bases : home)
-            case .search: search
-            }
-            model.chatRouter = chat
-            if tab != .search { lastPage = tab }
+        .animation(Theme.motion, value: isSearch)
+        .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.bottom > 100 } action: { isKeyboardUp = $0 }
+        .sheet(isPresented: $model.showsChat) {
+            ChatPanel()
+                .navigationTransition(.zoom(sourceID: Dock.panelID, in: glass))
+        }
+        .onChange(of: model.tab, initial: true) { _, tab in
+            if tab != .search { page = tab }
+            model.router = router(of: tab)
         }
         .onChange(of: AISettings.shared.isOn) { _, isOn in
-            if !isOn, tab == .chat { tab = .home }
+            if !isOn { model.showsChat = false }
         }
         // A note "Agate" in Share saved opens on Home.
         .onChange(of: model.openRequest) { _, path in
-            if path != nil { tab = .home }
+            guard path != nil else { return }
+            model.showsChat = false
+            model.tab = .home
+        }
+    }
+
+    private func router(of tab: AppTab) -> Router {
+        switch tab {
+        case .home: home
+        case .bases: bases
+        case .search: found
+        }
+    }
+
+    /// The tab in front, picked again, goes back to its first page.
+    private func pick(_ tab: AppTab) {
+        if tab == model.tab {
+            router(of: tab).path = []
+        } else {
+            search.opensKeyboard = tab == .search
+            model.tab = tab
         }
     }
 }

@@ -76,11 +76,12 @@ final class MobileModel {
     private(set) var chats: ChatLibrary?
     /// Settings › AI, opened from the chat to connect a model.
     var showsAISettings = false
-    /// Where the page the chat is about is: the tab in front, or the one
-    /// before the chat's.
+    /// The chat's panel, and the list of every chat in it.
+    var showsChat = false
+    var showsAllChats = false
+    /// The tab in front, and where it is: the page the chat is about.
+    var tab = SnapshotMode.tab
     var router: Router?
-    /// Where the chat's own tab is.
-    var chatRouter: Router?
     /// The bases and notes renamed or moved since the vault opened.
     var moves: [(old: String, new: String)] = []
     /// A note to show on Home, by its path: one "Agate" in Share saved

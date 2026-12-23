@@ -1,44 +1,60 @@
 import SwiftUI
 import VaultKit
 
-/// The chat, a page of its own beside Home and Bases: what was asked and
-/// answered, then where to write. Before the first question, Agate's stone
-/// and the shortcuts. It is about what the tab before it shows; a note
-/// opened from an answer, and the list of every chat, are pushed over it.
-struct ChatTab: View {
+/// The chat, a panel of glass that grows from the bar, over the page it is
+/// about: what was asked and answered, then where to write. Half the
+/// screen, or a page once pulled up, written in or asked something;
+/// pulled down, it goes back in the bar. Before the first question, Agate's
+/// stone and the shortcuts.
+struct ChatPanel: View {
     @Environment(MobileModel.self) private var model
-    @Bindable var router: Router
     /// What the lists over the field can take: the keyboard leaves less.
     @State private var room = CGSize.zero
+    @State private var size = PresentationDetent.medium
 
     var body: some View {
         @Bindable var model = model
         let chat = model.chat
-        NavigationStack(path: $router.path) {
+        NavigationStack {
             conversation(chat)
-                .safeAreaInset(edge: .top, spacing: 0) { header(chat) }
                 .safeAreaInset(edge: .bottom, spacing: 0) { writing(chat) }
-                .background(Theme.page)
-                .toolbar(.hidden, for: .navigationBar)
-                .agateDestinations()
+                // The sheet's own glass shows.
+                .containerBackground(.clear, for: .navigation)
+                .toolbar { buttons(chat) }
+                .navigationDestination(isPresented: $model.showsAllChats) { ChatHistoryScreen() }
         }
-        .environment(router)
+        .presentationDetents([.medium, .large], selection: $size)
+        .presentationDragIndicator(.visible)
+        // Reading an answer scrolls it; the top pulls the panel.
+        .presentationContentInteraction(.scrolls)
+        // Half a panel has no room for the keyboard, nor for an answer.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if !model.showsAISettings { size = .large }
+        }
+        .onChange(of: chat.isRunning) { if chat.isRunning { size = .large } }
+        .modifier(ToastOverlay(isInChat: true))
+        .modifier(ErrorAlert())
         .sheet(isPresented: $model.showsAISettings) { SettingsScreen(opensOn: .ai) }
         .task { await AISettings.shared.loadModels() }
+        .onDisappear { model.showsAllChats = false }
     }
 
-    private func header(_ chat: ChatSession) -> some View {
-        PageHeader(title: String(localized: "Chat")) {
-            RoundButton(systemImage: "clock", label: String(localized: "All Chats")) {
-                chat.editing = nil
-                router.open(.chats)
-            }
-            RoundButton(systemImage: "square.and.pencil", label: String(localized: "New Chat"), action: chat.startNew)
-                .disabled(chat.isEmpty)
-                .opacity(chat.isEmpty ? 0.4 : 1)
+    @ToolbarContentBuilder
+    private func buttons(_ chat: ChatSession) -> some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button("Close Chat", systemImage: "xmark") { model.showsChat = false }
         }
-        .padding(.bottom, 8)
-        .background(Theme.page)
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("All Chats", systemImage: "clock") {
+                chat.editing = nil
+                model.showsAllChats = true
+            }
+        }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("New Chat", systemImage: "square.and.pencil", action: chat.startNew)
+                .disabled(chat.isEmpty)
+        }
     }
 
     private func conversation(_ chat: ChatSession) -> some View {
@@ -105,10 +121,10 @@ struct ChatTab: View {
 // MARK: All Chats
 
 /// Every chat, newest first, under the day they were had. The search is at
-/// the bottom, near the thumb, in the tab bar's place.
+/// the bottom, near the thumb, in the field's place.
 struct ChatHistoryScreen: View {
     @Environment(MobileModel.self) private var model
-    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
 
     private var chat: ChatSession { model.chat }
 
@@ -127,7 +143,8 @@ struct ChatHistoryScreen: View {
             .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
-        .pageBackground()
+        .scrollContentBackground(.hidden)
+        .containerBackground(.clear, for: .navigation)
         .overlay {
             if sections.isEmpty {
                 Text(all.isEmpty ? String(localized: "No Chats Yet") : String(localized: "No Results"))
@@ -136,8 +153,6 @@ struct ChatHistoryScreen: View {
             }
         }
         .scrollDismissesKeyboard(.immediately)
-        // The app's own field: with the tab bar hidden, iOS shows none for
-        // `searchable`.
         .safeAreaInset(edge: .bottom) {
             GlassSearch(
                 prompt: String(localized: "Search Chats"), text: $history.query,
@@ -152,11 +167,10 @@ struct ChatHistoryScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("New Chat", systemImage: "square.and.pencil") {
                     chat.startNew()
-                    router.path = []
+                    dismiss()
                 }
             }
         }
-        .toolbar(.hidden, for: .tabBar)
         .onDisappear { history.query = "" }
     }
 
@@ -164,7 +178,7 @@ struct ChatHistoryScreen: View {
         let isOpen = chat.conversation.id == conversation.id
         return Button {
             chat.open(conversation)
-            router.path = []
+            dismiss()
         } label: {
             HStack(spacing: 10) {
                 Text(conversation.displayTitle)

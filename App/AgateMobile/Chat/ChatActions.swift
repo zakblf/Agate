@@ -26,8 +26,6 @@ extension MobileModel {
                       node(id: (path as NSString).deletingLastPathComponent)?.kind == .base else { return nil }
                 return MentionPicker.Option(
                     mention: ChatMention(id: path, name: store.title(of: url), isBase: false), icon: .symbol(kind.symbol))
-            case .chats:
-                return nil
             }
         }
     }
@@ -55,9 +53,11 @@ extension MobileModel {
         }
     }
 
-    /// Shows a note over the chat, which Back returns to.
+    /// Shows a note on the page behind the chat, which goes back in the
+    /// bar: opened again, it is about that note.
     private func openFromChat(_ path: String) {
-        if chatRouter?.path.last != .note(path) { chatRouter?.open(.note(path)) }
+        showsChat = false
+        if router?.path.last != .note(path) { router?.open(.note(path)) }
     }
 
     /// Deletes a chat, a new one in its place where it showed; Undo puts it

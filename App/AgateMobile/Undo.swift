@@ -91,18 +91,18 @@ struct ToastView: View {
     }
 }
 
-/// The toast over what is at the bottom: the tab bar, or the chat's field.
+/// The toast over what is at the bottom: the bar, or the chat's field.
 struct ToastOverlay: ViewModifier {
     @Environment(MobileModel.self) private var model
-    /// Over the chat's field too.
-    let isOverChat: Bool
+    /// In the chat's panel, which hides the page's toast.
+    let isInChat: Bool
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottom) {
-                if let toast = model.toast, model.isVaultOpen {
+                if let toast = model.toast, model.isVaultOpen, model.showsChat == isInChat {
                     ToastView(toast: toast)
-                        .padding(.bottom, isOverChat ? 132 : 72)
+                        .padding(.bottom, 72)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }

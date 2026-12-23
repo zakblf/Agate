@@ -29,7 +29,8 @@ enum ScriptedRun {
 /// icon), `lock`, `import` (an import's report), `conflict` (the banner),
 /// `welcome`, and the chat over Reads: `chat` (empty), `chat-none` (no
 /// model), `chat-answer`, `chat-mention`, `chat-shortcuts`, `chat-models`,
-/// `chat-history`, `chat-edit` and `settings-ai`.
+/// `chat-history`, `chat-edit` and `settings-ai`. `motion` opens and closes
+/// the chat, then search, every two seconds, to film them.
 enum SnapshotMode {
     /// The screen asked for; nil in a normal launch.
     static let screen: String? = {
@@ -73,8 +74,8 @@ enum SnapshotMode {
         case "options":
             Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [])
         case let name where name.hasPrefix("chat") || name == "settings-ai":
-            // Its tab, about what Bases shows.
-            Scene(tab: .chat, path: [.base("Reads")], view: (base: "Reads", id: "table"))
+            // Its panel, about what Bases shows.
+            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "table"))
         case "options-fields":
             Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [.fields])
         default:
@@ -130,6 +131,15 @@ enum SnapshotMode {
             report.templates = 3
             report.skipped = ["Board.canvas"]
             model.importReport = report
+        case "motion":
+            AISettings.shared.isOn = true
+            for _ in 0..<2 {
+                for step in [{ model.showsChat = true }, { model.showsChat = false },
+                             { model.tab = .search }, { model.tab = .home }] {
+                    try? await Task.sleep(for: .seconds(2))
+                    step()
+                }
+            }
         case "conflict":
             model.conflictNotice = ["Reads/Dune (conflict iPhone 2026-10-04).md"]
         #if DEBUG
@@ -162,7 +172,9 @@ enum SnapshotMode {
                 ollama.id: [ChatModelInfo(id: "llama4"), ChatModelInfo(id: "qwen3")],
             ] : [:],
             model: hasModels ? opus : nil, favorites: hasModels ? [opus] : [], efforts: hasModels ? [opus: "high"] : [:])
+        model.showsChat = true
         if screen.hasPrefix("settings") {
+            try? await Task.sleep(for: .seconds(1))
             model.showsAISettings = true
             return
         }
@@ -182,7 +194,7 @@ enum SnapshotMode {
             model.chats?.conversations.forEach { model.chats?.delete($0.id) }
             ChatSamples.chats().forEach { model.chats?.save($0) }
             if let first = model.chats?.conversations.first { chat.open(first) }
-            model.chatRouter?.open(.chats)
+            model.showsAllChats = true
         case "chat-edit":
             chat.edit(ChatShortcut(title: "Five Stars", question: "Which books of @This did I rate five stars?"))
         default:
