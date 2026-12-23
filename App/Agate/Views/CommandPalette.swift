@@ -335,7 +335,7 @@ struct CommandPalette: View {
                             .font(Theme.bodyMedium)
                             .lineLimit(1)
                         KindMark(item: item)
-                        Text(baseName(of: item))
+                        Text(model.baseName(of: item))
                             .font(Theme.small)
                             .foregroundStyle(Theme.tertiaryText)
                             .lineLimit(1)
@@ -360,11 +360,6 @@ struct CommandPalette: View {
         .padding(.vertical, 2)
         .background(isSelected ? CommandPalette.selection : .clear, in: Theme.rowShape)
         .contentShape(.rect)
-    }
-
-    private func baseName(of item: BaseItem) -> String {
-        (item.id as NSString).deletingLastPathComponent
-            .split(separator: "/").joined(separator: " › ")
     }
 
     private func move(_ offset: Int, count: Int) -> KeyPress.Result {
@@ -424,7 +419,7 @@ private struct TopHit: View {
                         .lineLimit(1)
                     KindMark(item: item)
                 }
-                Text([base?.name, item.modified.formatted(.relative(presentation: .named))].compactMap(\.self).joined(separator: " · "))
+                Text([model.baseName(of: item), item.modified.formatted(.relative(presentation: .named))].joined(separator: " · "))
                     .font(Theme.small)
                     .foregroundStyle(Theme.secondaryText)
                     .lineLimit(1)

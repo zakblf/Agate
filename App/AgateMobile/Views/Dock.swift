@@ -218,8 +218,8 @@ struct Dock: View {
 }
 
 /// The + beside the bar: a note in the base shown, or in that of the note
-/// shown, with its templates in a menu when there are several; a base or a
-/// collection elsewhere.
+/// shown, from one of its templates or blank, in a menu when it has some;
+/// elsewhere, a menu of a collection, a base, or a note in no base yet.
 private struct NewButton: View {
     @Environment(MobileModel.self) private var model
     let size: CGFloat
@@ -227,20 +227,23 @@ private struct NewButton: View {
     var body: some View {
         Group {
             if let base {
-                let templates = model.config(of: base)?.templates ?? []
-                if templates.count > 1 {
-                    // A tap uses the default template; holding offers the
-                    // others.
+                // An empty one, as a base starts with, makes a blank note.
+                let templates = (model.config(of: base)?.templates ?? []).filter {
+                    $0.title != nil || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                if !templates.isEmpty {
                     Menu {
                         ForEach(templates) { template in
                             Button(template.name, systemImage: "doc.text") {
                                 Task { await model.newNote(in: base, templateID: template.id) }
                             }
                         }
+                        Divider()
+                        Button("New Note", systemImage: "square.and.pencil") {
+                            Task { await model.newNote(in: base, templateID: BaseConfig.blankTemplateID) }
+                        }
                     } label: {
                         glass
-                    } primaryAction: {
-                        Task { await model.newNote(in: base) }
                     }
                     .accessibilityLabel("New Note")
                 } else {
@@ -255,6 +258,7 @@ private struct NewButton: View {
                 Menu {
                     Button("New Collection", systemImage: "rectangle.stack.badge.plus") { model.basePrompt = .newCollection }
                     Button("New Base", systemImage: "square.stack.3d.up") { model.basePrompt = .newBase }
+                    Button("New Note", systemImage: "square.and.pencil") { Task { await model.newNote() } }
                 } label: {
                     glass
                 }

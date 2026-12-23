@@ -92,18 +92,18 @@ public struct AgateTools: Sendable {
     }
 
     /// The file of the item at `path`, relative to the vault: `Base/Title.md`.
-    /// A note's path may leave out `.md`.
+    /// A note's path may leave out `.md`; a note in no base has only a name.
     func itemURL(_ path: String) throws -> URL {
         let path = path.trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        guard parts.count == 2, !parts.contains(where: { $0.hasPrefix(".") }) else {
-            throw ToolError.invalidArgument("path", "“\(path)” is not the path of a note. A path is relative to the vault, a base’s folder then the file: “Books/Dune.md”. search_notes and query_view give them.")
+        guard (1...2).contains(parts.count), !parts.contains(where: { $0.hasPrefix(".") }) else {
+            throw ToolError.invalidArgument("path", "“\(path)” is not the path of a note. A path is relative to the vault, a base’s folder then the file: “Books/Dune.md”, or the file alone for a note in no base. search_notes and query_view give them.")
         }
-        let base = try baseURL(parts[0])
-        let entries = (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? []
+        let folder = parts.count == 1 ? store.root : try baseURL(parts[0])
+        let entries = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         let isItem = { (url: URL) in self.store.itemKind(of: url) != nil && !url.lastPathComponent.hasPrefix(".") }
-        let found = Self.entry(named: parts[1], in: entries, where: isItem)
-            ?? Self.entry(named: parts[1] + ".md", in: entries, where: isItem)
+        let found = Self.entry(named: parts[parts.count - 1], in: entries, where: isItem)
+            ?? Self.entry(named: parts[parts.count - 1] + ".md", in: entries, where: isItem)
         guard let url = found, store.itemFile(at: url) != nil else {
             throw ToolError.notFound("There is no note or file at “\(path)”. search_notes finds notes by their words or title.")
         }

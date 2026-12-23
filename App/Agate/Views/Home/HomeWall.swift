@@ -154,7 +154,7 @@ private struct WallMeta: View {
 
     var body: some View {
         let base = model.base(of: item)
-        WallMetaArt(item: item, prefs: model.homePrefs, baseName: base?.name, size: 12) {
+        WallMetaArt(item: item, prefs: model.homePrefs, baseName: model.baseName(of: item), size: 12) {
             if let base {
                 IconImage(icon: base.homeIcon, style: AnyShapeStyle(.secondary), size: 11)
             }

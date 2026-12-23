@@ -544,9 +544,13 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         }
     }
 
+    /// Asks for a blank note, where nil is the default template.
+    public static let blankTemplateID = ""
+
     /// The template of that id, or the default one.
     public func template(id: String?) -> NamedTemplate? {
-        templates.first { $0.id == id } ?? templates.first
+        if id == Self.blankTemplateID { return nil }
+        return templates.first { $0.id == id } ?? templates.first
     }
 
     /// The name of a new note made from a template: the template's title

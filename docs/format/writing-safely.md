@@ -38,4 +38,4 @@ These rules are for any tool that writes to a vault without the app: a script, a
 20. Never touch what is locked: `.locked` files, `.lockedbase` folders, `agate-locked` blocks, `lock.json`, `base.sealed`, `.sealed/` ([Locked notes and bases](locking.md)).
 21. Never write `id` or `keyCheck` in `vault.json`.
 22. Never write in `.agate/deleted/`, or create `.agate/vault.json` because you found only its iCloud placeholder.
-23. Never put a note in a subfolder of a base, or at the top of the vault: Agate won't see it.
+23. Never put a note in a subfolder of a base: Agate won't see it. At the top of the vault it is a note in no base, seen in Recent and in search only.

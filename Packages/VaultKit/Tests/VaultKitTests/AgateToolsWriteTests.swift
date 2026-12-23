@@ -54,6 +54,26 @@ import Testing
         #expect(throws: ToolError.self) { try library.call("create_note", ["base": "Books", "title": "Solaris", "template": "nope"]) }
     }
 
+    @Test func aNoteInNoBaseIsReadChangedAndMoved() throws {
+        let library = try Library()
+        try "An idea.\n".write(to: library.store.root.appendingPathComponent("Idea.md"), atomically: true, encoding: .utf8)
+        let note = try library.call("read_note", ["path": "Idea"])
+        #expect(note["path"] == "Idea.md")
+        #expect(note["base"] == nil)
+        let version = try #require(note["version"])
+        #expect(try library.call("update_note", ["path": "Idea.md", "version": version, "append": "More."])["path"] == "Idea.md")
+        #expect(try library.call("move_note", ["path": "Idea.md", "base": "Books"])["path"] == "Books/Idea.md")
+        #expect(throws: ToolError.self) { try library.call("read_note", ["path": "Idea.md"]) }
+    }
+
+    @Test func aBlankNoteTakesNoTemplate() {
+        var config = BaseConfig()
+        config.templates = [NamedTemplate(id: "review", name: "Review", text: "## Notes\n", title: "Review")]
+        #expect(config.template(id: nil)?.id == "review")
+        #expect(config.template(id: BaseConfig.blankTemplateID) == nil)
+        #expect(config.newNoteTitle(templateID: BaseConfig.blankTemplateID) == L10n.untitled)
+    }
+
     // MARK: Values
 
     @Test func valuesMustHaveTheShapeOfTheirField() throws {

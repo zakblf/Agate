@@ -72,8 +72,11 @@ extension AppModel {
     }
 
     /// Opens an item from a view, a search or a link; with ⌘, in a new tab.
+    /// A note in no base has no page to open beside: it takes a window.
     func open(_ item: BaseItem, inNewTab: Bool? = nil) {
-        if inNewTab ?? wantsNewTab {
+        if baseID(of: item).isEmpty {
+            openInNewWindow(item)
+        } else if inNewTab ?? wantsNewTab {
             flush(item)
             openInNewTab(Place(baseID: baseID(of: item), itemID: item.id))
         } else {
@@ -227,6 +230,8 @@ extension AppModel {
             return path
         }
         for window in windows { window.remapPaths(mapPath) }
+        movedNotes[old] = new
+        movedNotes[new] = nil
         ChatShortcuts.shared.remapPaths(mapPath)
         unsavedSorts = Dictionary(
             unsavedSorts.map { (UnsavedSortKey(baseID: mapPath($0.key.baseID), viewID: $0.key.viewID), $0.value) },

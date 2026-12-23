@@ -65,7 +65,18 @@ extension MobileModel {
         return node(id: baseID).flatMap { config(of: $0) }
     }
 
+    /// Whether the note at `path` waits for a base, at the vault's root.
+    func isInNoBase(_ path: String) -> Bool {
+        (path as NSString).deletingLastPathComponent.isEmpty
+    }
+
+    /// The item at `path` as its base lists it.
+    func item(atPath path: String) -> BaseItem? {
+        session?.content(of: (path as NSString).deletingLastPathComponent).items.first { $0.id == path }
+    }
+
     func baseName(ofItemAt path: String) -> String {
+        if isInNoBase(path) { return String(localized: "No Base") }
         let baseID = (path as NSString).deletingLastPathComponent
         if let node = node(id: baseID) { return displayName(node) }
         return (baseID as NSString).lastPathComponent

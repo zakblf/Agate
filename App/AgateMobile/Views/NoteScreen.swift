@@ -132,10 +132,7 @@ struct NoteScreen: View {
                 NoteEditor(
                     document: document, config: model.config(forItemAt: itemPath), path: itemPath,
                     trailingButtons: trailingButtons,
-                    unlock: { await unlock() }
-                ) { newPath in
-                    currentPath = newPath
-                }
+                    unlock: { await unlock() })
             case .image(let image):
                 // Its title, extension and values on top, then the
                 // picture, scrolling as one page, as a note does.
@@ -222,6 +219,8 @@ struct NoteScreen: View {
         .task(id: "\(itemPath)|\(model.keyring.ids.sorted())") {
             await load()
         }
+        // Renamed or moved, here, from its menu or by an Undo.
+        .onChange(of: model.moves.count) { currentPath = model.movedPath(itemPath) }
         .onChange(of: model.changeCount) {
             closeIfGone()
             checkConflict()
@@ -253,9 +252,7 @@ struct NoteScreen: View {
     /// The item as the base lists it, for the actions menu. Trashing or
     /// locking it closes the screen, since the file moves.
     private var currentItem: BaseItem? {
-        let baseID = (itemPath as NSString).deletingLastPathComponent
-        let listed = model.session?.content(of: baseID).items.first { $0.id == itemPath }
-        if let listed { return listed }
+        if let listed = model.item(atPath: itemPath) { return listed }
         guard let store = model.store else { return nil }
         let url = store.url(forRelativePath: itemPath)
         return BaseItem(
@@ -348,8 +345,11 @@ private struct NoteEditor: View {
     /// "…" menu, More then a menu inside it.
     var trailingButtons = 1
     let unlock: () async -> Void
-    let onRename: (String) -> Void
     @State private var title = ""
+    /// Whether it was just made: its title takes the keyboard.
+    @State private var isNew = false
+    /// The title being given to the file, which the next change waits for.
+    @State private var renaming: Task<Void, Never>?
     /// Whether the large title has scrolled under the bar.
     @State private var isTitleHidden = false
     /// Bumped when the header changes height, so the text moves with it.
@@ -372,14 +372,14 @@ private struct NoteEditor: View {
                 // usual, its text stays sealed until it is unlocked.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        NoteHeader(document: document, config: config, path: path, title: $title, commit: commitTitle)
+                        header
                         SealedText(unlock: unlock)
                     }
                 }
             } else {
                 MarkdownTextView(
                     document: document,
-                    header: NoteHeader(document: document, config: config, path: path, title: $title, commit: commitTitle)
+                    header: header
                         .environment(model)
                         .environment(\.fieldSupport, FieldSupport(model))
                         .environment(router)
@@ -419,29 +419,58 @@ private struct NoteEditor: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
-        .onAppear { title = document.title }
+        .onAppear {
+            isNew = model.newNotePath == path
+            model.newNotePath = nil
+            // Untitled until it is given one: the field is left empty.
+            title = isNew && document.title.hasPrefix(L10n.untitled) ? "" : document.title
+        }
     }
 
-    private func commitTitle() {
+    private var header: some View {
+        NoteHeader(
+            document: document, config: config, path: path, title: $title, isNew: isNew,
+            commit: { commitTitle() },
+            chooseBase: { base in
+                Task {
+                    // Under the name just typed.
+                    await commitTitle().value
+                    guard let store = model.store,
+                          let item = model.item(atPath: store.relativePath(of: document.url)) else { return }
+                    await model.move(item, to: base)
+                }
+            })
+    }
+
+    @discardableResult
+    private func commitTitle() -> Task<Void, Never> {
+        let previous = renaming
+        let task = Task {
+            await previous?.value
+            await rename()
+        }
+        renaming = task
+        return task
+    }
+
+    private func rename() async {
         let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean != document.title else {
-            title = document.title
+        guard !clean.isEmpty else {
+            // A new note may still be given one.
+            if !isNew { title = document.title }
+            return
+        }
+        guard clean != document.title else {
+            title = clean
             return
         }
         if document.isLocked {
             document.setLockedTitle(clean)
             return
         }
-        let url = document.url
-        Task {
-            // The model writes pending edits first and moves the document.
-            guard let renamed = await model.rename(at: url, to: clean), let store = model.store else {
-                title = document.title
-                return
-            }
-            title = document.title
-            onRename(store.relativePath(of: renamed))
-        }
+        // The model writes pending edits first and moves the document.
+        _ = await model.rename(at: document.url, to: clean)
+        title = document.title
     }
 
     private func pasteImage(_ data: Data, extension ext: String) async -> String? {
@@ -460,18 +489,24 @@ private struct NoteEditor: View {
     }
 }
 
-/// The top of a note, above its text: its title, its base and the
-/// Properties switch, then its properties.
+/// The top of a note, above its text: its title, the Properties switch,
+/// then its base and its properties, or its base alone while it has none.
 private struct NoteHeader: View {
     @Environment(MobileModel.self) private var model
     @Bindable var document: NoteDocument
     let config: BaseConfig?
     let path: String
     @Binding var title: String
+    let isNew: Bool
     let commit: () -> Void
+    let chooseBase: (SidebarNode) -> Void
     @AppStorage("showsProperties") private var showsProperties = true
     @FocusState private var titleFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var isInNoBase: Bool { model.isInNoBase(path) }
+    /// A note in no base always shows where to give it one.
+    private var showsRows: Bool { showsProperties || isInNoBase }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -480,6 +515,9 @@ private struct NoteHeader: View {
                 .focused($titleFocused)
                 .submitLabel(.done)
                 .onSubmit(commit)
+                .onChange(of: isNew, initial: true) { _, isNew in
+                    if isNew { titleFocused = true }
+                }
                 .onChange(of: titleFocused) { _, focused in
                     if !focused { commit() }
                 }
@@ -504,26 +542,32 @@ private struct NoteHeader: View {
                     Label("Encrypted", systemImage: document.isSealed ? "lock.fill" : "lock.open")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Theme.secondaryText)
-                    if !isStacked {
+                    if !isStacked, !showsRows {
                         Text("·").foregroundStyle(Theme.tertiaryText)
                     }
                 }
-                Text(model.baseName(ofItemAt: path))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.secondaryText)
+                // Its own row says it while the properties show.
+                if !showsRows {
+                    Text(model.baseName(ofItemAt: path))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.secondaryText)
+                }
                 BacklinksMenu(path: path, title: document.title)
                 if !isStacked {
                     Spacer()
                 }
-                PropertiesSwitch(isOn: $showsProperties)
+                if !isInNoBase { PropertiesSwitch(isOn: $showsProperties) }
             }
             .padding(.horizontal, Theme.margin)
             .padding(.top, 6)
 
-            if showsProperties {
-                PropertiesEditor(document: document, config: config, maxHeight: nil, path: path)
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.top, 10)
+            if showsRows {
+                VStack(alignment: .leading, spacing: 0) {
+                    BaseRow(path: path, choose: chooseBase)
+                    PropertiesEditor(document: document, config: config, maxHeight: nil, path: path)
+                }
+                .padding(.horizontal, Theme.margin)
+                .padding(.top, 10)
             }
         }
         .padding(.bottom, 8)
@@ -592,9 +636,11 @@ private struct FileHeader: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                 : AnyLayout(HStackLayout(spacing: 6))
             line {
-                Text(model.baseName(ofItemAt: path))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.secondaryText)
+                if !hasProperties || !showsProperties {
+                    Text(model.baseName(ofItemAt: path))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.secondaryText)
+                }
                 if !isStacked {
                     Spacer()
                 }
@@ -606,9 +652,12 @@ private struct FileHeader: View {
             .padding(.top, 6)
 
             if hasProperties, showsProperties {
-                FileProperties(item: item, config: config, maxHeight: maxHeight)
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.top, 10)
+                VStack(alignment: .leading, spacing: 0) {
+                    BaseRow(path: path) { base in Task { await model.move(item, to: base) } }
+                    FileProperties(item: item, config: config, maxHeight: maxHeight)
+                }
+                .padding(.horizontal, Theme.margin)
+                .padding(.top, 10)
             }
         }
         .padding(.bottom, 12)

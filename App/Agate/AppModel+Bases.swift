@@ -6,9 +6,14 @@ import VaultKit
 extension AppModel {
     // MARK: Lookup
 
-    /// The base an item belongs to.
+    /// The base an item belongs to; nil for a note in none.
     func base(of item: BaseItem) -> SidebarNode? {
-        base(id: (item.id as NSString).deletingLastPathComponent)
+        base(id: baseID(of: item))
+    }
+
+    /// The name to show beside an item for where it is.
+    func baseName(of item: BaseItem) -> String {
+        baseID(of: item).isEmpty ? String(localized: "No Base") : base(of: item)?.name ?? baseID(of: item)
     }
 
     /// A base or a category of the sidebar by its id.

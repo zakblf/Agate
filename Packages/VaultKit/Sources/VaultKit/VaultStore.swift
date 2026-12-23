@@ -45,6 +45,8 @@ public final class VaultStore: Sendable {
 
     // MARK: Paths
 
+    /// The path from the root, which tells an item or a base from the
+    /// others; empty for the root itself, the place of the notes in no base.
     public func relativePath(of url: URL) -> String {
         let base = rootPrefix
         // One of the two reached through /private (/var is /private/var),
@@ -61,7 +63,8 @@ public final class VaultStore: Sendable {
         let full = url.standardizedFileURL.path
         if full.hasPrefix(base) { return String(full.dropFirst(base.count)) }
         let (bare, bareBase) = (unprivate(full), unprivate(base))
-        return bare.hasPrefix(bareBase) ? String(bare.dropFirst(bareBase.count)) : full
+        if bare.hasPrefix(bareBase) { return String(bare.dropFirst(bareBase.count)) }
+        return bare + "/" == bareBase ? "" : full
     }
 
     /// The path as `standardizedFileURL` gives it, when that is the path
@@ -242,24 +245,30 @@ public final class VaultStore: Sendable {
 
     /// The files that are items of a base: notes, PDFs, images and locked
     /// notes directly inside it. Subfolders are ignored: a base is flat.
+    /// Given the vault's root, its notes in no base: only notes are items
+    /// there, as a PDF or image keeps its values in its base.
     public func itemFiles(inBase base: URL) throws -> [ItemFile] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
         let entries = try FileManager.default.contentsOfDirectory(
             at: base, includingPropertiesForKeys: keys, options: [])
+        let isRoot = relativePath(of: base).isEmpty
+        func wantedKind(of url: URL) -> ItemKind? {
+            ItemKind(fileExtension: url.pathExtension).flatMap { isRoot && $0 != .note ? nil : $0 }
+        }
         var files: [ItemFile] = []
         for entry in entries {
             if entry.lastPathComponent.hasPrefix(".") {
                 // A file iCloud has not downloaded yet: listed under its real
                 // name so it shows right away, filled in once it arrives.
                 guard let real = VaultSync.realURL(forPlaceholder: entry),
-                      let kind = ItemKind(fileExtension: real.pathExtension),
+                      let kind = wantedKind(of: real),
                       !FileIO.exists(real) else { continue }
                 let values = try? entry.resourceValues(forKeys: Set(keys))
                 let modified = values?.contentModificationDate ?? .distantPast
                 files.append(ItemFile(url: real, kind: kind, modified: modified, created: modified, size: -1))
                 continue
             }
-            guard let kind = ItemKind(fileExtension: entry.pathExtension) else { continue }
+            guard let kind = wantedKind(of: entry) else { continue }
             let values = try? entry.resourceValues(forKeys: Set(keys))
             guard values?.isRegularFile ?? false else { continue }
             let modified = values?.contentModificationDate ?? .distantPast
@@ -278,7 +287,8 @@ public final class VaultStore: Sendable {
     /// The item file at `url`, or nil when it is not an item of a base or
     /// no longer exists.
     public func itemFile(at url: URL) -> ItemFile? {
-        guard let kind = ItemKind(fileExtension: url.pathExtension) else { return nil }
+        guard let kind = ItemKind(fileExtension: url.pathExtension),
+              kind == .note || !relativePath(of: url.deletingLastPathComponent()).isEmpty else { return nil }
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .creationDateKey, .fileSizeKey]
         // A URL keeps the values it read before; this file may have
         // changed or gone since.

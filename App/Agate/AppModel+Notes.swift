@@ -139,10 +139,12 @@ extension AppModel {
         }
     }
 
-    /// The bases a note can move to: every other unlocked base.
+    /// The bases a note can move to: every other unlocked base, any for a
+    /// note in none.
     func moveTargets(for item: BaseItem) -> [SidebarNode] {
-        guard base(of: item)?.kind == .base else { return [] }
-        return sidebar.flatMap(\.allBases).filter { $0.kind == .base && $0.id != base(of: item)?.id }
+        let baseID = baseID(of: item)
+        guard baseID.isEmpty || base(id: baseID)?.kind == .base else { return [] }
+        return sidebar.flatMap(\.allBases).filter { $0.kind == .base && $0.id != baseID }
     }
 
     /// Moves a note or file to another base, with Undo.
@@ -220,6 +222,7 @@ extension AppModel {
     /// An item by its path, for a note opened in its own window.
     func item(atPath path: String) -> BaseItem? {
         if let item = currentItem(id: path) { return item }
+        if let moved = movedNotes[path] { return item(atPath: moved) }
         guard let store, let index, let item = try? index.item(path: path, in: store) else { return nil }
         guard let lockID = item.lockID else { return item }
         var opened = item
@@ -271,10 +274,18 @@ extension AppModel {
     /// The note a `[[link]]` names when there is none yet, next to the note
     /// it was written in.
     private func createLinkedNote(titled title: String, in base: URL) {
-        guard let store, store.isBase(base) else { return }
+        guard let store else { return }
         let baseID = store.relativePath(of: base)
+        guard baseID.isEmpty || store.isBase(base) else { return }
         do {
             let url = try store.createNote(inBase: base, title: title)
+            if baseID.isEmpty {
+                Task {
+                    await session?.refresh(file: url)
+                    openNoteWindow(store.relativePath(of: url))
+                }
+                return
+            }
             let window = activeWindow
             if window?.selectedBaseID != baseID { window?.selectedBaseID = baseID }
             Task {

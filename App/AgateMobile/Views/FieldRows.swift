@@ -527,7 +527,7 @@ private struct FieldFlow: Layout {
 
 /// A field's name after the symbol of its type: on the page, the symbol a
 /// step quieter than the name, as on the Mac.
-private struct FieldNameLabelStyle: LabelStyle {
+struct FieldNameLabelStyle: LabelStyle {
     let isFlat: Bool
 
     @ViewBuilder

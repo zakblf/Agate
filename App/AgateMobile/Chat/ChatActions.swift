@@ -23,8 +23,9 @@ extension MobileModel {
             case .note(let path):
                 let url = store.url(forRelativePath: movedPath(path))
                 let path = store.relativePath(of: url)
+                let baseID = (path as NSString).deletingLastPathComponent
                 guard let kind = ItemKind(fileExtension: url.pathExtension), kind != .locked,
-                      node(id: (path as NSString).deletingLastPathComponent)?.kind == .base else { return nil }
+                      baseID.isEmpty || node(id: baseID)?.kind == .base else { return nil }
                 return MentionPicker.Option(
                     mention: ChatMention(id: path, name: store.title(of: url), isBase: false), icon: .symbol(kind.symbol))
             }

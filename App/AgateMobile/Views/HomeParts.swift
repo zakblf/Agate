@@ -12,7 +12,7 @@ extension MobileModel {
         set { HomePrefsStore.shared.set(newValue, for: store?.root.path ?? "") }
     }
 
-    /// The base a note is in.
+    /// The base a note is in; nil for one in none.
     func homeBase(of item: BaseItem) -> SidebarNode? {
         node(id: (item.id as NSString).deletingLastPathComponent)
     }
@@ -271,7 +271,7 @@ private struct HomeWallCard: View {
 
     private var meta: some View {
         let node = model.homeBase(of: item)
-        return WallMetaArt(item: item, prefs: prefs, baseName: node.map(model.displayName), size: 11) {
+        return WallMetaArt(item: item, prefs: prefs, baseName: model.baseName(ofItemAt: item.id), size: 11) {
             if let node {
                 BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 10)
             }

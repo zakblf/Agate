@@ -19,13 +19,14 @@ struct PropertiesEditor: View {
 
     /// The note as its base lists it, with when it was modified and made.
     private var item: BaseItem? {
-        guard let path else { return nil }
-        return model.session?.content(of: (path as NSString).deletingLastPathComponent).items.first { $0.id == path }
+        path.flatMap(model.item(atPath:))
     }
 
     /// The note's dates and the base's fields, in the order its base keeps:
-    /// the dates only when the note is known.
+    /// the dates only when the note is known. None for a note in no base:
+    /// they come with it.
     private var properties: [FieldDefinition] {
+        if let path, model.isInNoBase(path) { return [] }
         let config = config ?? BaseConfig()
         return config.noteProperties
             .filter { item != nil || !BaseConfig.noteDates.contains($0) }
@@ -85,7 +86,7 @@ struct FileProperties: View {
 
     /// The item as the base holds it now, with the values just set.
     private var current: BaseItem {
-        model.session?.content(of: (item.id as NSString).deletingLastPathComponent).items.first { $0.id == item.id } ?? item
+        model.item(atPath: item.id) ?? item
     }
 
     private var properties: [FieldDefinition] {

@@ -77,30 +77,33 @@ extension MobileModel {
         await reloadSidebar()
     }
 
-    /// Makes a note in `node` and opens it. Made from the base's page, it
-    /// takes the values that keep it in the view shown.
-    func newNote(in node: SidebarNode, templateID: String? = nil) async {
-        let config = config(of: node) ?? BaseConfig()
+    /// Makes a note and opens it, the keyboard on its title: in `node`, or
+    /// in no base until one is chosen on its page. Made from the base's
+    /// page, it takes the values that keep it in the view shown.
+    func newNote(in node: SidebarNode? = nil, templateID: String? = nil) async {
+        let config = node.flatMap(config(of:)) ?? BaseConfig()
         let isShown = router?.path.contains { route in
-            if case .base(let id) = route { self.node(id: id)?.id == node.id } else { false }
+            if let node, case .base(let id) = route { self.node(id: id)?.id == node.id } else { false }
         } == true
-        let properties = isShown ? ViewEngine.newItemProperties(for: currentView(of: node), config: config) : []
+        let view = isShown ? node.map(currentView(of:)) : nil
+        let properties = view.map { ViewEngine.newItemProperties(for: $0, config: config) } ?? []
         let title = config.newNoteTitle(templateID: templateID)
         if let path = await createNote(in: node, title: title, properties: properties, templateID: templateID) {
+            newNotePath = path
             router?.open(.note(path))
         }
     }
 
-    /// Creates a note in `node` and returns its path. `body` replaces the
-    /// template's text when not empty.
+    /// Creates a note in `node`, or in no base, and returns its path. `body`
+    /// replaces the template's text when not empty.
     func createNote(
-        in node: SidebarNode, title: String, body: String = "", properties: [Property] = [], templateID: String? = nil
+        in node: SidebarNode?, title: String, body: String = "", properties: [Property] = [], templateID: String? = nil
     ) async -> String? {
         guard let store else { return nil }
-        let key = keyring.key(for: node.lock?.key.id)
-        let kind = node.kind
-        let url = node.url
-        let template = config(of: node)?.template(id: templateID)?.text
+        let key = keyring.key(for: node?.lock?.key.id)
+        let kind = node?.kind ?? .base
+        let url = node?.url ?? store.root
+        let template = node.flatMap(config(of:))?.template(id: templateID)?.text
         do {
             let created: URL = try await runInBackground { () throws -> URL in
                 switch kind {
@@ -129,7 +132,7 @@ extension MobileModel {
             // other bases' settings and the vault's images did not change.
             await session?.refresh(file: created)
             Task {
-                if content(of: node)?.isLoaded != true { await loadItems(node) }
+                if let node, content(of: node)?.isLoaded != true { await loadItems(node) }
                 await session?.refreshRecent()
             }
             return store.relativePath(of: created)
@@ -256,10 +259,11 @@ extension MobileModel {
         await reloadSidebar()
     }
 
-    /// The bases a note can move to: every other unlocked base.
+    /// The bases a note can move to: every other unlocked base, any for a
+    /// note in none.
     func moveTargets(for item: BaseItem) -> [SidebarNode] {
         let baseID = (item.id as NSString).deletingLastPathComponent
-        guard node(id: baseID)?.kind == .base else { return [] }
+        guard baseID.isEmpty || node(id: baseID)?.kind == .base else { return [] }
         return allBases.filter { $0.kind == .base && $0.id != baseID }
     }
 
@@ -363,7 +367,8 @@ extension MobileModel {
         let baseID = (path as NSString).deletingLastPathComponent
         let found = (try? await runInBackground { try index.item(titled: title, preferredBase: baseID, in: store) }) ?? nil
         if let found { return found.id }
-        guard let node = node(id: baseID) else { return nil }
+        let node = node(id: baseID)
+        guard node != nil || baseID.isEmpty else { return nil }
         return await createNote(in: node, title: title)
     }
 

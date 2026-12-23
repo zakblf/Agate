@@ -63,6 +63,9 @@ final class AppModel {
     @ObservationIgnored var saveTask: Task<Void, Never>?
     /// Opens a note in its own window; set by the main window, since menus
     /// cannot reach the scene's `openWindow`.
+    /// Where the notes and bases renamed or moved went, for the notes open
+    /// in a window of their own.
+    var movedNotes: [String: String] = [:]
     @ObservationIgnored var openNoteWindow: @MainActor (String) -> Void = { _ in }
     /// While the app quits, closing windows must not close their tabs.
     @ObservationIgnored var isTerminating = false
@@ -564,10 +567,12 @@ final class AppModel {
         }
     }
 
-    /// A visible note, PDF or image directly inside an open base.
+    /// A visible note, PDF or image directly inside an open base, or a note
+    /// in none.
     private func isNoteFile(_ url: URL, in store: VaultStore) -> Bool {
-        guard !url.lastPathComponent.hasPrefix("."), store.itemKind(of: url) != nil else { return false }
-        return base(id: store.relativePath(of: url.deletingLastPathComponent()))?.kind == .base
+        guard !url.lastPathComponent.hasPrefix("."), let kind = store.itemKind(of: url) else { return false }
+        let baseID = store.relativePath(of: url.deletingLastPathComponent())
+        return baseID.isEmpty ? kind == .note : base(id: baseID)?.kind == .base
     }
 
     private func isKnown(_ url: URL, in store: VaultStore) -> Bool {

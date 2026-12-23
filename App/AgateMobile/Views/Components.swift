@@ -531,7 +531,7 @@ struct ItemActionButtons: View {
                     Label("Move To", systemImage: "folder")
                 }
             }
-            if item.kind == .note, !item.isLocked, !isInLockedBase {
+            if item.kind == .note, !item.isLocked, !isInLockedBase, model.homeBase(of: item) != nil {
                 Button("Use as Template", systemImage: "doc.badge.gearshape") {
                     Task { await model.useAsTemplate(item) }
                 }

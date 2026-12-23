@@ -57,7 +57,7 @@ My Vault/
 6. To rename a note, rename its file and rewrite the `[[links]]` to it. To move one, move its file and copy the images it shows from the old base's `.assets/`.
 7. To delete, move to the Trash. Never erase.
 8. Never touch what is locked: `.locked` files, `.lockedbase` folders, `agate-locked` blocks, `lock.json`, `base.sealed`, `.sealed/`. Never write `id` or `keyCheck` in `vault.json`, or anything in `.agate/deleted/`.
-9. Never put a note in a subfolder of a base or at the top of the vault: Agate won't see it.
+9. Never put a note in a subfolder of a base: Agate won't see it. At the top of the vault it is a note in no base, seen in Recent and in search only.
 
 Agate keeps earlier versions only of its own writes: before a large change, make sure the person has a way back (Git, a copy, Time Machine).
 

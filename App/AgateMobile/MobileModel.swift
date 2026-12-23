@@ -85,6 +85,8 @@ final class MobileModel {
     var router: Router?
     /// The bases and notes renamed or moved since the vault opened.
     var moves: [(old: String, new: String)] = []
+    /// The note just made, whose page opens with the keyboard on its title.
+    @ObservationIgnored var newNotePath: String?
     /// A note to show on Home, by its path: one "Agate" in Share saved
     /// and asked to open (`openSharedNote`). Home opens it and clears it.
     var openRequest: String?
@@ -606,15 +608,12 @@ final class MobileModel {
         }
     }
 
-    /// A note, PDF or image of a base already listed, which can be read
-    /// on its own: anything else may change the bases themselves.
+    /// A note, PDF or image of a base already listed, or a note in none,
+    /// which can be read on its own: anything else may change the bases themselves.
     private func isNoteOfKnownBase(_ url: URL) -> Bool {
-        guard let store, !url.lastPathComponent.hasPrefix("."), store.itemKind(of: url) != nil,
-              let base = node(id: store.relativePath(of: url.deletingLastPathComponent()))
-        else { return false }
+        guard let store, !url.lastPathComponent.hasPrefix("."), store.itemKind(of: url) != nil else { return false }
         // A new note changes its base's count, which the list shows.
-        let id = store.relativePath(of: url)
-        return content(of: base)?.items.contains { $0.id == id } == true
+        return item(atPath: store.relativePath(of: url)) != nil
     }
 
     func isPending(_ item: BaseItem) -> Bool {

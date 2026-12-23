@@ -476,7 +476,7 @@ struct BacklinksBar: View {
                                     Text(link.title)
                                         .font(Theme.bodyMedium)
                                     KindMark(item: link)
-                                    Text((link.id as NSString).deletingLastPathComponent)
+                                    Text(model.baseName(of: link))
                                         .font(Theme.small)
                                         .foregroundStyle(Theme.tertiaryText)
                                     Spacer()

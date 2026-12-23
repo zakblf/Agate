@@ -38,6 +38,24 @@ import Testing
         #expect(session.titles(matching: "zzz").isEmpty)
     }
 
+    @Test func notesInNoBaseAreKeptAndFollowed() async throws {
+        let (session, store) = try makeSession()
+        let base = try inbox(store)
+        try store.createNote(inBase: store.root, title: "Idea")
+        await session.start(bases: [base])
+        #expect(session.content(of: "").items.map(\.id) == ["Idea.md"])
+        #expect(session.recent.map(\.id) == ["Idea.md"])
+
+        let url = try store.createNote(inBase: store.root, title: "Other")
+        await session.refresh(file: url)
+        #expect(Set(session.content(of: "").items.map(\.title)) == ["Idea", "Other"])
+        let moved = try store.moveItem(url, toBase: base.url).url
+        await session.refresh(file: url)
+        await session.refresh(file: moved)
+        #expect(session.content(of: "").items.map(\.title) == ["Idea"])
+        #expect(session.content(of: base.id).items.map(\.id) == ["Inbox/Other.md"])
+    }
+
     @Test func aFileAsTheAppWroteItIsNotReadAgain() async throws {
         let (session, store) = try makeSession()
         let base = try inbox(store)

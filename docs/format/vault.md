@@ -10,10 +10,11 @@ A vault is a folder, anywhere: in iCloud Drive to sync between the Mac and the i
 | A folder named `Name.lockedbase` | A locked base ([Locked notes and bases](locking.md)) |
 | `.agate/` | The vault's own settings and the items deleted a moment ago |
 | Any other folder | Ignored: not shown, never changed |
-| Files at the top | Ignored: a note must be in a base |
+| A `.md` file | A note in no base: it shows in Recent and in search, until it is moved to a base ([Notes](notes.md)) |
+| Any other file at the top | Ignored: a PDF or an image must be in a base |
 | Hidden files and folders (`.obsidian`, `.git`…) | Ignored |
 
-So a vault can be shared with another app, such as Obsidian: Agate only looks at the folders that have a `base.json`.
+So a vault can be shared with another app, such as Obsidian: Agate only looks at the folders that have a `base.json`, and at the notes beside them.
 
 ## Names
 

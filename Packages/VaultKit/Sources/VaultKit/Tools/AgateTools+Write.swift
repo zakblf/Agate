@@ -252,7 +252,7 @@ extension AgateTools {
     func moveNote(_ arguments: ToolArguments) throws -> ToolValue {
         let url = try itemURL(arguments.requiredString("path"))
         let base = try baseURL(arguments.requiredString("base"))
-        if base.lastPathComponent == url.deletingLastPathComponent().lastPathComponent {
+        if store.relativePath(of: base) == store.relativePath(of: url.deletingLastPathComponent()) {
             throw ToolError.invalidArgument("base", "The note is in this base already.")
         }
         if try arguments.bool("dry_run", default: false) {

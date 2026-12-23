@@ -239,7 +239,9 @@ extension AppModel {
             entries.append(.action(String(localized: "Remove Lock"), "lock.open") { [weak self] in self?.removeLock(item) })
         } else {
             if !inNoteWindow {
-                entries.append(.action(String(localized: "Open in New Tab"), "plus.square.on.square") { [weak self] in self?.open(item, inNewTab: true) })
+                if base(of: item) != nil {
+                    entries.append(.action(String(localized: "Open in New Tab"), "plus.square.on.square") { [weak self] in self?.open(item, inNewTab: true) })
+                }
                 entries.append(.action(String(localized: "Open in New Window"), "macwindow.badge.plus") { [weak self] in self?.openInNewWindow(item) })
             }
             if item.kind != .note, !item.isLocked {
@@ -251,7 +253,7 @@ extension AppModel {
                 MenuEntry(title: base.name, icon: .image(MenuIcon.base(base)), kind: .action { [weak self] in self?.move(item, to: base) })
             }
             entries.append(.submenu(String(localized: "Move To"), "arrow.right.square", isEnabled: !targets.isEmpty, targets))
-            if item.kind == .note, !item.isLocked {
+            if item.kind == .note, !item.isLocked, base(of: item) != nil {
                 entries.append(.action(String(localized: "Use as Template"), "doc.badge.gearshape") { [weak self] in self?.useAsTemplate(item) })
             }
             if item.kind == .note, !item.isInLockedBase, !item.isClosed {
