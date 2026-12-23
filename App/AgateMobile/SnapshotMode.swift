@@ -174,9 +174,9 @@ enum SnapshotMode {
             let (conversation, changes) = ChatSamples.chat(model: opus)
             chat.preview(conversation, pending: changes)
         case "chat-mention":
-            type("Compare @")
+            await type("Compare @")
         case "chat-shortcuts":
-            type("/")
+            await type("/")
         case "chat-models":
             chat.models.toggle()
         case "chat-history":
@@ -192,20 +192,24 @@ enum SnapshotMode {
         }
     }
 
-    /// Types `text` in the chat's field, its keyboard up.
+    /// Types `text` in the chat's field, its keyboard up. Tried again until
+    /// both stay: just after a launch, the sheet may still be settling.
     @MainActor
-    private static func type(_ text: String) {
+    private static func type(_ text: String) async {
         func find(_ view: UIView) -> UITextView? {
             if let field = view as? UITextView, field.delegate is ChatField.Coordinator { return field }
             return view.subviews.lazy.compactMap(find).first
         }
-        guard let field = AppAppearance.windows.lazy.compactMap(find).first else {
-            print("snapshot: the chat's field was not found")
-            return
+        for _ in 0..<10 {
+            if let field = AppAppearance.windows.lazy.compactMap(find).first {
+                if field.text == text, field.isFirstResponder { return }
+                field.becomeFirstResponder()
+                field.selectAll(nil)
+                field.insertText(text)
+            }
+            try? await Task.sleep(for: .milliseconds(500))
         }
-        field.becomeFirstResponder()
-        field.selectAll(nil)
-        field.insertText(text)
+        print("snapshot: the chat's field did not keep “\(text)”")
     }
     #endif
 }
