@@ -355,19 +355,17 @@ private struct NoteEditor: View {
     /// Bumped when the header changes height, so the text moves with it.
     @State private var headerHeight: CGFloat = 0
     @State private var pageWidth: CGFloat = 402
-    /// The status bar and the bar, which the banner goes up under.
-    @State private var topInset: CGFloat = 116
-    @State private var pull = BannerPull()
     /// A banner's picture that could not be read.
     @State private var failedBanner: URL?
     /// The banner comes and goes with web images.
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
-    private static let bannerHeight: CGFloat = 270
+    /// 16:9 on most iPhones.
+    private static let bannerHeight: CGFloat = 208
 
     /// How far the text scrolls before the title is under the bar.
     private var titleBottom: CGFloat {
-        44 + (banner == nil ? 0 : max(Self.bannerHeight - topInset, 0) + 8)
+        44 + (banner == nil ? 0 : Self.bannerHeight + 16)
     }
 
     /// The picture across the top, from the base's Image field; none for a
@@ -408,8 +406,6 @@ private struct NoteEditor: View {
                         .environment(router)
                         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 },
                     onScroll: { offset in
-                        let pulled = max(-offset, 0)
-                        if pulled != pull.distance { pull.distance = pulled }
                         let hidden = offset > titleBottom
                         if hidden != isTitleHidden {
                             withAnimation(Theme.motion) { isTitleHidden = hidden }
@@ -431,7 +427,6 @@ private struct NoteEditor: View {
             }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
-        .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.top }) { if $0 > 0 { topInset = $0 } }
         .toolbar {
             // On the left, right after Back, as a base's name is.
             ToolbarItem(placement: .topBarLeading) {
@@ -462,8 +457,9 @@ private struct NoteEditor: View {
             if let banner {
                 BannerHeader(
                     document: document, path: path, field: config?.field(banner.field), url: banner.url,
-                    height: Self.bannerHeight, topInset: topInset, pull: pull,
-                    onFail: { failedBanner = banner.url })
+                    height: Self.bannerHeight, onFail: { failedBanner = banner.url })
+                    .padding(.horizontal, Theme.margin)
+                    .padding(.top, 4)
             }
             noteHeader(banner: banner?.field)
         }
@@ -544,16 +540,12 @@ private struct BannerHeader: View {
     let field: FieldDefinition?
     let url: URL
     let height: CGFloat
-    let topInset: CGFloat
-    let pull: BannerPull
     let onFail: () -> Void
     @State private var isChanging = false
 
     var body: some View {
         NoteBanner(
-            url: url, height: height, underBar: topInset,
-            // Between Back and More, under the status bar.
-            pictureTop: max(topInset - 48, 16), pull: pull, onFail: onFail,
+            url: url, height: height, onFail: onFail,
             change: { isChanging = true },
             showAsProperty: { Task { await model.updateNoteProperties(forItemAt: path) { $0.banner = BaseConfig.noBanner } } },
             remove: { if let field { document.setProperty(field.id, nil) } })
@@ -619,7 +611,7 @@ private struct NoteHeader: View {
                     }
                 }
                 .padding(.horizontal, Theme.margin)
-                .padding(.top, banner == nil ? 4 : 12)
+                .padding(.top, banner == nil ? 4 : 16)
 
             // At the largest text sizes, the Properties switch goes under
             // the base's name.

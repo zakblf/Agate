@@ -26,17 +26,12 @@ struct NoteBannerSource: Hashable {
     }
 }
 
-/// The banner: a wide picture fills it, a tall one, as a book's cover,
-/// shows whole over itself blurred. Its foot blurs a little and melts into
-/// the page. A click or a tap opens its menu.
+/// The banner: a wide picture fills its frame, a tall one, as a book's
+/// cover, shows whole at its left. Sharp to its edges, over nothing. A
+/// click or a tap opens its menu.
 struct NoteBanner: View {
     let url: URL
     let height: CGFloat
-    /// How much of it goes up under the bar, on iPhone.
-    var underBar: CGFloat = 0
-    /// Above a picture shown whole.
-    var pictureTop: CGFloat = 16
-    var pull: BannerPull?
     /// The picture could not be read.
     let onFail: () -> Void
     let change: () -> Void
@@ -61,41 +56,47 @@ struct NoteBanner: View {
     }
 
     var body: some View {
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: max(height - underBar, 1))
-            .overlay(alignment: .bottom) {
-                BannerArt(image: image, pictureTop: pictureTop)
-                    .frame(height: height)
-                    .modifier(BannerStretch(pull: pull, height: height))
-                    .allowsHitTesting(false)
+        ZStack {
+            if let image {
+                let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                BannerPicture(image: image)
+                    .clipShape(shape)
+                    // Parts a white cover from a white page.
+                    .overlay { shape.strokeBorder(Theme.border, lineWidth: 0.5) }
                     .accessibilityHidden(true)
+                    .overlay { menu }
+            } else {
+                Color.clear
             }
-            .overlay {
-                Menu {
-                    Button("Change Image…", systemImage: "photo.badge.plus", action: change)
-                    Button("View Full Size", systemImage: "arrow.up.left.and.arrow.down.right") {
-                        Task { viewed = await Self.file(for: url) }
-                    }
-                    Button("Show as Property", systemImage: "list.bullet", action: showAsProperty)
-                    Divider()
-                    Button("Remove Image", systemImage: "trash", role: .destructive, action: remove)
-                } label: {
-                    Color.clear.contentShape(.rect)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .accessibilityLabel("Banner")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: height)
+        .quickLookPreview($viewed)
+        .task(id: url) {
+            if let image = await CoverCache.shared.load(url, maxPixel: Self.maxPixel) {
+                loaded = Loaded(url: url, image: image)
+            } else if !Task.isCancelled {
+                onFail()
             }
-            .quickLookPreview($viewed)
-            .task(id: url) {
-                if let image = await CoverCache.shared.load(url, maxPixel: Self.maxPixel) {
-                    loaded = Loaded(url: url, image: image)
-                } else if !Task.isCancelled {
-                    onFail()
-                }
+        }
+    }
+
+    private var menu: some View {
+        Menu {
+            Button("Change Image…", systemImage: "photo.badge.plus", action: change)
+            Button("View Full Size", systemImage: "arrow.up.left.and.arrow.down.right") {
+                Task { viewed = await Self.file(for: url) }
             }
+            Button("Show as Property", systemImage: "list.bullet", action: showAsProperty)
+            Divider()
+            Button("Remove Image", systemImage: "trash", role: .destructive, action: remove)
+        } label: {
+            Color.clear.contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Banner")
     }
 
     /// A file Quick Look can open: the picture's, or for a web one, whose
@@ -114,76 +115,23 @@ struct NoteBanner: View {
     }
 }
 
-/// How far the page is pulled down past its top: the banner grows to
-/// follow it. Observed by the banner alone, not by the note.
-@MainActor @Observable
-final class BannerPull {
-    var distance: CGFloat = 0
-}
-
-private struct BannerStretch: ViewModifier {
-    let pull: BannerPull?
-    let height: CGFloat
-
-    func body(content: Content) -> some View {
-        content.scaleEffect(1 + (pull?.distance ?? 0) / height, anchor: .bottom)
-    }
-}
-
-/// How a banner's picture is drawn.
-private struct BannerArt: View {
-    /// Gray until it is here.
-    let image: PlatformImage?
-    let pictureTop: CGFloat
-
-    /// How much of its height melts into the page. Under the bar on
-    /// iPhone, `BlurredFoot` would be cut (see `flattened()`).
-    private static let foot: CGFloat = 0.52
+/// A banner's picture: cut to the frame when it is wide, whole when it is
+/// as tall as it is wide or more.
+private struct BannerPicture: View {
+    let image: PlatformImage
 
     var body: some View {
-        if let image {
-            #if os(macOS)
-            let picture = Image(nsImage: image).resizable()
-            #else
-            let picture = Image(uiImage: image).resizable()
-            #endif
-            let isTall = image.size.height >= image.size.width
-            GeometryReader { proxy in
-                ZStack(alignment: .bottom) {
-                    if isTall {
-                        // Not `flattened()`: that cuts what goes past the
-                        // header's own view, as the banner under the bar.
-                        filling(picture, proxy.size)
-                            .blur(radius: 36, opaque: true)
-                        FootShade(color: Theme.page, melts: true)
-                            .frame(height: proxy.size.height * Self.foot)
-                        picture
-                            .scaledToFit()
-                            .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
-                            // Whole within the 16 points under it.
-                            .shadow(color: .black.opacity(0.25), radius: 7, y: 3)
-                            .padding(.top, pictureTop)
-                            .padding(.bottom, 16)
-                            .frame(width: proxy.size.width, height: proxy.size.height)
-                    } else {
-                        filling(picture, proxy.size)
-                        BlurredFoot(
-                            picture: picture.scaledToFill(), size: proxy.size, band: proxy.size.height * Self.foot,
-                            shade: Theme.page, melts: true)
-                    }
-                }
-            }
-            .clipped()
+        #if os(macOS)
+        let picture = Image(nsImage: image).resizable()
+        #else
+        let picture = Image(uiImage: image).resizable()
+        #endif
+        if image.size.height >= image.size.width {
+            picture.scaledToFit()
         } else {
-            Theme.fill
+            Color.clear
+                .overlay { picture.scaledToFill() }
+                .clipped()
         }
-    }
-
-    /// The picture across the banner, cut to it.
-    private func filling(_ picture: Image, _ size: CGSize) -> some View {
-        picture
-            .scaledToFill()
-            .frame(width: size.width, height: size.height)
-            .clipped()
     }
 }

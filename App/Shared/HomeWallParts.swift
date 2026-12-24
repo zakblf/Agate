@@ -317,8 +317,7 @@ struct WallPictureArt<Caption: View>: View {
 
 /// The foot of a picture, blurred a little at the top of a band and more
 /// toward its bottom, under a shade that comes in as gently: behind the
-/// words of a card, or, stronger and with no place where it starts, where a
-/// note's banner melts into the page.
+/// words of a card.
 struct BlurredFoot<Picture: View>: View {
     let picture: Picture
     /// The size of the whole picture.
@@ -326,15 +325,9 @@ struct BlurredFoot<Picture: View>: View {
     /// How tall the band is.
     let band: CGFloat
     let shade: Color
-    /// Whether the picture ends there, gone into the page.
-    var melts = false
 
     /// Each blur, and where in the band it comes in and is whole.
-    private var blurs: [(radius: CGFloat, from: CGFloat, to: CGFloat)] {
-        melts
-            ? [(1.5, 0, 0.3), (4, 0.1, 0.42), (10, 0.2, 0.58), (24, 0.32, 0.75)]
-            : [(2, 0, 0.35), (8, 0.25, 0.65), (16, 0.55, 1)]
-    }
+    private let blurs: [(radius: CGFloat, from: CGFloat, to: CGFloat)] = [(2, 0, 0.35), (8, 0.25, 0.65), (16, 0.55, 1)]
 
     var body: some View {
         let height = max(size.height, 1)
@@ -346,7 +339,7 @@ struct BlurredFoot<Picture: View>: View {
                     .blur(radius: layer.radius, opaque: true)
                     .mask(Self.mask(top, height: 1 - top, from: layer.from, to: layer.to))
             }
-            FootShade(color: shade, melts: melts)
+            LinearGradient(colors: [shade.opacity(0), shade], startPoint: .top, endPoint: .bottom)
                 .frame(height: band)
         }
         .frame(height: band, alignment: .bottom)
@@ -367,22 +360,6 @@ struct BlurredFoot<Picture: View>: View {
                 .init(color: .black.opacity(0.9), location: start + (end - start) * 0.75),
                 .init(color: .black, location: end),
             ],
-            startPoint: .top, endPoint: .bottom)
-    }
-}
-
-/// The shade over a picture's foot. Eased where the picture melts into the
-/// page: a straight one shows a line where it starts.
-struct FootShade: View {
-    let color: Color
-    var melts = false
-
-    var body: some View {
-        let stops: [(amount: Double, place: CGFloat)] = melts
-            ? [(0, 0), (0.03, 0.25), (0.15, 0.45), (0.45, 0.65), (0.83, 0.83), (0.97, 0.94), (1, 1)]
-            : [(0, 0), (1, 1)]
-        LinearGradient(
-            stops: stops.map { .init(color: color.opacity($0.amount), location: $0.place) },
             startPoint: .top, endPoint: .bottom)
     }
 }

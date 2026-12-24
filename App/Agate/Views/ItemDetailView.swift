@@ -36,9 +36,12 @@ enum NoteLayout {
     static let titleBottom: CGFloat = 8
     static let titleHeight: CGFloat = titleTop + 32 + titleBottom
 
-    /// A banner's height, a share of the note's width.
+    /// Above a banner.
+    static let bannerTop: CGFloat = 16
+
+    /// A banner's height, a share of its width.
     static func bannerHeight(width: CGFloat) -> CGFloat {
-        min(max(width * 0.3, 160), 280).rounded()
+        min(max(width * 0.36, 160), 270).rounded()
     }
 }
 
@@ -65,7 +68,7 @@ private struct TitleUnderBanner: ViewModifier {
     let bannerHeight: CGFloat
 
     func body(content: Content) -> some View {
-        content.offset(y: bannerHeight == 0 ? 0 : scroll.top + max(bannerHeight - scroll.offset, 0))
+        content.offset(y: bannerHeight == 0 ? 0 : scroll.top + max(NoteLayout.bannerTop + bannerHeight - scroll.offset, 0))
     }
 }
 
@@ -191,7 +194,7 @@ struct NoteDetailView: View {
         GeometryReader { proxy in
             let inset = max(28, (proxy.size.width - NoteLayout.columnWidth) / 2)
             let banner = banner(document, note)
-            let bannerHeight = banner == nil ? 0 : NoteLayout.bannerHeight(width: proxy.size.width)
+            let bannerHeight = banner == nil ? 0 : NoteLayout.bannerHeight(width: proxy.size.width - inset * 2)
             VStack(alignment: .leading, spacing: 0) {
                 NoteHeader(item: note) {
                     TextField("Untitled", text: $title)
@@ -286,6 +289,8 @@ struct NoteDetailView: View {
                 BannerHeader(document: document, item: note, base: model.base(of: note), source: banner, height: height) {
                     failedBanner = banner.url
                 }
+                .padding(.horizontal, inset)
+                .padding(.top, NoteLayout.bannerTop)
                 Color.clear.frame(height: NoteLayout.titleHeight)
             }
             properties(document, note, inset: inset, banner: banner?.field)
