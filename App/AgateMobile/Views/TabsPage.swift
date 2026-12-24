@@ -99,6 +99,9 @@ private struct TabCard: View {
                         RoundedRectangle(cornerRadius: TabsPage.radius + 4, style: .continuous)
                             .strokeBorder(Theme.accent, lineWidth: 2)
                             .padding(-4)
+                            // Around the page once it is there.
+                            .opacity(isAway ? 0 : 1)
+                            .animation(Theme.quick, value: isAway)
                     }
                 }
                 .contentShape(shape)
@@ -207,8 +210,11 @@ struct FlyingPage: View {
             let screen = CGRect(origin: .zero, size: proxy.size)
             // Its card may be under the edge of the list, or not laid out.
             let rect = flight.isInCard ? model.pages.cards[flight.tab] ?? screen.insetBy(dx: screen.width * 0.25, dy: screen.height * 0.25) : screen
+            let shape = RoundedRectangle(cornerRadius: flight.isInCard ? TabsPage.radius : 48, style: .continuous)
             PageCrop(page: flight.page, size: rect.size, top: flight.isInCard ? PageCrop.statusBar : 0)
-                .clipShape(.rect(cornerRadius: flight.isInCard ? TabsPage.radius : 48, style: .continuous))
+                .clipShape(shape)
+                // Its edge shows over a page of the same color, as its card's.
+                .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.hairline) }
                 .position(x: rect.midX, y: rect.midY)
         }
         .ignoresSafeArea()
