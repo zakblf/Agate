@@ -124,7 +124,7 @@ struct IconPicker: View {
         if trimmedQuery.isEmpty {
             categories(IconCatalog.emojiSections.map { ($0.title, $0.emoji.map(\.emoji)) }, cells: emojiCells)
         } else {
-            let found = foundEmoji
+            let found = IconCatalog.emoji(matching: trimmedQuery)
             grid(isEmpty: found.isEmpty, empty: String(localized: "No Emoji")) {
                 emojiCells(found)
             }
@@ -207,17 +207,12 @@ struct IconPicker: View {
     /// symbol of that very name when Apple has one not offered here.
     private var foundSymbols: [String] {
         let query = trimmedQuery
-        var names = IconCatalog.symbols.filter { $0.name.contains(query) || $0.words.contains(query) }.map(\.name)
+        var names = IconCatalog.symbols(matching: query)
         let exact = query.replacingOccurrences(of: " ", with: ".")
         if !names.contains(exact), UIImage(systemName: exact) != nil {
             names.insert(exact, at: 0)
         }
         return names
-    }
-
-    private var foundEmoji: [String] {
-        let query = trimmedQuery
-        return IconCatalog.emoji.filter { $0.words.contains(query) || IconCatalog.isSame($0.emoji, query) }.map(\.emoji)
     }
 }
 

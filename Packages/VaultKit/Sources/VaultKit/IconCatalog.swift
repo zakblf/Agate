@@ -25,16 +25,35 @@ public enum IconCatalog {
         return [(title: L10n.string("Suggested"), emoji: suggested)] + all
     }()
 
-    /// Every emoji, for a search.
-    public static let emoji: [(emoji: String, words: String)] = emojiSections.dropFirst().flatMap(\.emoji)
+    private static let allEmoji = emojiSections.dropFirst().flatMap(\.emoji)
+
+    /// The emoji a search finds: by the words of their names, or the emoji
+    /// itself, typed.
+    public static func emoji(matching query: String) -> [String] {
+        allEmoji.filter { holds($0.words, query) || isSame($0.emoji, query) }.map(\.emoji)
+    }
 
     /// Apple's symbols in categories, each with the words that find it
     /// besides its name.
     public static let symbolSections: [(title: String, symbols: [(name: String, words: String)])] =
         sections(of: symbolTable).map { (title: $0.title, symbols: $0.rows.map { (name: $0.icon, words: $0.words) }) }
 
-    /// Every symbol, for a search.
-    public static let symbols: [(name: String, words: String)] = symbolSections.flatMap(\.symbols)
+    static let allSymbols = symbolSections.flatMap(\.symbols)
+
+    /// The names of the symbols a search finds, by their words or their name.
+    public static func symbols(matching query: String) -> [String] {
+        allSymbols.filter { holds($0.name + " " + $0.words, query) }.map(\.name)
+    }
+
+    /// Whether every word typed starts one of `words`: "sport" is not in
+    /// "transport".
+    private static func holds(_ words: String, _ query: String) -> Bool {
+        func split(_ text: String) -> [Substring] {
+            text.split { !$0.isLetter && !$0.isNumber }
+        }
+        let typed = split(query.lowercased()), words = split(words.lowercased())
+        return !typed.isEmpty && typed.allSatisfy { word in words.contains { $0.hasPrefix(word) } }
+    }
 
     /// A table's categories: a line "# " and its name starts each, then
     /// come its icons, a tab after each, and their words.
