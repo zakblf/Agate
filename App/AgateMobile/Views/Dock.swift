@@ -29,6 +29,8 @@ struct Dock: View {
     private static let height: CGFloat = 48
     private static let inset: CGFloat = 26
     private static let spacing: CGFloat = 8
+    /// Around the buttons, in the glass.
+    private static let edge: CGFloat = 4
     /// What a page leaves it at the bottom, and what the results leave the
     /// search row.
     static let room: CGFloat = 42
@@ -71,7 +73,10 @@ struct Dock: View {
                                     .frame(height: Theme.buttonSize)
                                     .transition(Self.relay)
                             } else {
-                                tabs(isFolded: isFolded)
+                                // At its full width whatever the glass's,
+                                // which closes over it as it folds.
+                                tabs(isFolded: isFolded, width: proxy.size.width - Self.inset * 2 - Self.spacing - Self.height)
+                                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                                     .transition(Self.relay)
                             }
                         }
@@ -179,19 +184,31 @@ struct Dock: View {
         }
     }
 
-    private func tabs(isFolded: Bool) -> some View {
-        HStack(spacing: 0) {
-            ForEach(DockItem.shown, id: \.self) { item in
-                let isAway = isFolded && item != foldedItem.orHome
+    /// The buttons, each at its place. Folding, they gather where the one
+    /// kept lands, the others gone on the way; opening, they come out of it
+    /// one after the other. Only moved, never laid out anew, so a page that
+    /// scrolls under them stays smooth.
+    private func tabs(isFolded: Bool, width: CGFloat) -> some View {
+        let items = DockItem.shown
+        let kept = foldedItem.orHome
+        let keptIndex = items.firstIndex(of: kept) ?? 0
+        let slot = max(0, width - Self.edge * 2) / CGFloat(items.count)
+        return HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element) { index, item in
+                let isAway = isFolded && item != kept
                 button(item, isFolded: isFolded)
-                    .frame(maxWidth: isAway ? 0 : .infinity)
+                    .frame(width: slot)
+                    .scaleEffect(isAway ? 0.5 : 1)
                     .opacity(isAway ? 0 : 1)
+                    .animation(isFolded ? Theme.quick : Theme.quick.delay(Double(abs(index - keptIndex)) * 0.03), value: isFolded)
+                    .offset(x: isFolded ? Self.height / 2 - Self.edge - slot * (CGFloat(index) + 0.5) : 0)
+                    .animation(motion, value: isFolded)
                     .allowsHitTesting(!isAway)
                     .accessibilityHidden(isAway)
             }
         }
-        .padding(isFolded ? 0 : 4)
-        .frame(height: Self.height)
+        .padding(Self.edge)
+        .frame(width: max(0, width), height: Self.height)
         .animation(motion, value: model.tab)
         .animation(Theme.quick, value: model.router?.path.isEmpty)
         .accessibilityElement(children: .contain)
