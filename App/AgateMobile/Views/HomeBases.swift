@@ -116,10 +116,9 @@ struct HomeBases: View {
         let count = typeSize.isAccessibilitySize ? 2 : columns
         let gap: CGFloat = count > 2 ? 10 : 14
         let folder = max((width - gap * CGFloat(count - 1)) / CGFloat(count), 1)
-        return LazyVGrid(
-            columns: Array(repeating: GridItem(.fixed(folder), spacing: gap, alignment: .top), count: count),
-            alignment: .leading, spacing: 20
-        ) {
+        // All of them drawn as Home opens: a lazy grid would draw each as it
+        // scrolls in, and the scroll would wait for it.
+        return RowsLayout(columns: count, spacing: gap, rowSpacing: 20) {
             ForEach(bases) { node in
                 HomeFolder(node: node, width: folder, order: bases, dragged: $dragged)
             }
@@ -268,13 +267,14 @@ private struct HomeFolderLabel: View {
 
     var body: some View {
         let isOpen = model.canOpen(node)
-        let notes = isOpen ? model.homeLastNotes(node) : []
         let size = FolderMetrics.size
         let scale = width / size.width
         VStack(alignment: .leading, spacing: 6) {
-            FavoriteFolderArt(count: isOpen ? String(model.noteCount(of: node)) : nil, isOpen: isPressed && !reduceMotion, cardIDs: notes.map(\.id)) { index in
-                HomeFolderCard(item: notes[index])
-            }
+            HomeFolderArt(
+                count: isOpen ? String(model.noteCount(of: node)) : nil, isOpen: isPressed && !reduceMotion,
+                cards: isOpen ? model.homeLastNotes(node).map { .init(id: $0.id, title: $0.title, cover: model.homeCoverURL($0)) } : []
+            )
+            .equatable()
             .animation(reduceMotion ? nil : FolderMetrics.spring, value: isPressed)
             // Its front, turned in 3D, is a little wider than the folder.
             .padding(.horizontal, 8)
@@ -304,11 +304,30 @@ private struct HomeFolderLabel: View {
     }
 }
 
+/// The folder and its cards, drawn again only when what they show changes:
+/// every note read or saved asks each folder for its last ones.
+private struct HomeFolderArt: View, Equatable {
+    let count: String?
+    let isOpen: Bool
+    let cards: [HomeFolderCard.Note]
+
+    var body: some View {
+        FavoriteFolderArt(count: count, isOpen: isOpen, cardIDs: cards.map(\.id)) { index in
+            HomeFolderCard(note: cards[index])
+        }
+    }
+}
+
 /// A note standing in a folder: its picture filling the card, or its
 /// title on its shape.
 private struct HomeFolderCard: View {
-    @Environment(MobileModel.self) private var model
-    let item: BaseItem
+    struct Note: Equatable {
+        let id: String
+        let title: String
+        let cover: URL?
+    }
+
+    let note: Note
 
     var body: some View {
         let size = FolderMetrics.card
@@ -318,15 +337,47 @@ private struct HomeFolderCard: View {
             // behind it.
             Theme.page
             Theme.card
-            if let url = model.homeCoverURL(item) {
+            if let url = note.cover {
                 CoverImage(url: url, maxPixel: 300)
             } else {
-                FavoriteShape(title: item.title)
+                FavoriteShape(title: note.title)
             }
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
         .overlay { shape.strokeBorder(Theme.border, lineWidth: 0.5) }
         .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
+    }
+}
+
+/// Rows of columns of one width, each child at the top of its row.
+private struct RowsLayout: Layout {
+    let columns: Int
+    let spacing: CGFloat
+    let rowSpacing: CGFloat
+
+    private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
+        let column = max((width - spacing * CGFloat(columns - 1)) / CGFloat(columns), 1)
+        var y: CGFloat = 0
+        return stride(from: 0, to: subviews.count, by: columns).flatMap { start in
+            let row = subviews[start..<min(start + columns, subviews.count)].enumerated().map { place, subview in
+                CGRect(
+                    x: CGFloat(place) * (column + spacing), y: y, width: column,
+                    height: subview.sizeThatFits(ProposedViewSize(width: column, height: nil)).height)
+            }
+            y = (row.map(\.maxY).max() ?? y) + rowSpacing
+            return row
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 402
+        return CGSize(width: width, height: frames(width: width, subviews: subviews).map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
     }
 }
