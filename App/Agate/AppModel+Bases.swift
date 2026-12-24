@@ -86,6 +86,7 @@ extension AppModel {
             // A favorite or a tag's color reads no file back.
             ownWrites[store.vaultConfigURL.path] = Date()
             vaultConfig = try VaultSession.updateVaultSettingsNow(store: store, change)
+            rememberVaultIcon()
         } catch {
             show(error)
         }

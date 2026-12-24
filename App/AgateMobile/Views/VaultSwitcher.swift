@@ -1,7 +1,8 @@
 import SwiftUI
+import VaultKit
 
-/// The open vault's first letter on a round button, whose menu lists the
-/// vaults to move to, makes or opens another, and locks or unlocks
+/// The open vault's icon on a round button, whose menu lists the vaults to
+/// move to, makes or opens another, and locks or unlocks
 /// everything, as the Mac's, then opens Settings. Forgetting one is there.
 struct VaultSwitcher: View {
     @Environment(MobileModel.self) private var model
@@ -12,34 +13,22 @@ struct VaultSwitcher: View {
 
     var body: some View {
         Menu {
-            // Buttons, not an inline picker: a picker keeps a column for its
-            // checkmark ahead of every icon, so the icons below sat one
-            // column in. Here the open vault's checkmark is its icon, in the
-            // same column as theirs.
+            // The open vault is dimmed, as in the Mac's, and not checked: a
+            // check has a column of its own, ahead of every icon.
             Section {
                 ForEach(model.vaults) { vault in
                     Button {
-                        guard vault.id != model.currentVaultID else { return }
                         Task { await model.openVault(vault) }
                     } label: {
-                        if vault.id == model.currentVaultID {
-                            Label(vault.name, systemImage: "checkmark")
-                        } else {
-                            // A clear checkmark, so the name starts after the
-                            // icons' column rather than in it.
-                            Label {
-                                Text(vault.name)
-                            } icon: {
-                                Image(uiImage: Self.blankIcon)
-                            }
-                        }
+                        IconMenuLabel(title: vault.name, icon: vault.iconChoice)
                     }
+                    .disabled(vault.id == model.currentVaultID)
                     .accessibilityAddTraits(vault.id == model.currentVaultID ? .isSelected : [])
                 }
             }
             Section {
                 Button("New Vault…", systemImage: "plus") { picking = .newVaultParent }
-                Button("Open Vault…", systemImage: "archivebox") { picking = .vault }
+                Button("Open Vault…", systemImage: "folder") { picking = .vault }
             }
             if model.vaultConfig.isEncryptionSetUp {
                 Section {
@@ -50,9 +39,11 @@ struct VaultSwitcher: View {
                 Button("Settings", systemImage: "gearshape") { model.showsSettings = true }
             }
         } label: {
+            let icon = model.currentVault?.iconChoice ?? .vaultDefault
             RoundLabel {
-                Text(model.vaultName.prefix(1).uppercased())
-                    .font(.system(size: 19, weight: .semibold))
+                IconGlyph(icon: icon)
+                    .font(.system(size: icon.isEmoji ? 21 : 17, weight: .medium))
+                    .imageScale(.large)
             }
         }
         .buttonStyle(.plain)
@@ -68,10 +59,6 @@ struct VaultSwitcher: View {
             Task { await model.switching { await model.createVault(named: name, in: parentFolder) } }
         }
     }
-
-    /// The checkmark's room without its mark.
-    private static let blankIcon = UIImage(systemName: "checkmark")!
-        .withTintColor(.clear, renderingMode: .alwaysOriginal)
 
     /// What the Files browser is asked for.
     private enum Picking {
@@ -120,7 +107,7 @@ struct KnownVaults: View {
                     Task { await model.openVault(vault) }
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "archivebox")
+                        IconGlyph(icon: vault.iconChoice)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Theme.secondaryText)
                             .frame(width: 24)

@@ -746,7 +746,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     }
 }
 
-/// What a base or a space is drawn with: an emoji, or one of Apple's
+/// What a base, a view or a vault is drawn with: an emoji, or one of Apple's
 /// symbols by its name. Both are one text, as `base.json`'s `icon`: a
 /// symbol's name is plain ASCII, as "book", where an emoji never is.
 public enum IconChoice: Sendable, Hashable {
@@ -755,11 +755,17 @@ public enum IconChoice: Sendable, Hashable {
 
     /// What a base shows until another icon is picked: a database.
     public static let baseDefault = IconChoice.symbol("cylinder.split.1x2")
+    /// What a vault shows until another icon is picked: a box.
+    public static let vaultDefault = IconChoice.symbol("archivebox")
 
     /// Nil for no text, or an empty one.
     public init?(_ text: String?) {
         guard let text, !text.isEmpty else { return nil }
         self = text.allSatisfy(\.isASCII) ? .symbol(text) : .emoji(text)
+    }
+
+    public var isEmoji: Bool {
+        if case .emoji = self { true } else { false }
     }
 
     /// The text kept for it.
@@ -776,6 +782,8 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     /// 2 since bases are all at the top of the vault, with categories
     /// kept here; 1 when group folders held them.
     public var version: Int
+    /// The vault's icon, as a base's (`IconChoice`): nil shows a box.
+    public var icon: String?
     /// Tag name → color name.
     public var tagColors: [String: String]
     /// Folder names of favorite bases.
@@ -800,11 +808,12 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     var unknownKeys = UnknownKeys()
 
     public init(
-        version: Int = 2, tagColors: [String: String] = [:], favorites: [String] = [],
+        version: Int = 2, icon: String? = nil, tagColors: [String: String] = [:], favorites: [String] = [],
         id: String? = nil, keyCheck: String? = nil, categories: [VaultCategory] = [], baseOrder: [String] = [],
         folderOrder: [String: [String]] = [:]
     ) {
         self.version = version
+        self.icon = icon
         self.tagColors = tagColors
         self.favorites = favorites
         self.id = id
@@ -817,7 +826,7 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     public var isEncryptionSetUp: Bool { id != nil && keyCheck != nil }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case version, tagColors, favorites, id, keyCheck, categories, baseOrder
+        case version, icon, tagColors, favorites, id, keyCheck, categories, baseOrder
         case folderOrder = "order"
     }
 
@@ -826,6 +835,7 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
         tagColors = try c.decodeIfPresent([String: String].self, forKey: .tagColors) ?? [:]
         favorites = try c.decodeIfPresent([String].self, forKey: .favorites) ?? []
         id = try c.decodeIfPresent(String.self, forKey: .id)
@@ -839,6 +849,7 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(version, forKey: .version)
+        try c.encodeIfPresent(icon, forKey: .icon)
         try c.encode(tagColors, forKey: .tagColors)
         try c.encode(favorites, forKey: .favorites)
         try c.encodeIfPresent(id, forKey: .id)

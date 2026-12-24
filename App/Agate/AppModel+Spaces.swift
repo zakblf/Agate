@@ -13,9 +13,13 @@ struct Space: Codable, Hashable, Identifiable {
     var path: String
     /// The name given in Agate; nil shows the folder's.
     var title: String?
+    /// The icon in its `vault.json` when it was last read, for the lists of
+    /// vaults, which show it while another vault is open.
+    var icon: String?
 
     var folderName: String { (path as NSString).lastPathComponent }
     var name: String { title ?? folderName }
+    var iconChoice: IconChoice { IconChoice(icon) ?? .vaultDefault }
 }
 
 /// The vaults in the list's order, kept in the app's preferences.
@@ -94,6 +98,18 @@ extension AppModel {
     func renameSpace(_ id: UUID, to name: String) {
         guard let index = spaces.firstIndex(where: { $0.id == id }) else { return }
         spaces[index].title = name == spaces[index].folderName ? nil : name
+    }
+
+    /// Draws the open vault with an icon, or with the box again (nil); kept
+    /// in the vault, so every device shows it.
+    func setVaultIcon(_ icon: String?) {
+        updateVaultConfig { $0.icon = IconChoice(icon) == .vaultDefault ? nil : icon }
+    }
+
+    /// Keeps the open vault's icon with it in the list of vaults.
+    func rememberVaultIcon() {
+        guard let index = spaces.firstIndex(where: { $0.id == currentSpaceID }), spaces[index].icon != vaultConfig.icon else { return }
+        spaces[index].icon = vaultConfig.icon
     }
 
     /// Forgets a vault: out of the list, its bookmark dropped. Its folder

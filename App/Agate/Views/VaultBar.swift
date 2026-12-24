@@ -72,8 +72,8 @@ final class VaultToolbarButton: NSButton, NSMenuDelegate {
         let menu = MenuBuilder.menu(model.vaultMenu())
         menu.delegate = self
         menu.minimumWidth = 220
-        // No column for checks and icons: every title starts at the
-        // menu's edge. The open vault is told by being dimmed.
+        // No column for checks: every icon starts at the menu's edge. The
+        // open vault is told by being dimmed.
         menu.showsStateColumn = false
         // As far under the button as Options and the views' menu: 11,
         // as at 10 the menu sat 1 pt closer than their panel (measured on
@@ -88,7 +88,7 @@ final class VaultToolbarButton: NSButton, NSMenuDelegate {
 }
 
 extension AppModel {
-    /// The vault button's menu: the vaults, the open one dimmed, with
+    /// The vault button's menu: the vaults with their icons, the open one dimmed, with
     /// ⌃1 to ⌃9, each with ⌥ to open it in a window of its own; then
     /// making or opening another; then, once encryption is on, the
     /// padlock. What can be done with the vault is in Settings › Vault.
@@ -99,18 +99,21 @@ extension AppModel {
             // The open vault is dimmed, as it cannot be opened again, and
             // not checked: the check would push every title to the right.
             let isOpen = space.id == currentSpaceID
-            entries.append(.action(space.name, isEnabled: !isOpen, shortcut: shortcut) { [weak self] in
+            var entry = MenuEntry.action(space.name, isEnabled: !isOpen, shortcut: shortcut) { [weak self] in
                 // With ⌘, in a window of its own, as a tab with ⌘.
                 if self?.wantsNewTab == true {
                     Vaults.shared.openInNewWindow(space)
                 } else {
                     self?.openSpace(space)
                 }
-            })
+            }
+            entry.icon = MenuEntry.Icon(space.iconChoice)
+            entries.append(entry)
             var inWindow = MenuEntry.action(
                 String(localized: "Open “\(space.name)” in New Window"),
                 shortcut: shortcut.map { KeyboardShortcut($0.key, modifiers: [.control, .option]) }
             ) { Vaults.shared.openInNewWindow(space) }
+            inWindow.icon = entry.icon
             inWindow.isAlternate = true
             entries.append(inWindow)
         }
@@ -119,7 +122,7 @@ extension AppModel {
             guard let self else { return }
             VaultPanels.create(self)
         })
-        entries.append(.action(String(localized: "Open Vault…"), "archivebox") { [weak self] in
+        entries.append(.action(String(localized: "Open Vault…"), "folder") { [weak self] in
             guard let self else { return }
             VaultPanels.open(self)
         })

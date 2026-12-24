@@ -7,7 +7,7 @@ struct PaletteCommand: Identifiable {
     let title: String
     let systemImage: String
     var shortcut: String?
-    /// Drawn in place of `systemImage`: a view's own icon, emoji or symbol.
+    /// Drawn in place of `systemImage`: a view's or a vault's own icon.
     var icon: IconChoice?
     let action: @MainActor () -> Void
 }
@@ -599,13 +599,13 @@ extension AppModel {
         }
         for (index, space) in spaces.enumerated() where space.id != currentSpaceID {
             commands.append(PaletteCommand(
-                id: "space-" + space.id.uuidString, title: String(localized: "Go to “\(space.name)”"), systemImage: "square.on.square",
-                shortcut: index < 9 ? String(localized: "⌃\(index + 1)") : nil
+                id: "space-" + space.id.uuidString, title: String(localized: "Go to “\(space.name)”"), systemImage: "archivebox",
+                shortcut: index < 9 ? String(localized: "⌃\(index + 1)") : nil, icon: space.iconChoice
             ) { [weak self] in
                 self?.openSpace(space)
             })
         }
-        commands.append(PaletteCommand(id: "open-vault", title: String(localized: "Open Vault…"), systemImage: "archivebox", shortcut: "⌘O") { [weak self] in
+        commands.append(PaletteCommand(id: "open-vault", title: String(localized: "Open Vault…"), systemImage: "folder", shortcut: "⌘O") { [weak self] in
             if let self { VaultPanels.open(self) }
         })
         commands.append(PaletteCommand(id: "settings", title: String(localized: "Settings…"), systemImage: "gearshape", shortcut: "⌘,", action: openSettings))

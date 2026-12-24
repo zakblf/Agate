@@ -49,6 +49,18 @@ extension MobileModel {
         vaults[index].title = trimmed.isEmpty || trimmed == vaults[index].folderName ? nil : trimmed
     }
 
+    /// Draws the open vault with an icon, or with the box again; kept in
+    /// the vault, so every device shows it.
+    func setVaultIcon(_ icon: String) async {
+        await updateVaultConfig { $0.icon = IconChoice(icon) == .vaultDefault ? nil : icon }
+    }
+
+    /// Keeps the open vault's icon with it in the list of vaults.
+    func rememberVaultIcon() {
+        guard let index = vaults.firstIndex(where: { $0.id == currentVaultID }), vaults[index].icon != vaultConfig.icon else { return }
+        vaults[index].icon = vaultConfig.icon
+    }
+
     /// Makes the vault just opened the current one, adding it at the end
     /// of the list the first time.
     func rememberVault(scope: URL, subpath: String, root: URL) {

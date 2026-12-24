@@ -29,11 +29,12 @@ Names are compared without regard to case: `Dune.md` and `dune.md` are the same 
 
 ## `.agate/vault.json`
 
-The sidebar's settings: which bases are in which category, their order, the favorites and the colors of tags.
+The vault's settings: its icon, which bases are in which category, their order, the favorites and the colors of tags.
 
 ```json vault.json
 {
   "version": 2,
+  "icon": "books.vertical",
   "categories": [
     { "name": "Reading", "bases": ["Reads", "Articles"] },
     { "name": "Work", "bases": ["Projects"] }
@@ -47,6 +48,7 @@ The sidebar's settings: which bases are in which category, their order, the favo
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `version` | number | `2`. Version 1 kept bases inside group folders; Agate brings them to the top on opening. |
+| `icon` | text | What the vault is drawn with in the lists of vaults: an emoji, or the name of one of Apple's symbols, as a base's `icon`. Without one, a box (`archivebox`). |
 | `categories` | list | The sidebar's categories, in order. Each has a `name` and its `bases`, by folder name, in order. A base is in one category at most. |
 | `baseOrder` | list of names | The order of the bases in no category. Bases it doesn't name come after, by name. |
 | `favorites` | list of names | The bases shown on Home, by folder name. |

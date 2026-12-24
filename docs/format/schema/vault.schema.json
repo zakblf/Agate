@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/schema/vault.schema.json",
   "title": "Agate .agate/vault.json",
-  "description": "The vault's sidebar: categories, order, favorites and colors of values. See https://github.com/zakblf/Agate/blob/main/docs/format/vault.md. This schema lists the keys this version of Agate uses. Agate keeps any other key and writes it back, but does nothing with it: a tool should not write one.",
+  "description": "The vault's settings: icon, categories, order, favorites and colors of values. See https://github.com/zakblf/Agate/blob/main/docs/format/vault.md. This schema lists the keys this version of Agate uses. Agate keeps any other key and writes it back, but does nothing with it: a tool should not write one.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -17,6 +17,10 @@
         2
       ],
       "default": 2
+    },
+    "icon": {
+      "type": "string",
+      "description": "An emoji, or the name of one of Apple's symbols. Without one, archivebox."
     },
     "categories": {
       "type": "array",

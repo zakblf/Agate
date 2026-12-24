@@ -441,7 +441,10 @@ final class AppModel {
             if nodes != sidebar { sidebar = nodes }
             // Unreadable, still coming from iCloud maybe, it leaves those
             // shown.
-            if let config = try? store.vaultConfig(), config != vaultConfig { vaultConfig = config }
+            if let config = try? store.vaultConfig() {
+                if config != vaultConfig { vaultConfig = config }
+                rememberVaultIcon()
+            }
             // A base that is gone, deleted here or elsewhere, leaves Home.
             for window in windows {
                 if let id = window.selectedBaseID, basesByID[id] == nil { window.selectedBaseID = nil }

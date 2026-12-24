@@ -40,6 +40,9 @@ import Testing
         #expect(merged.categories[0].bases == ["Reads", "Recipes"])
         #expect(merged.baseOrder == ["Inbox"])
         #expect(merged.id == "vault" && merged.keyCheck == "check")
+        #expect(merged.icon == nil)
+        #expect(SettingsMerge.merge(mac, with: VaultConfig(icon: "📚")).icon == "📚")
+        #expect(SettingsMerge.merge(VaultConfig(icon: "book"), with: VaultConfig(icon: "📚")).icon == "book")
     }
 
     @Test func theKeysCheckKeepsItsVaultsID() {

@@ -29,6 +29,7 @@ public enum SettingsMerge {
     public static func merge(_ current: VaultConfig, with other: VaultConfig) -> VaultConfig {
         var merged = current
         merged.favorites += other.favorites.filter { !current.favorites.contains($0) }
+        merged.icon = current.icon ?? other.icon
         merged.tagColors.merge(other.tagColors) { mine, _ in mine }
         for category in other.categories {
             if let index = merged.categories.firstIndex(where: { $0.name == category.name }) {

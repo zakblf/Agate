@@ -196,7 +196,8 @@ final class MobileModel {
     var isVaultOpen: Bool { store != nil }
     /// Whether a locked note, file or base is open now.
     var isUnlocked: Bool { !keyring.isEmpty }
-    var vaultName: String { vaults.first { $0.id == currentVaultID }?.name ?? store?.name ?? "" }
+    var vaultName: String { currentVault?.name ?? store?.name ?? "" }
+    var currentVault: SavedVault? { vaults.first { $0.id == currentVaultID } }
 
     // MARK: Opening
 
@@ -412,7 +413,10 @@ final class MobileModel {
             sidebar = loaded.0
             // Unreadable, still coming from iCloud maybe, it leaves those
             // shown.
-            if let config = loaded.1 { vaultConfig = config }
+            if let config = loaded.1 {
+                vaultConfig = config
+                rememberVaultIcon()
+            }
             let files = await Task.detached(priority: .utility) { store.imageFilesByName() }.value
             if self.store === store, files != imageFiles { imageFiles = files }
             await loadLockedHeaders()

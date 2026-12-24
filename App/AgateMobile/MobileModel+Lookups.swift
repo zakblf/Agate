@@ -144,6 +144,7 @@ extension MobileModel {
         guard config != vaultConfig else { return }
         do {
             vaultConfig = try await VaultSession.updateVaultSettings(store: store, change)
+            rememberVaultIcon()
         } catch {
             show(error)
         }

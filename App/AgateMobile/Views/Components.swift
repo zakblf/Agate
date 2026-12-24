@@ -202,25 +202,40 @@ struct IconGlyph: View {
 }
 
 /// A base in one of the system's menus, its emoji or its symbol in its color
-/// beside its name, as in the Mac's. Such a menu keeps no color of ours but a
-/// picture's, and sets an emoji only among the letters.
+/// beside its name, as in the Mac's.
 struct BaseMenuLabel: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
 
     var body: some View {
+        IconMenuLabel(
+            title: model.displayName(node), icon: IconChoice(model.baseIcon(node)) ?? .baseDefault, color: model.baseColor(node))
+    }
+}
+
+/// A name after its emoji or its symbol, in one of the system's menus. Such
+/// a menu keeps no color of ours but a picture's, and sets an emoji only
+/// among the letters.
+struct IconMenuLabel: View {
+    let title: String
+    let icon: IconChoice
+    /// The symbol's; nil leaves it to the menu.
+    var color: Color?
+
+    var body: some View {
         Label {
-            Text(model.displayName(node))
+            Text(title)
         } icon: {
             if let picture { Image(uiImage: picture) }
         }
     }
 
     private var picture: UIImage? {
-        switch IconChoice(model.baseIcon(node)) ?? .baseDefault {
+        switch icon {
         case .symbol(let name):
-            return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body))?
-                .withTintColor(UIColor(model.baseColor(node)), renderingMode: .alwaysOriginal)
+            let symbol = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body))
+            guard let color else { return symbol }
+            return symbol?.withTintColor(UIColor(color), renderingMode: .alwaysOriginal)
         case .emoji(let emoji):
             let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.preferredFont(forTextStyle: .body)])
             return UIGraphicsImageRenderer(size: text.size()).image { _ in text.draw(at: .zero) }

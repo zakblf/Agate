@@ -9,6 +9,14 @@ struct MenuEntry {
     enum Icon {
         case symbol(String)
         case image(NSImage)
+
+        /// An icon picked for a view or a vault, a symbol in the menu's color.
+        @MainActor init(_ icon: IconChoice) {
+            self = switch icon {
+            case .emoji(let emoji): .image(MenuIcon.emoji(emoji))
+            case .symbol(let name): .symbol(name)
+            }
+        }
     }
 
     enum Kind {

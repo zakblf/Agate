@@ -90,6 +90,7 @@ struct SettingsScreen: View {
                     VaultPage(vault: vault) { dismiss() }
                 }
             }
+            .navigationDestination(for: VaultIconRoute.self) { _ in VaultIconPage() }
         }
         // A sheet does not get the app's toggle style: its switches would
         // be green.
@@ -158,8 +159,8 @@ struct SettingsScreen: View {
         .listRowBackground(Theme.card)
     }
 
-    /// The vaults, first on Settings' first page: the open one checked,
-    /// each opening its page, then New Vault… and Open Vault….
+    /// The vaults, first on Settings' first page: each after its icon, the
+    /// open one's in the accent, and opening its page, then New Vault… and Open Vault….
     @ViewBuilder
     private var vaultsSection: some View {
         Section("Vaults") {
@@ -167,11 +168,10 @@ struct SettingsScreen: View {
                 let isOpen = vault.id == model.currentVaultID
                 NavigationLink(value: VaultPageRoute(id: vault.id)) {
                     HStack(spacing: 12) {
-                        Image(systemName: "checkmark")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Theme.accent)
-                            .opacity(isOpen ? 1 : 0)
-                            .accessibilityHidden(!isOpen)
+                        IconGlyph(icon: vault.iconChoice)
+                            .foregroundStyle(isOpen ? Theme.accent : Theme.secondaryText)
+                            .frame(width: 26)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(vault.name)
                                 .fontWeight(isOpen ? .semibold : .regular)
@@ -194,7 +194,7 @@ struct SettingsScreen: View {
                 Button {
                     picking = .vault
                 } label: {
-                    Label("Open Vault…", systemImage: "archivebox")
+                    Label("Open Vault…", systemImage: "folder")
                 }
             }
             .foregroundStyle(Color.primary)
@@ -400,7 +400,24 @@ private struct VaultPageRoute: Hashable {
     let id: UUID
 }
 
-/// One vault's page: its name, typed in place, what it holds and where it
+/// The page of the open vault's icon.
+private struct VaultIconRoute: Hashable {}
+
+/// The open vault's icon, saved at each pick; the box is the one it has
+/// until then.
+private struct VaultIconPage: View {
+    @Environment(MobileModel.self) private var model
+
+    var body: some View {
+        IconPicker(current: (model.currentVault?.iconChoice ?? .vaultDefault).text, color: nil) { icon in
+            Task { await model.setVaultIcon(icon) }
+        }
+        .navigationTitle("Icon")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// One vault's page: its name, typed in place, its icon, what it holds and where it
 /// stands with iCloud when it is open, then Close and Forget.
 private struct VaultPage: View {
     @Environment(MobileModel.self) private var model
@@ -422,6 +439,9 @@ private struct VaultPage: View {
                         .onSubmit { model.renameVault(vault.id, to: name) }
                 }
                 if isOpen {
+                    NavigationLink(value: VaultIconRoute()) {
+                        LabeledContent("Icon") { IconGlyph(icon: vault.iconChoice) }
+                    }
                     LabeledContent("Contents", value: contents)
                     LabeledContent("iCloud") {
                         HStack(spacing: 6) {

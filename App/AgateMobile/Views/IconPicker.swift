@@ -2,14 +2,15 @@ import SwiftUI
 import UIKit
 import VaultKit
 
-/// A base's icon, as on the Mac: one search field on top, the base's
-/// colors for a symbol, then Apple's symbols or every emoji, which have
-/// their own colors. Which of the two is shown at the bottom.
+/// The icon of a base, a view or a vault, as on the Mac: one search field
+/// on top, the colors of a base's symbol, then Apple's symbols or every
+/// emoji, which have their own colors, in categories. Which of the two is
+/// shown at the bottom.
 struct IconPicker: View {
     let current: String?
     let color: BaseColor?
     let choose: (String) -> Void
-    /// Sets the symbol's color; nil offers none, as for a view.
+    /// Sets the symbol's color; nil offers none, as for a view or a vault.
     let pickColor: ((BaseColor) -> Void)?
     /// On the glass of Options, which shows through.
     let isInPanel: Bool
@@ -22,11 +23,7 @@ struct IconPicker: View {
         self.choose = choose
         self.pickColor = pickColor
         self.isInPanel = isInPanel
-        if case .emoji? = IconChoice(current) {
-            _isEmoji = State(initialValue: true)
-        } else {
-            _isEmoji = State(initialValue: false)
-        }
+        _isEmoji = State(initialValue: IconChoice(current)?.isEmoji ?? false)
     }
 
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
@@ -110,16 +107,14 @@ struct IconPicker: View {
         }
     }
 
+    @ViewBuilder
     private var symbolGrid: some View {
-        let names = foundSymbols
-        return grid(isEmpty: names.isEmpty, empty: String(localized: "No Symbol")) {
-            ForEach(names, id: \.self) { name in
-                cell(isSelected: current == name) { choose(name) } label: {
-                    Image(systemName: name)
-                        .font(.system(size: 19))
-                        .foregroundStyle(Color.primary)
-                }
-                .accessibilityLabel(name)
+        if trimmedQuery.isEmpty {
+            categories(IconCatalog.symbolSections.map { ($0.title, $0.symbols.map(\.name)) }, cells: symbolCells)
+        } else {
+            let found = foundSymbols
+            grid(isEmpty: found.isEmpty, empty: String(localized: "No Symbol")) {
+                symbolCells(found)
             }
         }
     }
@@ -127,24 +122,40 @@ struct IconPicker: View {
     @ViewBuilder
     private var emojiGrid: some View {
         if trimmedQuery.isEmpty {
-            LazyVGrid(columns: Self.columns, spacing: 6) {
-                ForEach(IconCatalog.emojiSections, id: \.title) { section in
-                    Section {
-                        emojiCells(section.emoji.map(\.emoji))
-                    } header: {
-                        SectionTitle(section.title)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, section.title == IconCatalog.emojiSections.first?.title ? 0 : 10)
-                    }
-                }
-            }
-            .padding(.horizontal, Theme.margin)
-            .padding(.bottom, 8)
+            categories(IconCatalog.emojiSections.map { ($0.title, $0.emoji.map(\.emoji)) }, cells: emojiCells)
         } else {
             let found = foundEmoji
             grid(isEmpty: found.isEmpty, empty: String(localized: "No Emoji")) {
                 emojiCells(found)
             }
+        }
+    }
+
+    /// Every icon, under the title of its category.
+    private func categories<Cells: View>(_ categories: [(title: String, icons: [String])], cells: @escaping ([String]) -> Cells) -> some View {
+        LazyVGrid(columns: Self.columns, spacing: 6) {
+            ForEach(categories, id: \.title) { category in
+                Section {
+                    cells(category.icons)
+                } header: {
+                    SectionTitle(category.title)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, category.title == categories.first?.title ? 0 : 10)
+                }
+            }
+        }
+        .padding(.horizontal, Theme.margin)
+        .padding(.bottom, 8)
+    }
+
+    private func symbolCells(_ names: [String]) -> some View {
+        ForEach(names, id: \.self) { name in
+            cell(isSelected: current == name) { choose(name) } label: {
+                Image(systemName: name)
+                    .font(.system(size: 19))
+                    .foregroundStyle(Color.primary)
+            }
+            .accessibilityLabel(name)
         }
     }
 
@@ -196,7 +207,6 @@ struct IconPicker: View {
     /// symbol of that very name when Apple has one not offered here.
     private var foundSymbols: [String] {
         let query = trimmedQuery
-        guard !query.isEmpty else { return IconCatalog.symbols.map(\.name) }
         var names = IconCatalog.symbols.filter { $0.name.contains(query) || $0.words.contains(query) }.map(\.name)
         let exact = query.replacingOccurrences(of: " ", with: ".")
         if !names.contains(exact), UIImage(systemName: exact) != nil {
@@ -207,7 +217,6 @@ struct IconPicker: View {
 
     private var foundEmoji: [String] {
         let query = trimmedQuery
-        guard !query.isEmpty else { return IconCatalog.emoji.map(\.emoji) }
         return IconCatalog.emoji.filter { $0.words.contains(query) || IconCatalog.isSame($0.emoji, query) }.map(\.emoji)
     }
 }
