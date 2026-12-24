@@ -5,7 +5,8 @@ import VaultKit
 /// symbols alone, and beside it the + that makes something new. The glass is
 /// what opens: it grows into the chat's panel, and narrows to the search
 /// field, whose keys part from it. Our own rather than the system's, whose
-/// glass can do neither. While AI is off, the others share it.
+/// glass can do neither. While AI is off, the others share it. As a page
+/// scrolls down, it folds to the one button picked in Settings and the +.
 struct Dock: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -13,12 +14,13 @@ struct Dock: View {
     /// The search row in the bar's place.
     let isSearching: Bool
     let search: SearchQuery
-    let pick: (AppTab) -> Void
+    let pick: (DockItem) -> Void
     let closeSearch: () -> Void
     /// The chat's panel as a page, rather than half the screen.
     @State private var isFull = false
     /// How far the finger pulls the panel's top up.
     @State private var pull: CGFloat = 0
+    @AppStorage(DockItem.foldedKey) private var foldedItem = DockItem.home
     @Namespace private var shapes
 
     /// The bar's height, less than the system's tab bar, which has names
@@ -26,6 +28,7 @@ struct Dock: View {
     /// round ends follow the corners.
     private static let height: CGFloat = 48
     private static let inset: CGFloat = 26
+    private static let spacing: CGFloat = 8
     /// What a page leaves it at the bottom, and what the results leave the
     /// search row.
     static let room: CGFloat = 42
@@ -36,6 +39,7 @@ struct Dock: View {
 
     var body: some View {
         let isChatting = model.showsChat
+        let isFolded = model.dockFold.isFolded && !isChatting && model.tab == .home
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let screen = proxy.size.height + insets.top + insets.bottom
@@ -54,7 +58,7 @@ struct Dock: View {
                     if isSearching {
                         SearchListPanel(search: search)
                     }
-                    HStack(alignment: .bottom, spacing: 8) {
+                    HStack(alignment: .bottom, spacing: Self.spacing) {
                         ZStack(alignment: .bottom) {
                             if isChatting {
                                 ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
@@ -67,7 +71,7 @@ struct Dock: View {
                                     .frame(height: Theme.buttonSize)
                                     .transition(Self.relay)
                             } else {
-                                tabs
+                                tabs(isFolded: isFolded)
                                     .transition(Self.relay)
                             }
                         }
@@ -81,6 +85,8 @@ struct Dock: View {
                         .clipShape(glass)
                         .contentShape(glass)
                         .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
+                        // Folded, a disc as the +, which keeps its place.
+                        .padding(.trailing, isFolded ? proxy.size.width - (Self.inset + Self.height) * 2 - Self.spacing : 0)
                         if isSearching {
                             HStack(spacing: 8) {
                                 SearchKeys(search: search, close: closeSearch)
@@ -107,6 +113,7 @@ struct Dock: View {
         }
         .animation(motion, value: isSearching)
         .animation(motion, value: isChatting)
+        .animation(motion, value: isFolded)
         .animation(motion, value: search.shown)
         .animation(motion, value: AISettings.shared.isOn)
         // At once: what is written in only leaves once it has faded.
@@ -172,18 +179,18 @@ struct Dock: View {
         }
     }
 
-    private var tabs: some View {
+    private func tabs(isFolded: Bool) -> some View {
         HStack(spacing: 0) {
-            // Lit on Home alone: elsewhere, it is the way back to it.
-            item("Home", "house", lit: "house.fill", isOn: model.tab == .home && model.router?.path.isEmpty != false) { pick(.home) }
-            item("Tabs", "square.on.square", lit: "square.fill.on.square.fill", isOn: model.tab == .tabs) { pick(.tabs) }
-                .accessibilityValue(Counts.tabs(model.pages.all.count))
-            item("Search", "magnifyingglass", isOn: model.tab == .search) { pick(.search) }
-            if AISettings.shared.isOn {
-                item("Chat", "sparkles", isOn: false) { model.showsChat = true }
+            ForEach(DockItem.shown, id: \.self) { item in
+                let isAway = isFolded && item != foldedItem.orHome
+                button(item, isFolded: isFolded)
+                    .frame(maxWidth: isAway ? 0 : .infinity)
+                    .opacity(isAway ? 0 : 1)
+                    .allowsHitTesting(!isAway)
+                    .accessibilityHidden(isAway)
             }
         }
-        .padding(4)
+        .padding(isFolded ? 0 : 4)
         .frame(height: Self.height)
         .animation(motion, value: model.tab)
         .animation(Theme.quick, value: model.router?.path.isEmpty)
@@ -191,22 +198,21 @@ struct Dock: View {
         .accessibilityAddTraits(.isTabBar)
     }
 
-    private func item(
-        _ title: LocalizedStringKey, _ symbol: String, lit: String? = nil, isOn: Bool, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            // Filled where it is, as in iOS's bars.
-            Image(systemName: isOn ? lit ?? symbol : symbol)
+    private func button(_ item: DockItem, isFolded: Bool) -> some View {
+        let isOn = self.isOn(item)
+        return Button { pick(item) } label: {
+            Image(systemName: isOn ? item.litSymbol : item.symbol)
                 .font(.system(size: 20, weight: .medium))
                 // The magnifier goes to the head of the field, the sparkles
                 // to the stone.
-                .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
+                .matchedGeometryEffect(id: item.symbol, in: shapes, properties: .position)
                 .foregroundStyle(Color.primary)
                 // Flat: glass would keep them bright as they fade.
                 .compositingGroup()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background {
-                    if isOn {
+                    // Alone, it needs no mark.
+                    if isOn, !isFolded {
                         ChosenCapsule()
                             .matchedGeometryEffect(id: "chosen", in: shapes)
                             .transition(.opacity)
@@ -215,10 +221,21 @@ struct Dock: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(title))
+        .accessibilityLabel(item.title)
+        .accessibilityValue(item == .tabs ? Counts.tabs(model.pages.all.count) : "")
         .accessibilityAddTraits(isOn ? .isSelected : [])
         // As iOS's bar, held down at the largest text sizes.
-        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
+        .accessibilityShowsLargeContentViewer { Label(item.title, systemImage: item.symbol) }
+    }
+
+    private func isOn(_ item: DockItem) -> Bool {
+        switch item {
+        // On Home alone: elsewhere, it is the way back to it.
+        case .home: model.tab == .home && model.router?.path.isEmpty != false
+        case .tabs: model.tab == .tabs
+        case .search: model.tab == .search
+        case .chat: false
+        }
     }
 }
 

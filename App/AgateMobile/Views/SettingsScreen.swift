@@ -10,6 +10,7 @@ struct SettingsScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
+    @AppStorage(DockItem.foldedKey) private var foldedItem = DockItem.home
     @State private var hasKey = false
     @State private var recoveryWords: [String] = []
     @State private var showsRecoveryWords = false
@@ -225,6 +226,17 @@ struct SettingsScreen: View {
             Toggle(isOn: $model.isBoring) {
                 Text("Boring Mode")
             }
+        }
+        .listRowBackground(Theme.card)
+        Section {
+            LabeledContent("Bar Button") {
+                CapsulePicker(
+                    DockItem.shown, selection: Binding(get: { foldedItem.orHome }, set: { foldedItem = $0 }),
+                    symbol: { $0.symbol }
+                ) { $0.title }
+            }
+        } footer: {
+            Text("Scrolling down folds the bar to this button and +.")
         }
         .listRowBackground(Theme.card)
         Section("App Icon") {

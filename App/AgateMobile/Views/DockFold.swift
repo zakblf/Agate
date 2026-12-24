@@ -1,0 +1,157 @@
+import SwiftUI
+
+/// What the bar holds.
+enum DockItem: String, CaseIterable {
+    case home, tabs, search, chat
+
+    /// Those on the bar now: no chat while AI is off.
+    @MainActor static var shown: [DockItem] {
+        AISettings.shared.isOn ? allCases : allCases.filter { $0 != .chat }
+    }
+
+    var title: String {
+        switch self {
+        case .home: String(localized: "Home")
+        case .tabs: String(localized: "Tabs")
+        case .search: String(localized: "Search")
+        case .chat: String(localized: "Chat")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .home: "house"
+        case .tabs: "square.on.square"
+        case .search: "magnifyingglass"
+        case .chat: "sparkles"
+        }
+    }
+
+    /// Filled where it is, as in iOS's bars.
+    var litSymbol: String {
+        switch self {
+        case .home: "house.fill"
+        case .tabs: "square.fill.on.square.fill"
+        case .search, .chat: symbol
+        }
+    }
+
+    /// Where the one left while the bar is folded is saved, picked in
+    /// Settings › Appearance.
+    static let foldedKey = "foldedBarButton"
+
+    /// Itself, or Home in the chat's place while AI is off.
+    @MainActor var orHome: DockItem { Self.shown.contains(self) ? self : .home }
+}
+
+/// The bar folds to one button and the + as a page scrolls down, and opens
+/// as it scrolls up or comes to its top. It follows the scroll view last
+/// touched, whatever draws it: a page, a list, the board or the editor.
+@MainActor
+@Observable
+final class DockFold {
+    private(set) var isFolded = false
+    @ObservationIgnored private weak var scroll: UIScrollView?
+    @ObservationIgnored private var observation: NSKeyValueObservation?
+    /// Where the scroll last turned back: it takes a little way from there
+    /// to fold the bar, or to open it.
+    @ObservationIgnored private var turn = CGFloat.infinity
+
+    private static let way: CGFloat = 24
+    /// Not before the page has left its top.
+    private static let start: CGFloat = 60
+
+    /// Another page, or something over it: the bar opens, until a finger
+    /// scrolls again.
+    func open() {
+        observation = nil
+        scroll = nil
+        set(false)
+    }
+
+    /// Follows the scroll view a finger is on, the nearest that goes down.
+    fileprivate func follow(from view: UIView?) {
+        var view = view
+        while let current = view {
+            if let found = current as? UIScrollView, Self.span(of: found).length > Self.start + Self.way {
+                guard found !== scroll else { return }
+                scroll = found
+                turn = isFolded ? -.infinity : .infinity
+                observation = found.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
+                    MainActor.assumeIsolated { self?.moved(scroll) }
+                }
+                return
+            }
+            view = current.superview
+        }
+    }
+
+    private func moved(_ scroll: UIScrollView) {
+        let span = Self.span(of: scroll)
+        // Within the page, a bounce past its ends left out.
+        let y = min(max(scroll.contentOffset.y - span.top, 0), span.length)
+        turn = isFolded ? max(turn, y) : min(turn, y)
+        if isFolded {
+            guard turn - y > Self.way || y < 1 else { return }
+        } else {
+            // By a finger only: writing scrolls the page too.
+            guard y - turn > Self.way, y > Self.start, scroll.isTracking || scroll.isDecelerating,
+                  !UIAccessibility.isVoiceOverRunning else { return }
+        }
+        set(!isFolded)
+        turn = y
+    }
+
+    private func set(_ isFolded: Bool) {
+        guard self.isFolded != isFolded else { return }
+        withAnimation(Theme.motion) { self.isFolded = isFolded }
+    }
+
+    private static func span(of scroll: UIScrollView) -> (top: CGFloat, length: CGFloat) {
+        let inset = scroll.adjustedContentInset
+        return (-inset.top, max(0, scroll.contentSize.height + inset.top + inset.bottom - scroll.bounds.height))
+    }
+}
+
+/// Tells the bar which scroll view each touch lands in, without taking
+/// part in it. What is over the pages in a sheet is out of its reach.
+struct ScrollWatch: UIViewRepresentable {
+    let fold: DockFold
+    let isOn: Bool
+
+    func makeUIView(context: Context) -> Watcher { Watcher(fold: fold) }
+
+    func updateUIView(_ view: Watcher, context: Context) { view.isOn = isOn }
+
+    static func dismantleUIView(_ view: Watcher, coordinator: ()) { view.stop() }
+
+    final class Watcher: UIView, UIGestureRecognizerDelegate {
+        var isOn = false
+        private let fold: DockFold
+        private let touches = UITapGestureRecognizer()
+
+        init(fold: DockFold) {
+            self.fold = fold
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            touches.delegate = self
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            stop()
+            window?.rootViewController?.view.addGestureRecognizer(touches)
+        }
+
+        func stop() { touches.view?.removeGestureRecognizer(touches) }
+
+        /// Asked for each touch, and never takes one.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if isOn { fold.follow(from: touch.view) }
+            return false
+        }
+    }
+}

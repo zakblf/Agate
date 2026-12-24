@@ -2,22 +2,12 @@ import SwiftUI
 import VaultKit
 
 /// The vault's recent notes on their own page, as the Mac's wall: their
-/// kinds as tabs over it. Back and the title leave as it scrolls down, the
-/// tabs going up to their place, and come back as it scrolls up.
+/// kinds as tabs over it. Back and the title leave as the bar below folds,
+/// the tabs going up to their place, and come back with it.
 struct RecentScreen: View {
     @Environment(MobileModel.self) private var model
-    @Environment(\.accessibilityVoiceOverEnabled) private var isSpoken
+    @Environment(Router.self) private var router
     @State private var kind = WallKind.all
-    @State private var showsBar = true
-    /// Where the scroll last turned back: it takes a little way from there
-    /// to hide the bar, or to show it.
-    @State private var turn = CGFloat.zero
-
-    private struct Place: Equatable {
-        /// Within the page, a bounce past its ends left out.
-        var y: CGFloat
-        var top: CGFloat
-    }
 
     var body: some View {
         ScrollView {
@@ -35,13 +25,6 @@ struct RecentScreen: View {
             .padding(.bottom, 24)
         }
         .refreshable { await model.reloadEverything() }
-        .onScrollGeometryChange(for: Place.self) { scroll in
-            let top = -scroll.contentInsets.top
-            let end = scroll.contentSize.height + scroll.contentInsets.bottom - scroll.containerSize.height
-            return Place(y: min(max(scroll.contentOffset.y, top), max(end, top)), top: top)
-        } action: { _, place in
-            follow(place)
-        }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .safeAreaBar(edge: .top, spacing: 8) {
             TabStrip(
@@ -62,24 +45,11 @@ struct RecentScreen: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
-        .toolbarVisibility(showsBar ? .visible : .hidden, for: .navigationBar)
+        .toolbarVisibility(isScrolledDown ? .hidden : .visible, for: .navigationBar)
         .background(BackSwipe())
-        .onChange(of: kind) { show(true) }
+        .onChange(of: kind) { model.dockFold.open() }
     }
 
-    private func follow(_ place: Place) {
-        turn = showsBar ? min(turn, place.y) : max(turn, place.y)
-        if showsBar, place.y - turn > 24, place.y - place.top > 60, !isSpoken {
-            show(false)
-        } else if !showsBar, turn - place.y > 24 || place.y - place.top < 1 {
-            show(true)
-        } else {
-            return
-        }
-        turn = place.y
-    }
-
-    private func show(_ isShown: Bool) {
-        withAnimation(Theme.motion) { showsBar = isShown }
-    }
+    /// Itself, not a page opened over it.
+    private var isScrolledDown: Bool { model.dockFold.isFolded && router.path.last == .recent }
 }

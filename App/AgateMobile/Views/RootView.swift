@@ -175,6 +175,11 @@ private struct MainTabs: View {
         }
         .animation(Theme.motion, value: isSearch)
         .animation(Theme.quick, value: pages.activeID)
+        .background { ScrollWatch(fold: model.dockFold, isOn: !isCovered) }
+        // Whole on each page it comes to, and under what covers one.
+        .onChange(of: pages.active.router.path) { model.dockFold.open() }
+        .onChange(of: pages.activeID) { model.dockFold.open() }
+        .onChange(of: isCovered) { model.dockFold.open() }
         .onGeometryChange(for: CGFloat.self) {
             $0.safeAreaInsets.bottom > 100 ? $0.safeAreaInsets.bottom : 0
         } action: { keyboard = $0 }
@@ -210,14 +215,17 @@ private struct MainTabs: View {
     }
 
     /// Home is always the first page of the tab in front: the way back from
-    /// anywhere.
-    private func pick(_ tab: AppTab) {
-        switch tab {
+    /// anywhere, and to its top once there.
+    private func pick(_ item: DockItem) {
+        switch item {
         case .home:
-            model.pages.active.router.path = []
+            let router = model.pages.active.router
+            if model.tab == .home, router.path.isEmpty { router.topRequests += 1 }
+            router.path = []
             model.tab = .home
         case .tabs: model.showTabs()
         case .search: model.showSearch()
+        case .chat: model.showsChat = true
         }
     }
 }

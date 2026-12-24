@@ -80,6 +80,8 @@ final class MobileModel {
     var showsChat = false
     /// The Options panel, under its button.
     let options = OptionsPanel()
+    /// The bar, folded as a page scrolls down.
+    let dockFold = DockFold()
     /// The tab in front, and where it is: the page the chat is about.
     var tab = SnapshotMode.tab
     var pages = PageTabs(path: SnapshotMode.path)

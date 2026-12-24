@@ -14,6 +14,8 @@ enum Route: Hashable, Codable {
 @Observable
 final class Router {
     var path: [Route]
+    /// Bumped to bring Home to its top.
+    var topRequests = 0
 
     init(path: [Route] = []) {
         self.path = path
@@ -62,7 +64,9 @@ struct HomeTab: View {
 
 private struct HomePage: View {
     @Environment(MobileModel.self) private var model
+    @Environment(Router.self) private var router
     @State private var width: CGFloat = 402
+    @State private var position = ScrollPosition(edge: .top)
 
     var body: some View {
         let prefs = model.homePrefs
@@ -97,6 +101,10 @@ private struct HomePage: View {
                 // The notes take the skeleton's place in a fade.
                 .animation(Theme.motion, value: model.recentItems.isEmpty)
             }
+        }
+        .scrollPosition($position)
+        .onChange(of: router.topRequests) {
+            withAnimation(Theme.motion) { position.scrollTo(edge: .top) }
         }
         .background(Theme.page)
         // The page's own width, not the folders', which follow it.
