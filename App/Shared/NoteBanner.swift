@@ -136,8 +136,9 @@ private struct BannerArt: View {
     let image: PlatformImage?
     let pictureTop: CGFloat
 
-    /// The foot, which melts into the page.
-    private static let foot: CGFloat = 56
+    /// How much of its height melts into the page. Under the bar on
+    /// iPhone, `BlurredFoot` would be cut (see `flattened()`).
+    private static let foot: CGFloat = 0.52
 
     var body: some View {
         if let image {
@@ -154,8 +155,8 @@ private struct BannerArt: View {
                         // header's own view, as the banner under the bar.
                         filling(picture, proxy.size)
                             .blur(radius: 36, opaque: true)
-                        LinearGradient(colors: [Theme.page.opacity(0), Theme.page], startPoint: .top, endPoint: .bottom)
-                            .frame(height: Self.foot)
+                        FootShade(color: Theme.page, melts: true)
+                            .frame(height: proxy.size.height * Self.foot)
                         picture
                             .scaledToFit()
                             .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
@@ -166,7 +167,8 @@ private struct BannerArt: View {
                     } else {
                         filling(picture, proxy.size)
                         BlurredFoot(
-                            picture: picture.scaledToFill(), size: proxy.size, band: Self.foot, shade: Theme.page)
+                            picture: picture.scaledToFill(), size: proxy.size, band: proxy.size.height * Self.foot,
+                            shade: Theme.page, melts: true)
                     }
                 }
             }

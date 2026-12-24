@@ -699,17 +699,14 @@ struct ChecklistLayout: View {
         .frame(minHeight: Theme.buttonSize)
     }
 
-    /// The note's image, or a quiet page in its place, so the titles stay
-    /// in line.
+    /// The note's image, or a plain gray square in its place, so the
+    /// titles stay in line.
     private func image(of item: BaseItem) -> some View {
         Group {
             if let url = CoverSource.url(for: item, field: view.cover, base: node.url, model: model) {
                 CoverImage(url: url, maxPixel: 200)
             } else {
-                Image(systemName: "doc.text")
-                    .foregroundStyle(Theme.tertiaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.fill)
+                Theme.fill
             }
         }
         .frame(width: 56, height: 56)

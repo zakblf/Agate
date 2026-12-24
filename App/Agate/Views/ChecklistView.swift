@@ -271,13 +271,12 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
 
         var titleStart = rect.minX + Self.titleOffset(hasBox: checkField != nil)
         if let base, let cover = content?.view.cover {
-            // Without one, a quiet page keeps the titles in line.
+            // Without one, a plain gray square keeps the titles in line.
             if checkField == nil { titleStart -= 6 }
             let frame = NSRect(x: titleStart, y: midY - Self.imageSize / 2, width: Self.imageSize, height: Self.imageSize)
             let url = CoverSource.url(for: item, field: cover, base: base, model: model)
             CellDrawing.thumbnail(
-                url.flatMap { images.image($0, maxPixel: 200) }, failed: url.map { CoverCache.shared.hasFailed($0) } ?? true, in: frame,
-                sign: url == nil ? "doc.text" : "photo")
+                url.flatMap { images.image($0, maxPixel: 200) }, failed: url.map { CoverCache.shared.hasFailed($0) } ?? false, in: frame)
             titleStart = frame.maxX + 12
         }
         let end = rect.maxX - 16
