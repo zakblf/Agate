@@ -576,8 +576,8 @@ private struct BannerHeader: View {
     }
 }
 
-/// The top of a note, above its text: its title, the Properties switch,
-/// then its base and its properties, or its base alone when it is in none.
+/// The top of a note, above its text: its title, its base, then its
+/// properties, unless they are folded or it is in no base.
 private struct NoteHeader: View {
     @Environment(MobileModel.self) private var model
     @Bindable var document: NoteDocument
@@ -591,11 +591,8 @@ private struct NoteHeader: View {
     let chooseBase: (SidebarNode) -> Void
     @AppStorage("showsProperties") private var showsProperties = true
     @FocusState private var titleFocused: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var isInNoBase: Bool { model.isInNoBase(path) }
-    /// A note in no base always shows where to give it one.
-    private var showsRows: Bool { showsProperties || isInNoBase }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -621,83 +618,35 @@ private struct NoteHeader: View {
                 .padding(.horizontal, Theme.margin)
                 .padding(.top, banner == nil ? 4 : 16)
 
-            // At the largest text sizes, the Properties switch goes under
-            // the base's name.
-            let isStacked = typeSize.isAccessibilitySize
-            let line = isStacked
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(spacing: 6))
-            line {
+            HStack(spacing: 6) {
                 if document.lockID != nil {
                     Label("Encrypted", systemImage: document.isSealed ? "lock.fill" : "lock.open")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Theme.secondaryText)
-                    if !isStacked, !showsRows {
-                        Text("·").foregroundStyle(Theme.tertiaryText)
-                    }
-                }
-                // Its own row says it while the properties show.
-                if !showsRows {
-                    Text(model.baseName(ofItemAt: path))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Theme.secondaryText)
                 }
                 BacklinksMenu(path: path, title: document.title)
-                if !isStacked {
-                    Spacer()
-                }
-                if !isInNoBase { PropertiesSwitch(isOn: $showsProperties) }
             }
             .padding(.horizontal, Theme.margin)
             .padding(.top, 6)
 
-            if showsRows {
-                VStack(alignment: .leading, spacing: 0) {
-                    BaseRow(path: path, choose: chooseBase)
+            VStack(alignment: .leading, spacing: 0) {
+                BaseRow(path: path, showsOthers: isInNoBase ? nil : $showsProperties, choose: chooseBase)
+                if showsProperties, !isInNoBase {
                     PropertiesEditor(document: document, config: config, maxHeight: nil, path: path, banner: banner)
                 }
-                .padding(.horizontal, Theme.margin)
-                .padding(.top, 10)
             }
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, 6)
         }
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// Shows or folds the properties. They show or go at once, nothing sliding
-/// as they show; as they go, the text slides up into the room. Animated
-/// here, the rows and the line under them would slide inside the header.
-private struct PropertiesSwitch: View {
-    @Binding var isOn: Bool
-
-    var body: some View {
-        Button {
-            isOn.toggle()
-        } label: {
-            HStack(spacing: 4) {
-                Text("Properties")
-                Image(systemName: "chevron.down")
-                    .rotationEffect(.degrees(isOn ? 0 : -90))
-                    .animation(Theme.motion, value: isOn)
-            }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(Theme.secondaryText)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-            .frame(minHeight: Theme.pillHeight)
-            // As tall as its text, whatever the line above offers.
-            .fixedSize(horizontal: false, vertical: true)
-            .background(Theme.fill, in: .capsule)
-        }
-        .buttonStyle(StillButtonStyle())
-    }
-}
-
 /// The top of a PDF or an image, as on the Mac: its title with its
-/// extension ("PDF", "PNG"), its base and the Properties switch, then its
-/// values, which fold as a note's do. A file of a locked base has no
-/// `base.json` of its own to keep values in, so it shows none.
+/// extension ("PDF", "PNG"), its base, then its values, which fold as a
+/// note's do. A file of a locked base has no `base.json` of its own to
+/// keep values in, so it shows none.
 private struct FileHeader: View {
     @Environment(MobileModel.self) private var model
     let item: BaseItem
@@ -706,7 +655,6 @@ private struct FileHeader: View {
     /// How tall the values grow before they scroll; nil grows with them.
     var maxHeight: CGFloat?
     @AppStorage("showsProperties") private var showsProperties = true
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var hasProperties: Bool { !item.isInLockedBase }
 
@@ -721,33 +669,21 @@ private struct FileHeader: View {
             .padding(.horizontal, Theme.margin)
             .padding(.top, 4)
 
-            let isStacked = typeSize.isAccessibilitySize
-            let line = isStacked
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(spacing: 6))
-            line {
-                if !hasProperties || !showsProperties {
-                    Text(model.baseName(ofItemAt: path))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                if !isStacked {
-                    Spacer()
-                }
-                if hasProperties {
-                    PropertiesSwitch(isOn: $showsProperties)
-                }
-            }
-            .padding(.horizontal, Theme.margin)
-            .padding(.top, 6)
-
-            if hasProperties, showsProperties {
+            if hasProperties {
                 VStack(alignment: .leading, spacing: 0) {
-                    BaseRow(path: path) { base in Task { await model.move(item, to: base) } }
-                    FileProperties(item: item, config: config, maxHeight: maxHeight)
+                    BaseRow(path: path, showsOthers: $showsProperties) { base in Task { await model.move(item, to: base) } }
+                    if showsProperties {
+                        FileProperties(item: item, config: config, maxHeight: maxHeight)
+                    }
                 }
                 .padding(.horizontal, Theme.margin)
-                .padding(.top, 10)
+                .padding(.top, 12)
+            } else {
+                Text(model.baseName(ofItemAt: path))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.horizontal, Theme.margin)
+                    .padding(.top, 6)
             }
         }
         .padding(.bottom, 12)
@@ -756,8 +692,8 @@ private struct FileHeader: View {
     }
 }
 
-/// The notes that link to this one, as on the Mac: a count beside the
-/// base's name, whose menu opens them. Nothing shows without any.
+/// The notes that link to this one, as on the Mac: a count under the
+/// title, whose menu opens them. Nothing shows without any.
 private struct BacklinksMenu: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router

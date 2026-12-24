@@ -113,7 +113,7 @@ enum Theme {
     static let groupRadius: CGFloat = 20
     static let margin: CGFloat = 16
     static let hairline: CGFloat = 0.5
-    /// Small pills: the sync line, the Properties switch.
+    /// Small pills: the sync line, a note's empty properties.
     static let pillHeight: CGFloat = 28
     /// The round buttons of a page's header, the view tabs, fields.
     static let buttonSize: CGFloat = 44

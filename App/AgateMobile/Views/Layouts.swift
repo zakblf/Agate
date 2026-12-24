@@ -504,22 +504,24 @@ struct KanbanLayout: View {
         }
         .contextMenu {
             if item.takesValues {
-                // Named and drawn as the field the board is split by, its
-                // column checked.
-                Picker(selection: Binding(
-                    get: { ViewEngine.value(of: item, field: field.id)?.textValue ?? "" },
-                    set: { option in
-                        Task { await model.setValue(option.isEmpty ? nil : .text(option), field: field.id, for: item) }
-                    })
-                ) {
-                    ForEach(field.options ?? [], id: \.self) { option in
-                        Text(option).tag(option)
+                // Named and drawn as the field the board is split by, its column
+                // checked. Its own menu around the picker: a picker in the
+                // menu style has every choice disabled here.
+                Menu(field.name, systemImage: field.type.symbol) {
+                    Picker(field.name, selection: Binding(
+                        get: { ViewEngine.value(of: item, field: field.id)?.textValue ?? "" },
+                        set: { option in
+                            Task { await model.setValue(option.isEmpty ? nil : .text(option), field: field.id, for: item) }
+                        })
+                    ) {
+                        ForEach(field.options ?? [], id: \.self) { option in
+                            Text(option).tag(option)
+                        }
+                        Text("No \(field.name)").tag("")
                     }
-                    Text("No \(field.name)").tag("")
-                } label: {
-                    Label(field.name, systemImage: field.type.symbol)
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
-                .pickerStyle(.menu)
             }
             ItemActionButtons(item: item)
         }
