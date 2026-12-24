@@ -370,6 +370,9 @@ struct FieldEditor: View {
                         if isOn { updated.append(option) }
                         onChange(updated.isEmpty ? nil : .list(updated))
                     }))
+                    // The app's own switch can't be drawn in a menu, which
+                    // then grays its lines.
+                    .toggleStyle(.automatic)
             }
             if options.isEmpty {
                 Text("No options yet")

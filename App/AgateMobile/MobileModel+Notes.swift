@@ -236,8 +236,22 @@ extension MobileModel {
         await refreshAll()
     }
 
+    /// The item once the files on their way have moved: its page's menu may
+    /// be used while the title just typed is still becoming its name.
+    private func settled(_ item: BaseItem) async -> BaseItem {
+        _ = try? await moveFiles({})
+        let path = movedPath(item.id)
+        guard let store, path != item.id else { return item }
+        var moved = item
+        moved.id = path
+        moved.url = store.url(forRelativePath: path)
+        moved.title = store.title(of: moved.url)
+        return moved
+    }
+
     /// Moves a note to the Trash, with Undo.
     func trash(_ item: BaseItem) async {
+        let item = await settled(item)
         guard let store else { return }
         let url = item.url
         do {
@@ -269,6 +283,7 @@ extension MobileModel {
 
     /// Moves a note or file to another base, with Undo.
     func move(_ item: BaseItem, to node: SidebarNode) async {
+        let item = await settled(item)
         guard let store, node.kind == .base, moveTargets(for: item).contains(where: { $0.id == node.id }) else { return }
         let from = item.url
         let fromBase = from.deletingLastPathComponent()

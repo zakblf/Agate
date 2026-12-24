@@ -426,11 +426,8 @@ private struct NoteEditor: View {
             title = isNew && document.title.hasPrefix(L10n.untitled) ? "" : document.title
         }
         // Back while the title is still being typed: the field keeps its
-        // focus as the page goes, so the note is named here, unless it is
-        // now in the Trash.
-        .onDisappear {
-            if FileManager.default.fileExists(atPath: document.url.path) { commitTitle() }
-        }
+        // focus as the page goes, so the note is named here.
+        .onDisappear { commitTitle() }
     }
 
     private var header: some View {
@@ -460,6 +457,8 @@ private struct NoteEditor: View {
     }
 
     private func rename() async {
+        // In the Trash since, it keeps the name it had.
+        guard FileManager.default.fileExists(atPath: document.url.path) else { return }
         let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else {
             // A new note may still be given one.
