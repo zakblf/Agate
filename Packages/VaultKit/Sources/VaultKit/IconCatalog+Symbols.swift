@@ -171,7 +171,6 @@ backpack	school
 studentdesk	school class
 ruler	measure
 globe.desk	geography school
-abacus	math count
 function	math
 sum	math total
 x.squareroot	math
