@@ -58,7 +58,8 @@ final class CoverCache {
     }
 
     func cached(_ url: URL, maxPixel: Int = 700) -> NSImage? {
-        cache.object(forKey: key(url, maxPixel)) ?? cache.object(forKey: key(url, 700))
+        // A card's picture does for anything smaller, not for a banner.
+        cache.object(forKey: key(url, maxPixel)) ?? (maxPixel < 700 ? cache.object(forKey: key(url, 700)) : nil)
     }
 
     /// A file's image decoded right away at most `maxPixel` wide or high,

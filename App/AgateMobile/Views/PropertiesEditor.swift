@@ -16,6 +16,8 @@ struct PropertiesEditor: View {
     var maxHeight: CGFloat? = 230
     /// The note's path in the vault, which gives its dates; nil for none.
     var path: String?
+    /// The Image field shown as the note's banner, left out of the rows.
+    var banner: String?
 
     /// The note as its base lists it, with when it was modified and made.
     private var item: BaseItem? {
@@ -29,7 +31,7 @@ struct PropertiesEditor: View {
         if let path, model.isInNoBase(path) { return [] }
         let config = config ?? BaseConfig()
         return config.noteProperties
-            .filter { item != nil || !BaseConfig.noteDates.contains($0) }
+            .filter { $0 != banner && (item != nil || !BaseConfig.noteDates.contains($0)) }
             .map { ViewEngine.field($0, in: config) }
     }
 
@@ -171,6 +173,7 @@ struct FieldsOrderSheet: View {
                     Text("For every note of the base. Hidden properties stay a tap away under the others.")
                 }
                 .listRowBackground(Theme.card)
+                bannerSection(config)
             }
             .environment(\.editMode, .constant(.active))
             .pageBackground()
@@ -183,6 +186,27 @@ struct FieldsOrderSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// Which picture goes across the top of the base's notes, when it has
+    /// an Image field.
+    @ViewBuilder
+    private func bannerSection(_ config: BaseConfig) -> some View {
+        let images = config.fields.filter { $0.type == .image && !$0.isHidden }
+        if !images.isEmpty {
+            Section {
+                Picker("Banner", selection: Binding(
+                    get: { config.bannerField ?? BaseConfig.noBanner },
+                    set: { id in Task { await model.updateNoteProperties(forItemAt: path) { $0.banner = id } } })
+                ) {
+                    ForEach(images) { Text($0.name).tag($0.id) }
+                    Text("None").tag(BaseConfig.noBanner)
+                }
+            } footer: {
+                Text("The image across the top of every note of the base.")
+            }
+            .listRowBackground(Theme.card)
+        }
     }
 
     /// The eye beside a property: a tap hides it from the base's notes, or

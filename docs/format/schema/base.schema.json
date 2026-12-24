@@ -72,6 +72,10 @@
       },
       "description": "Field ids with created and modified, in the order a note shows them."
     },
+    "banner": {
+      "type": "string",
+      "description": "The id of the image field a note shows across its top; empty for none. The first image field when absent."
+    },
     "notePanelWidth": {
       "type": "number",
       "description": "On the Mac, the width in points of a note opened beside the views."

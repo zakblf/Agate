@@ -12,20 +12,34 @@ struct PropertiesView: View {
     let item: BaseItem
     /// The note's base, whose fields it shows.
     let base: SidebarNode?
+    /// The Image field shown as the note's banner, left out of the rows.
+    var banner: String?
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
         let values = document.note.frontmatter
-        PropertiesBlock(item: item, base: base, extraFields: extraFields) { field in
+        PropertiesBlock(item: item, base: base, extraFields: extraFields, banner: banner) { field in
             PropertyValue.isBlank(values[field.id])
         } editor: { field, startsEditing in
             FieldEditor(
                 field: field, value: values[field.id], note: ObjectIdentifier(document),
                 folder: item.url.deletingLastPathComponent(), isLocked: item.isSealedWhole,
+                isBanner: field.type == .image ? isBanner(field.id) : nil,
                 startsEditing: startsEditing
             ) { newValue in
                 document.setProperty(field.id, newValue)
             }
+        }
+    }
+
+    /// Whether the base's notes show the field as their banner.
+    private func isBanner(_ id: String) -> Binding<Bool>? {
+        guard let base, !item.isInLockedBase else { return nil }
+        return Binding {
+            base.config?.bannerField == id
+        } set: { isOn in
+            model.updateConfig(of: base) { $0.banner = isOn ? id : BaseConfig.noBanner }
         }
     }
 
@@ -85,6 +99,8 @@ private struct PropertiesBlock<Editor: View>: View {
     let item: BaseItem
     let base: SidebarNode?
     let extraFields: [FieldDefinition]
+    /// The Image field shown as the note's banner, left out of the rows.
+    var banner: String?
     /// Whether the note has no value for the field.
     let isEmpty: (FieldDefinition) -> Bool
     /// The field's control; `true` when it should start editing at once.
@@ -99,7 +115,7 @@ private struct PropertiesBlock<Editor: View>: View {
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
         let config = config
-        let ids = config.noteProperties
+        let ids = config.noteProperties.filter { $0 != banner }
         // An empty field has nothing to hide: hidden or not, it waits
         // with the others under the rows.
         let empty = ids.filter { id in
@@ -422,6 +438,8 @@ private struct FieldEditor: View {
     let folder: URL
     /// An encrypted note, whose Image fields take no image file.
     var isLocked = false
+    /// Whether an Image field shows as its notes' banner.
+    var isBanner: Binding<Bool>?
     /// The row was just given back to an empty field: its text takes the
     /// keyboard, or its popover opens.
     var startsEditing = false
@@ -501,7 +519,7 @@ private struct FieldEditor: View {
             .padding(.horizontal, 8)
             .frame(minHeight: 28)
         case .image:
-            ImageFieldControl(value: value?.textValue, base: folder, isLocked: isLocked) { text in
+            ImageFieldControl(value: value?.textValue, base: folder, isLocked: isLocked, isBanner: isBanner) { text in
                 onChange(text.map { .text($0) })
             }
             .id(note)

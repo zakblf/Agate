@@ -16,6 +16,29 @@ import Testing
         #expect(SettingsMerge.merge(older, with: again).notePanelWidth == 560)
     }
 
+    @Test func theBannerIsTheFirstImageFieldUnlessPicked() throws {
+        var config = BaseConfig(fields: [
+            FieldDefinition(id: "status", name: "Status", type: .select),
+            FieldDefinition(id: "cover", name: "Cover", type: .image),
+            FieldDefinition(id: "logo", name: "Logo", type: .image),
+        ])
+        #expect(config.bannerField == "cover")
+        config.banner = "logo"
+        #expect(config.bannerField == "logo")
+        let again = try JSONDecoder().decode(BaseConfig.self, from: JSONEncoder().encode(config))
+        #expect(again.banner == "logo")
+        #expect(SettingsMerge.merge(BaseConfig(), with: again).banner == "logo")
+        // Hidden from the notes, or gone: the next one.
+        config.setHidden(true, "logo")
+        #expect(config.bannerField == "cover")
+        config.removeField("cover")
+        #expect(config.bannerField == nil)
+        config.setHidden(false, "logo")
+        config.banner = BaseConfig.noBanner
+        #expect(config.bannerField == nil)
+        #expect(BaseConfig().bannerField == nil)
+    }
+
     @Test func aNewFieldGetsAFreeIdAndOnlyWhatItsTypeUses() throws {
         let config = BaseConfig(fields: [FieldDefinition(id: "status", name: "Status", type: .text)])
         let field = try #require(config.newField(named: "  Status ", type: .rating, options: ["a"]))

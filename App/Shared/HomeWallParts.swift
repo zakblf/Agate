@@ -292,26 +292,10 @@ struct WallPictureArt<Caption: View>: View {
             .overlay {
                 if hasCaption {
                     GeometryReader { proxy in
-                        let height = max(proxy.size.height, 1)
-                        // The band behind the words, a little taller.
-                        let band = min(captionHeight + 36, height)
-                        let top = 1 - band / height
-                        ZStack {
-                            ForEach(Array([(2.0, 0.0, 0.35), (8.0, 0.25, 0.65), (16.0, 0.55, 1.0)].enumerated()), id: \.offset) { _, layer in
-                                picture.frame(width: proxy.size.width, height: proxy.size.height).clipped()
-                                    .blur(radius: layer.0, opaque: true)
-                                    .mask(Self.band(top, height: 1 - top, from: layer.1, to: layer.2))
-                            }
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black.opacity(0), location: top),
-                                    .init(color: .black.opacity(0.28), location: 1),
-                                ],
-                                startPoint: .top, endPoint: .bottom)
-                        }
-                        .frame(height: band, alignment: .bottom)
-                        .clipped()
-                        .flattened()
+                        BlurredFoot(
+                            picture: picture, size: proxy.size,
+                            // Behind the words, a little taller.
+                            band: captionHeight + 36, shade: .black.opacity(0.28))
                         .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                     .allowsHitTesting(false)
@@ -329,11 +313,42 @@ struct WallPictureArt<Caption: View>: View {
                 }
             }
     }
+}
+
+/// The foot of a picture, blurred a little at the top of a band and more
+/// toward its bottom, under a shade that comes in as gently: behind the
+/// words of a card, or where a note's banner melts into the page.
+struct BlurredFoot<Picture: View>: View {
+    let picture: Picture
+    /// The size of the whole picture.
+    let size: CGSize
+    /// How tall the band is.
+    let band: CGFloat
+    let shade: Color
+
+    var body: some View {
+        let height = max(size.height, 1)
+        let band = min(band, height)
+        let top = 1 - band / height
+        ZStack {
+            ForEach(Array([(2.0, 0.0, 0.35), (8.0, 0.25, 0.65), (16.0, 0.55, 1.0)].enumerated()), id: \.offset) { _, layer in
+                picture.frame(width: size.width, height: height).clipped()
+                    .blur(radius: layer.0, opaque: true)
+                    .mask(Self.mask(top, height: 1 - top, from: layer.1, to: layer.2))
+            }
+            LinearGradient(
+                stops: [.init(color: shade.opacity(0), location: top), .init(color: shade, location: 1)],
+                startPoint: .top, endPoint: .bottom)
+        }
+        .frame(height: band, alignment: .bottom)
+        .clipped()
+        .flattened()
+    }
 
     /// A mask over the band starting at `top` (a fraction of the picture,
     /// `height` of it tall): clear down to `from` of the band, whole from
     /// `to`, eased between.
-    static func band(_ top: CGFloat, height: CGFloat, from: CGFloat, to: CGFloat) -> LinearGradient {
+    private static func mask(_ top: CGFloat, height: CGFloat, from: CGFloat, to: CGFloat) -> LinearGradient {
         let start = top + height * from, end = top + height * to
         return LinearGradient(
             stops: [

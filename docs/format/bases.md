@@ -64,6 +64,7 @@ Every key may be left out: a missing one takes its default. An empty `base.json`
 | `encrypted` | boolean | `false` | Kept for older builds. Leave it `false`: a base is locked by becoming a `.lockedbase` folder. |
 | `modifiedVisibility`, `createdVisibility` | `"always"` or `"never"` | `"always"` | Whether a note shows when it was changed or made among its properties, or a click away. |
 | `propertyOrder` | list of ids | dates, then fields | The order a note shows its properties in, field ids with `created` and `modified`. |
+| `banner` | field id | the first `image` field | The Image field whose picture a note shows across its top. An empty text shows it among the properties instead. |
 | `notePanelWidth` | number | none | On the Mac, the width of a note opened beside the views, in points. |
 
 Agate writes `base.json` with its keys sorted and indented. Formatting is free when you write it: any valid JSON is read.

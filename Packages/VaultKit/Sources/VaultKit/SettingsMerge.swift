@@ -19,6 +19,7 @@ public enum SettingsMerge {
         merged.icon = current.icon ?? other.icon
         merged.color = current.color ?? other.color
         merged.encrypted = current.encrypted || other.encrypted
+        merged.banner = current.banner ?? other.banner
         merged.notePanelWidth = current.notePanelWidth ?? other.notePanelWidth
         merged.unknownKeys.add(other.unknownKeys)
         return merged

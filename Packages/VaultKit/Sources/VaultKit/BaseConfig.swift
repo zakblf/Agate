@@ -494,6 +494,9 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     /// fields and the note's dates. Nil for the dates first, then the
     /// fields; see `noteProperties`.
     public var propertyOrder: [String]?
+    /// The Image field a note shows across its top, as a banner; nil for
+    /// the first one, empty (`noBanner`) for none. See `bannerField`.
+    public var banner: String?
     /// The width of the note opened beside the base's views on the Mac,
     /// as last dragged; nil until it is.
     public var notePanelWidth: Double?
@@ -520,7 +523,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case version, icon, color, fields, template, templates, views, files, encrypted, modifiedVisibility
-        case createdVisibility, propertyOrder, notePanelWidth
+        case createdVisibility, propertyOrder, banner, notePanelWidth
     }
 
     static let knownKeys = Set(CodingKeys.allCases.map(\.stringValue))
@@ -609,6 +612,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         modifiedVisibility = try c.decodeIfPresent(FieldVisibility.self, forKey: .modifiedVisibility)
         createdVisibility = try c.decodeIfPresent(FieldVisibility.self, forKey: .createdVisibility)
         propertyOrder = try c.decodeIfPresent([String].self, forKey: .propertyOrder)
+        banner = try c.decodeIfPresent(String.self, forKey: .banner)
         notePanelWidth = try c.decodeIfPresent(Double.self, forKey: .notePanelWidth)
         unknownKeys = unknown
     }
@@ -653,6 +657,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         try c.encodeIfPresent(modifiedVisibility, forKey: .modifiedVisibility)
         try c.encodeIfPresent(createdVisibility, forKey: .createdVisibility)
         try c.encodeIfPresent(propertyOrder, forKey: .propertyOrder)
+        try c.encodeIfPresent(banner, forKey: .banner)
         try c.encodeIfPresent(notePanelWidth, forKey: .notePanelWidth)
         try unknownKeys.encodeTop(to: encoder, known: Self.knownKeys)
     }
@@ -717,6 +722,17 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         default:
             if let index = fields.firstIndex(where: { $0.id == id }) { fields[index].visibility = visibility }
         }
+    }
+
+    /// Asks for no banner, where nil is the first Image field.
+    public static let noBanner = ""
+
+    /// The Image field whose picture a note shows as its banner: the one
+    /// picked, or the first; none when it is hidden or turned off.
+    public var bannerField: String? {
+        guard banner != Self.noBanner else { return nil }
+        let images = fields.filter { $0.type == .image && !$0.isHidden }
+        return (images.first { $0.id == banner } ?? images.first)?.id
     }
 
     /// The icon picked for the base, or the one it shows without it.

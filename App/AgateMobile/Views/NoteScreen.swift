@@ -355,9 +355,30 @@ private struct NoteEditor: View {
     /// Bumped when the header changes height, so the text moves with it.
     @State private var headerHeight: CGFloat = 0
     @State private var pageWidth: CGFloat = 402
+    /// The status bar and the bar, which the banner goes up under.
+    @State private var topInset: CGFloat = 116
+    @State private var pull = BannerPull()
+    /// A banner's picture that could not be read.
+    @State private var failedBanner: URL?
+    /// The banner comes and goes with web images.
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
+
+    private static let bannerHeight: CGFloat = 270
 
     /// How far the text scrolls before the title is under the bar.
-    private static let titleBottom: CGFloat = 44
+    private var titleBottom: CGFloat {
+        44 + (banner == nil ? 0 : max(Self.bannerHeight - topInset, 0) + 8)
+    }
+
+    /// The picture across the top, from the base's Image field; none in a
+    /// locked base, whose pictures are sealed.
+    private var banner: NoteBannerSource? {
+        let folder = document.url.deletingLastPathComponent()
+        guard folder.pathExtension != VaultLayout.lockedBaseExtension else { return nil }
+        return NoteBannerSource(document.note.frontmatter, config: config, failed: failedBanner) {
+            model.imageURL(for: $0, in: folder)
+        }
+    }
 
     /// The title's width in the bar: the page less Back on the left and
     /// the buttons on the right, each about 44 points in their glass.
@@ -385,7 +406,9 @@ private struct NoteEditor: View {
                         .environment(router)
                         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 },
                     onScroll: { offset in
-                        let hidden = offset > Self.titleBottom
+                        let pulled = max(-offset, 0)
+                        if pulled != pull.distance { pull.distance = pulled }
+                        let hidden = offset > titleBottom
                         if hidden != isTitleHidden {
                             withAnimation(Theme.motion) { isTitleHidden = hidden }
                         }
@@ -406,6 +429,7 @@ private struct NoteEditor: View {
             }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
+        .onGeometryChange(for: CGFloat.self, of: { $0.safeAreaInsets.top }) { if $0 > 0 { topInset = $0 } }
         .toolbar {
             // On the left, right after Back, as a base's name is.
             ToolbarItem(placement: .topBarLeading) {
@@ -431,8 +455,21 @@ private struct NoteEditor: View {
     }
 
     private var header: some View {
+        VStack(spacing: 0) {
+            let banner = banner
+            if let banner {
+                BannerHeader(
+                    document: document, path: path, field: config?.field(banner.field), url: banner.url,
+                    height: Self.bannerHeight, topInset: topInset, pull: pull,
+                    onFail: { failedBanner = banner.url })
+            }
+            noteHeader(banner: banner?.field)
+        }
+    }
+
+    private func noteHeader(banner: String?) -> some View {
         NoteHeader(
-            document: document, config: config, path: path, title: $title, isNew: isNew,
+            document: document, config: config, path: path, title: $title, isNew: isNew, banner: banner,
             commit: { commitTitle() },
             chooseBase: { base in
                 Task {
@@ -495,6 +532,48 @@ private struct NoteEditor: View {
     }
 }
 
+/// The banner of a note, with what its menu does: the picture is changed
+/// in a small sheet, as an Image property's, and left among the properties
+/// of every note of the base when it is not wanted across the top.
+private struct BannerHeader: View {
+    @Environment(MobileModel.self) private var model
+    let document: NoteDocument
+    let path: String
+    let field: FieldDefinition?
+    let url: URL
+    let height: CGFloat
+    let topInset: CGFloat
+    let pull: BannerPull
+    let onFail: () -> Void
+    @State private var isChanging = false
+
+    var body: some View {
+        NoteBanner(
+            url: url, height: height, underBar: topInset,
+            // Between Back and More, under the status bar.
+            pictureTop: max(topInset - 48, 16), pull: pull, onFail: onFail,
+            change: { isChanging = true },
+            showAsProperty: { Task { await model.updateNoteProperties(forItemAt: path) { $0.banner = BaseConfig.noBanner } } },
+            remove: { if let field { document.setProperty(field.id, nil) } })
+        .sheet(isPresented: $isChanging) {
+            if let field {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(field.name).font(.headline)
+                    FieldEditor(field: field, value: document.note.frontmatter[field.id]) { value in
+                        document.setProperty(field.id, value)
+                        isChanging = false
+                    }
+                    .padding(12)
+                    .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
+                    .environment(\.imageFieldBase, document.lockID == nil ? document.url.deletingLastPathComponent() : nil)
+                }
+                .padding(20)
+                .fittedSheet()
+            }
+        }
+    }
+}
+
 /// The top of a note, above its text: its title, the Properties switch,
 /// then its base and its properties, or its base alone when it is in none.
 private struct NoteHeader: View {
@@ -504,6 +583,8 @@ private struct NoteHeader: View {
     let path: String
     @Binding var title: String
     let isNew: Bool
+    /// The Image field shown as a banner above it.
+    var banner: String?
     let commit: () -> Void
     let chooseBase: (SidebarNode) -> Void
     @AppStorage("showsProperties") private var showsProperties = true
@@ -536,7 +617,7 @@ private struct NoteHeader: View {
                     }
                 }
                 .padding(.horizontal, Theme.margin)
-                .padding(.top, 4)
+                .padding(.top, banner == nil ? 4 : 12)
 
             // At the largest text sizes, the Properties switch goes under
             // the base's name.
@@ -571,7 +652,7 @@ private struct NoteHeader: View {
             if showsRows {
                 VStack(alignment: .leading, spacing: 0) {
                     BaseRow(path: path, choose: chooseBase)
-                    PropertiesEditor(document: document, config: config, maxHeight: nil, path: path)
+                    PropertiesEditor(document: document, config: config, maxHeight: nil, path: path, banner: banner)
                 }
                 .padding(.horizontal, Theme.margin)
                 .padding(.top, 10)

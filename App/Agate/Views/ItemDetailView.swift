@@ -31,6 +31,73 @@ struct ItemDetailView: View {
 enum NoteLayout {
     /// The width of the reading column, as in the mockup.
     static let columnWidth: CGFloat = 740
+    /// Around the title's line, 32 points tall.
+    static let titleTop: CGFloat = 16
+    static let titleBottom: CGFloat = 8
+    static let titleHeight: CGFloat = titleTop + 32 + titleBottom
+
+    /// A banner's height, a share of the note's width.
+    static func bannerHeight(width: CGFloat) -> CGFloat {
+        min(max(width * 0.3, 160), 280).rounded()
+    }
+}
+
+/// How far a note has scrolled. Read by its title alone, which goes up with
+/// the banner over it, then stays at the top.
+@MainActor @Observable
+final class NoteScroll {
+    private(set) var offset: CGFloat = 0
+    /// Where the text's top is, lower under the find bar.
+    private(set) var top: CGFloat = 0
+
+    func move(to offset: CGFloat, top: CGFloat) {
+        // Past any banner, the title no longer moves.
+        let offset = min(offset, 400)
+        if offset != self.offset { self.offset = offset }
+        if top != self.top { self.top = top }
+    }
+}
+
+/// Places a note's title under its banner, or at the top once the banner
+/// has scrolled away.
+private struct TitleUnderBanner: ViewModifier {
+    let scroll: NoteScroll
+    let bannerHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        content.offset(y: bannerHeight == 0 ? 0 : scroll.top + max(bannerHeight - scroll.offset, 0))
+    }
+}
+
+/// The banner of a note, with what its menu does: the picture is changed in
+/// the popover of an Image property.
+private struct BannerHeader: View {
+    @Environment(AppModel.self) private var model
+    let document: NoteDocument
+    let item: BaseItem
+    let base: SidebarNode?
+    let source: NoteBannerSource
+    let height: CGFloat
+    let onFail: () -> Void
+    @State private var isChanging = false
+
+    var body: some View {
+        NoteBanner(
+            url: source.url, height: height, onFail: onFail,
+            change: { isChanging = true },
+            showAsProperty: {
+                if let base { model.updateConfig(of: base) { $0.banner = BaseConfig.noBanner } }
+            },
+            remove: { document.setProperty(source.field, nil) })
+        .popover(isPresented: $isChanging, arrowEdge: .bottom) {
+            ImageValueEditor(
+                value: document.note.frontmatter[source.field]?.textValue, base: item.url.deletingLastPathComponent(),
+                isLocked: item.isSealedWhole, close: { isChanging = false }
+            ) { text in
+                document.setProperty(source.field, text.map { .text($0) })
+            }
+        }
+    }
 }
 
 struct NoteDetailView: View {
@@ -47,6 +114,12 @@ struct NoteDetailView: View {
     /// The title of the note shown, as typed.
     @State private var title = ""
     @FocusState private var isTitleFocused: Bool
+    /// How far a note with a banner has scrolled, for its title.
+    @State private var scroll = NoteScroll()
+    /// A banner's picture that could not be read.
+    @State private var failedBanner: URL?
+    /// The banner comes and goes with web images.
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
@@ -104,7 +177,10 @@ struct NoteDetailView: View {
     /// being typed, is given to it first.
     private func show(_ note: BaseItem, _ next: NoteDocument) {
         rename()
-        if next !== document { close(document) }
+        if next !== document {
+            close(document)
+            scroll.move(to: 0, top: scroll.top)
+        }
         document = next
         shown = note
         title = note.title
@@ -114,52 +190,64 @@ struct NoteDetailView: View {
     private func content(_ document: NoteDocument, _ note: BaseItem) -> some View {
         GeometryReader { proxy in
             let inset = max(28, (proxy.size.width - NoteLayout.columnWidth) / 2)
+            let banner = banner(document, note)
+            let bannerHeight = banner == nil ? 0 : NoteLayout.bannerHeight(width: proxy.size.width)
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 16) {
-                    NoteHeader(item: note) {
-                        TextField("Untitled", text: $title)
-                            .textFieldStyle(.plain)
-                            .font(Theme.title)
-                            .focused($isTitleFocused)
-                            .onSubmit { isTitleFocused = false }
-                            .onExitCommand {
-                                title = note.title
-                                isTitleFocused = false
-                            }
-                            .onChange(of: isTitleFocused) { _, isFocused in
-                                if !isFocused { rename() }
-                            }
-                    }
+                NoteHeader(item: note) {
+                    TextField("Untitled", text: $title)
+                        .textFieldStyle(.plain)
+                        .font(Theme.title)
+                        .focused($isTitleFocused)
+                        .onSubmit { isTitleFocused = false }
+                        .onExitCommand {
+                            title = note.title
+                            isTitleFocused = false
+                        }
+                        .onChange(of: isTitleFocused) { _, isFocused in
+                            if !isFocused { rename() }
+                        }
                 }
                 .padding(.horizontal, inset)
-                .padding(.top, 16)
-                .padding(.bottom, 8)
+                .padding(.top, NoteLayout.titleTop)
+                .padding(.bottom, NoteLayout.titleBottom)
+                .background { if banner != nil { Theme.page } }
+                .modifier(TitleUnderBanner(scroll: scroll, bannerHeight: bannerHeight))
+                .zIndex(1)
 
                 if document.isSealed {
                     // Locked: its properties show and change as usual, its
                     // text stays sealed until it is unlocked.
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            properties(document, note, inset: inset)
+                            top(document, note, inset: inset, banner: banner, height: bannerHeight)
                             SealedText { model.unlock(note) }
                                 .padding(.horizontal, inset)
                         }
                     }
+                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
+                        scroll.move(to: offset, top: 0)
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, banner == nil ? 0 : -NoteLayout.titleHeight)
                 } else {
                     // The properties scroll away with the text; the title stays.
                     MarkdownEditor(
                         document: document, horizontalInset: inset - 5,
-                        header: AnyView(properties(document, note, inset: inset).environment(model)),
+                        header: AnyView(
+                            top(document, note, inset: inset, banner: banner, height: bannerHeight).environment(model)),
                         // The properties observe the document themselves.
                         headerKey: HeaderKey(document: ObjectIdentifier(document), note: note,
-                                             base: model.base(of: note), inset: inset),
+                                             base: model.base(of: note), inset: inset,
+                                             banner: banner, bannerHeight: bannerHeight),
+                        onScroll: { [scroll] offset, top in scroll.move(to: offset, top: top) },
                         openLink: { model.openLink($0, from: note.url) },
                         completions: { model.linkCompletions(for: $0) },
                         saveImage: note.isLocked ? nil : { data, ext in model.saveImage(data, extension: ext, for: note) },
                         imageBase: note.isLocked ? nil : note.url.deletingLastPathComponent(),
                         resolveImage: { model.imageURL(for: $0, in: note.url.deletingLastPathComponent()) })
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        // Behind the title, which follows the banner.
+                        .padding(.top, banner == nil ? 0 : -NoteLayout.titleHeight)
                 }
 
                 BacklinksBar(item: note)
@@ -175,10 +263,37 @@ struct NoteDetailView: View {
         var note: BaseItem
         var base: SidebarNode?
         var inset: CGFloat
+        var banner: NoteBannerSource?
+        var bannerHeight: CGFloat
     }
 
-    private func properties(_ document: NoteDocument, _ note: BaseItem, inset: CGFloat) -> some View {
-        PropertiesView(document: document, item: note, base: model.base(of: note))
+    /// The picture across the top, from the base's Image field; none in a
+    /// locked base, whose pictures are sealed.
+    private func banner(_ document: NoteDocument, _ note: BaseItem) -> NoteBannerSource? {
+        guard !note.isInLockedBase else { return nil }
+        return NoteBannerSource(document.note.frontmatter, config: model.base(of: note)?.config, failed: failedBanner) {
+            model.imageURL(for: $0, in: note.url.deletingLastPathComponent())
+        }
+    }
+
+    /// What scrolls away above the text: the banner, the room its title
+    /// takes under it, and the properties.
+    private func top(
+        _ document: NoteDocument, _ note: BaseItem, inset: CGFloat, banner: NoteBannerSource?, height: CGFloat
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let banner {
+                BannerHeader(document: document, item: note, base: model.base(of: note), source: banner, height: height) {
+                    failedBanner = banner.url
+                }
+                Color.clear.frame(height: NoteLayout.titleHeight)
+            }
+            properties(document, note, inset: inset, banner: banner?.field)
+        }
+    }
+
+    private func properties(_ document: NoteDocument, _ note: BaseItem, inset: CGFloat, banner: String?) -> some View {
+        PropertiesView(document: document, item: note, base: model.base(of: note), banner: banner)
             .padding(.leading, -6)
             .padding(.horizontal, inset)
             .padding(.top, 8)
