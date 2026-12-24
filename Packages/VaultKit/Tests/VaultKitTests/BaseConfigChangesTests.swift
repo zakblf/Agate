@@ -27,6 +27,13 @@ import Testing
         #expect(SettingsMerge.merge(older, with: again).bannerFills)
     }
 
+    @Test func aNoteKeepsThePartOfItsBannerItShows() {
+        #expect(NoteCodec.decode("---\nbannerPosition: bottom\n---\nText").frontmatter.bannerPosition == .bottom)
+        #expect(NoteCodec.decode("---\nbannerPosition: 12\n---\nText").frontmatter.bannerPosition == nil)
+        let note = NoteCodec.decode("---\nbannerPosition: top\nauthor: Frank\n---\nText")
+        #expect(VaultImporter.inferFields(from: [note]).map(\.id) == ["author"])
+    }
+
     @Test func theBannerIsTheFirstImageFieldUnlessPicked() throws {
         var config = BaseConfig(fields: [
             FieldDefinition(id: "status", name: "Status", type: .select),

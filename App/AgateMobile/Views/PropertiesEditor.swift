@@ -42,7 +42,7 @@ struct PropertiesEditor: View {
 
     private var fields: [FieldDefinition] {
         let own = properties.filter { !(config?.isHidden($0.id) ?? false) }
-        let known = Set((config?.fields ?? []).map(\.id) + ["created"])
+        let known = Set((config?.fields ?? []).map(\.id) + ["created", BannerPosition.key])
         let extra = document.note.frontmatter.properties
             .filter { !known.contains($0.key) }
             .map(\.impliedField)

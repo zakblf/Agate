@@ -45,7 +45,7 @@ struct PropertiesView: View {
 
     /// Values the note has for fields its base does not define.
     private var extraFields: [FieldDefinition] {
-        let known = Set((base?.config?.fields ?? []).map(\.id) + ["created"])
+        let known = Set((base?.config?.fields ?? []).map(\.id) + ["created", BannerPosition.key])
         return document.note.frontmatter.properties
             .filter { !known.contains($0.key) }
             .map(\.impliedField)

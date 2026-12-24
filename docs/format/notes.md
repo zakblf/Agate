@@ -47,14 +47,15 @@ How a value is read:
 | `null`, `~`, nothing | no value |
 | anything deeper (an object, a list of lists) | kept as it is, shown nowhere |
 
-## Two properties every note has
+## The keys Agate reads itself
 
 | Key | Meaning |
 | --- | --- |
 | `created` | When the note was made, as an ISO 8601 date-time: `2026-10-04T09:12:00+02:00`. Agate writes it in every new note. Without it, the file's creation date is used. |
 | *modified* | Not a property: it is the file's modification date. Any write changes it. |
+| `bannerPosition` | `top`, `middle` or `bottom`: the part of its banner the note shows when the picture is cut ([`banner`](bases.md)). Without it, the top of a picture taller than wide, the middle of any other. |
 
-`title`, `created` and `modified` are reserved: no field can use these ids.
+`title`, `created`, `modified` and `bannerPosition` are reserved: no field can use these ids.
 
 ## Tags
 

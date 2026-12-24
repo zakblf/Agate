@@ -34,6 +34,8 @@ struct NoteBanner: View {
     let height: CGFloat
     /// Whether a tall picture fills the frame, in every note of the base.
     @Binding var fills: Bool
+    /// The part shown of a picture its frame cuts; nil until it is picked.
+    @Binding var position: BannerPosition?
     /// The picture could not be read.
     let onFail: () -> Void
     let change: () -> Void
@@ -42,6 +44,7 @@ struct NoteBanner: View {
     @State private var loaded: Loaded?
     /// The picture's file, open in Quick Look.
     @State private var viewed: URL?
+    @State private var width: CGFloat = 0
 
     private struct Loaded {
         let url: URL
@@ -61,18 +64,19 @@ struct NoteBanner: View {
         ZStack {
             if let image {
                 let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                BannerPicture(image: image, height: height, fills: fills)
+                BannerPicture(image: image, height: height, fills: fills, position: shown(image))
                     .clipShape(shape)
                     // Parts a white cover from a white page.
                     .overlay { shape.strokeBorder(Theme.border, lineWidth: 0.5) }
                     .accessibilityHidden(true)
-                    .overlay { menu }
+                    .overlay { menu(image) }
             } else {
                 Color.clear
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: height)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .quickLookPreview($viewed)
         .task(id: url) {
             if let image = await CoverCache.shared.load(url, maxPixel: Self.maxPixel) {
@@ -83,17 +87,38 @@ struct NoteBanner: View {
         }
     }
 
-    private var menu: some View {
+    /// The part shown: the one picked, or the top of a tall picture, where
+    /// a face or a title is, and the middle of a wide one.
+    private func shown(_ image: PlatformImage) -> BannerPosition {
+        position ?? (image.isTall ? .top : .middle)
+    }
+
+    /// Whether the frame leaves out some of the picture's top or foot.
+    private func isCut(_ image: PlatformImage) -> Bool {
+        (fills || !image.isTall) && image.size.height * width > (height + 1) * image.size.width
+    }
+
+    private func menu(_ image: PlatformImage) -> some View {
         Menu {
             Button("Change Image…", systemImage: "photo.badge.plus", action: change)
             Button("View Full Size", systemImage: "arrow.up.left.and.arrow.down.right") {
                 Task { viewed = await Self.file(for: url) }
             }
-            Picker("Image Size", selection: $fills) {
-                Text("Whole Image").tag(false)
-                Text("Fill Width").tag(true)
+            if image.isTall {
+                Picker("Image Size", selection: $fills) {
+                    Text("Whole Image").tag(false)
+                    Text("Fill Width").tag(true)
+                }
+                .pickerStyle(.inline)
             }
-            .pickerStyle(.inline)
+            if isCut(image) {
+                Picker("Position", systemImage: "arrow.up.and.down", selection: Binding(get: { shown(image) }, set: { position = $0 })) {
+                    Text("Top").tag(BannerPosition.top)
+                    Text("Middle").tag(BannerPosition.middle)
+                    Text("Bottom").tag(BannerPosition.bottom)
+                }
+                .pickerStyle(.menu)
+            }
             Button("Show as Property", systemImage: "list.bullet", action: showAsProperty)
             Divider()
             Button("Remove Image", systemImage: "trash", role: .destructive, action: remove)
@@ -128,6 +153,16 @@ private struct BannerPicture: View {
     let image: PlatformImage
     let height: CGFloat
     let fills: Bool
+    let position: BannerPosition
+
+    /// How much of what is left out is above.
+    private var cut: CGFloat {
+        switch position {
+        case .top: 0
+        case .middle: 0.5
+        case .bottom: 1
+        }
+    }
 
     var body: some View {
         #if os(macOS)
@@ -135,19 +170,21 @@ private struct BannerPicture: View {
         #else
         let picture = Image(uiImage: image).resizable()
         #endif
-        let isTall = image.size.height >= image.size.width
-        if isTall, !fills {
+        if image.isTall, !fills {
             picture.scaledToFit()
         } else {
             Color.clear
                 .overlay(alignment: .top) {
                     picture
                         .scaledToFill()
-                        // A tall one is cut more at its foot: a face is
-                        // rarely at its middle.
-                        .alignmentGuide(.top) { ($0.height - height) * (isTall ? 0.3 : 0.5) }
+                        .alignmentGuide(.top) { ($0.height - height) * cut }
                 }
                 .clipped()
         }
     }
+}
+
+private extension PlatformImage {
+    /// As tall as it is wide, or more.
+    var isTall: Bool { size.height >= size.width }
 }

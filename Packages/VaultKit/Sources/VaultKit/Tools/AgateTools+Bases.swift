@@ -127,7 +127,7 @@ extension AgateTools {
 
     // MARK: Checks
 
-    static let reservedFieldIDs: Set<String> = ["title", "created", "modified"]
+    static let reservedFieldIDs: Set<String> = ["title", "created", "modified", BannerPosition.key]
     static let colors: Set<String> = ["orange", "red", "pink", "purple", "blue", "teal", "green", "yellow", "gray"]
 
     /// Settings given as JSON, read as the app reads a `base.json`, with

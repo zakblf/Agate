@@ -550,6 +550,9 @@ private struct BannerHeader: View {
             fills: Binding(
                 get: { fills },
                 set: { fills in Task { await model.updateNoteProperties(forItemAt: path) { $0.bannerFills = fills } } }),
+            position: Binding(
+                get: { document.note.frontmatter.bannerPosition },
+                set: { document.setProperty(BannerPosition.key, $0.map { .text($0.rawValue) }) }),
             onFail: onFail,
             change: { isChanging = true },
             showAsProperty: { Task { await model.updateNoteProperties(forItemAt: path) { $0.banner = BaseConfig.noBanner } } },

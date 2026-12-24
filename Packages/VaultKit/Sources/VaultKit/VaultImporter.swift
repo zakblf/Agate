@@ -23,7 +23,8 @@ public struct ImportCandidate: Sendable, Hashable, Identifiable {
 /// category of its top folder. Nothing is rewritten in the notes themselves.
 public enum VaultImporter {
     /// Keys Obsidian or Agate manage themselves, never offered as fields.
-    static let ignoredKeys: Set<String> = ["created", "title", "modified", "aliases", "alias", "cssclasses", "cssclass", "position", "publish"]
+    static let ignoredKeys: Set<String> = ["created", "title", "modified", "aliases", "alias", "cssclasses", "cssclass", "position", "publish",
+                                           BannerPosition.key.lowercased()]
 
     /// What the assistant would do with this vault, folder by folder.
     public static func plan(for store: VaultStore) throws -> [ImportCandidate] {
