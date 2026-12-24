@@ -250,6 +250,8 @@ extension MobileModel {
         } catch {
             show(error)
         }
+        // The tabs' cards may show it in clear.
+        pages.forgetPictures()
         await refreshAll()
         changeCount += 1
         return moved
@@ -301,7 +303,10 @@ extension MobileModel {
         } catch {
             show(error)
         }
+        // The tabs' cards may show its notes in clear.
+        pages.forgetPictures()
         await reloadSidebar()
+        updatePages()
         await refreshAll()
     }
 

@@ -87,11 +87,24 @@ extension MobileModel {
         } == true
         let view = isShown ? node.map(currentView(of:)) : nil
         let properties = view.map { ViewEngine.newItemProperties(for: $0, config: config) } ?? []
-        let title = config.newNoteTitle(templateID: templateID)
+        let title = unusedTitle(config.newNoteTitle(templateID: templateID), in: node)
         if let path = await createNote(in: node, title: title, properties: properties, templateID: templateID) {
             newNotePath = path
             open(.note(path))
         }
+    }
+
+    /// A new note's name until it is given one, never the one an earlier
+    /// new note had: the page under this one may still go by it.
+    private func unusedTitle(_ title: String, in node: SidebarNode?) -> String {
+        guard let store else { return title }
+        let folder = node?.url ?? store.root
+        let left = Set(moves.map(\.old))
+        guard left.contains(store.relativePath(of: folder.appendingPathComponent(title + ".md"))) else { return title }
+        return (2...).lazy.map { "\(title) \($0)" }.first { name in
+            let url = folder.appendingPathComponent(name + ".md")
+            return !left.contains(store.relativePath(of: url)) && !FileManager.default.fileExists(atPath: url.path)
+        } ?? title
     }
 
     /// Creates a note in `node`, or in no base, and returns its path. `body`
@@ -236,10 +249,17 @@ extension MobileModel {
         await refreshAll()
     }
 
-    /// The item once the files on their way have moved: its page's menu may
-    /// be used while the title just typed is still becoming its name.
+    /// The item under the title just typed on its page, whose menu may be
+    /// used before it is its name, and once the files on their way have
+    /// moved.
     private func settled(_ item: BaseItem) async -> BaseItem {
-        _ = try? await moveFiles({})
+        if let typed = typedTitle, typed.url == item.url {
+            typedTitle = nil
+            let title = typed.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !title.isEmpty, title != item.title { _ = await rename(at: item.url, to: title) }
+        } else {
+            _ = try? await moveFiles({})
+        }
         let path = movedPath(item.id)
         guard let store, path != item.id else { return item }
         var moved = item

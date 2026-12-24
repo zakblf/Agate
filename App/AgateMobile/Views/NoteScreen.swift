@@ -459,6 +459,7 @@ private struct NoteEditor: View {
     private func rename() async {
         // In the Trash since, it keeps the name it had.
         guard FileManager.default.fileExists(atPath: document.url.path) else { return }
+        model.typedTitle = nil
         let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else {
             // A new note may still be given one.
@@ -527,6 +528,7 @@ private struct NoteHeader: View {
                     if !focused { commit() }
                 }
                 .onChange(of: title) { _, newValue in
+                    if titleFocused, !document.isLocked { model.typedTitle = (document.url, newValue) }
                     // A Return in the vertical field ends the title.
                     if newValue.contains("\n") {
                         title = newValue.replacingOccurrences(of: "\n", with: "")

@@ -87,6 +87,9 @@ final class MobileModel {
     var moves: [(old: String, new: String)] = []
     /// The note just made, whose page opens with the keyboard on its title.
     @ObservationIgnored var newNotePath: String?
+    /// The title being typed on a note's page and not its name yet: the
+    /// page's menu is used without the field losing the keyboard.
+    @ObservationIgnored var typedTitle: (url: URL, title: String)?
     /// A note to show on Home, by its path: one "Agate" in Share saved
     /// and asked to open (`openSharedNote`). Home opens it and clears it.
     var openRequest: String?

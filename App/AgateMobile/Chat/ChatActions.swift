@@ -91,6 +91,8 @@ extension MobileModel {
     func pathMoved(from old: String, to new: String) {
         guard old != new else { return }
         moves.append((old, new))
+        // While the old name can't be another note's yet.
+        updatePages()
         ChatShortcuts.shared.remapPaths { Self.path($0, movedFrom: old, to: new) }
     }
 
@@ -98,7 +100,10 @@ extension MobileModel {
     func movedPath(_ path: String) -> String {
         guard !moves.isEmpty, let store,
               !FileManager.default.fileExists(atPath: store.url(forRelativePath: path).path) else { return path }
-        return moves.reduce(path) { Self.path($0, movedFrom: $1.old, to: $1.new) }
+        // A name can have been taken again since: the last note to leave it
+        // is the one meant.
+        return moves[(moves.lastIndex { $0.old == path } ?? 0)...]
+            .reduce(path) { Self.path($0, movedFrom: $1.old, to: $1.new) }
     }
 
     private static func path(_ path: String, movedFrom old: String, to new: String) -> String {

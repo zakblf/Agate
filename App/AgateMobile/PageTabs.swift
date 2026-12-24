@@ -10,8 +10,12 @@ final class PageTab: Identifiable {
     let router: Router
     /// Its page as it was left, for its card. Kept in memory only, as it
     /// may show a note unlocked for now; nil for a tab not shown since the
-    /// app opened.
-    var picture: UIImage?
+    /// app opened, or whose page is no longer that one.
+    var picture: UIImage? {
+        get { pictured?.path == router.path ? pictured?.image : nil }
+        set { pictured = newValue.map { ($0, router.path) } }
+    }
+    private var pictured: (image: UIImage, path: [Route])?
 
     init(id: UUID = UUID(), path: [Route] = []) {
         self.id = id
@@ -74,7 +78,7 @@ final class PageTabs {
     }
 
     func forgetPictures() {
-        for tab in all where tab.picture != nil { tab.picture = nil }
+        for tab in all { tab.picture = nil }
     }
 
     // MARK: From one launch to the next
@@ -126,6 +130,7 @@ extension MobileModel {
     func showTabs() {
         guard tab != .tabs else { return show(pages.active) }
         UIApplication.hideKeyboard()
+        updatePages()
         pages.active.picture = pagePicture()
         pages.flight = flight(of: pages.active, isInCard: false)
         tab = .tabs
@@ -133,8 +138,7 @@ extension MobileModel {
 
     /// Goes from the tabs to one of them.
     func show(_ page: PageTab) {
-        let path = current(page.router.path)
-        if page.id != pages.activeID, page.router.path != path { page.router.path = path }
+        updatePages()
         pages.flight = flight(of: page, isInCard: true)
         pages.select(page.id)
         tab = .home
@@ -176,6 +180,15 @@ extension MobileModel {
         return "tabs." + SearchIndex.defaultLocation(forVault: store.root).deletingPathExtension().lastPathComponent
     }
 
+    /// Brings the tabs behind up to date with what was renamed, moved,
+    /// locked or deleted since. The one in front does it on its own.
+    func updatePages() {
+        for page in pages.all where page.id != pages.activeID {
+            let path = current(page.router.path)
+            if page.router.path != path { page.router.path = path }
+        }
+    }
+
     /// The pages of a path that are still there, where they are now.
     private func current(_ path: [Route]) -> [Route] {
         guard let store else { return [] }
@@ -185,12 +198,20 @@ extension MobileModel {
             case .recent:
                 shown.append(route)
             case .base(let id):
-                let id = node(id: id)?.id ?? id
+                // Just renamed, it is still listed under its old name.
+                let id = movedPath(node(id: id)?.id ?? id)
                 guard FileManager.default.fileExists(atPath: store.url(forRelativePath: id).path) else { return shown }
                 shown.append(.base(id))
             case .note(let path):
                 let path = movedPath(path)
-                guard FileManager.default.fileExists(atPath: store.url(forRelativePath: path).path) else { return shown }
+                guard FileManager.default.fileExists(atPath: store.url(forRelativePath: path).path) else {
+                    // Sealed with its base, whose page opens it again.
+                    if let base = node(id: (path as NSString).deletingLastPathComponent), base.kind == .lockedBase,
+                       shown.last != .base(base.id) {
+                        shown.append(.base(base.id))
+                    }
+                    return shown
+                }
                 shown.append(.note(path))
             }
         }
