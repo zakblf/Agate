@@ -112,12 +112,17 @@ struct NoteBanner: View {
                 .pickerStyle(.inline)
             }
             if isCut(image) {
-                Picker("Position", systemImage: "arrow.up.and.down", selection: Binding(get: { shown(image) }, set: { position = $0 })) {
-                    Text("Top").tag(BannerPosition.top)
-                    Text("Middle").tag(BannerPosition.middle)
-                    Text("Bottom").tag(BannerPosition.bottom)
+                // Its own menu around the picker: a picker in the menu
+                // style has every choice disabled here on iPhone.
+                Menu("Position", systemImage: "arrow.up.and.down") {
+                    Picker("Position", selection: Binding<BannerPosition>(get: { shown(image) }, set: { position = $0 })) {
+                        Text("Top").tag(BannerPosition.top)
+                        Text("Middle").tag(BannerPosition.middle)
+                        Text("Bottom").tag(BannerPosition.bottom)
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
-                .pickerStyle(.menu)
             }
             Button("Show as Property", systemImage: "list.bullet", action: showAsProperty)
             Divider()
