@@ -671,7 +671,6 @@ struct ChecklistLayout: View {
             } label: {
                 let present = CardFields.present(item, fields, showsUnsetCheckboxes: true)
                 HStack(spacing: 12) {
-                    if view.cover != nil { image(of: item) }
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Text(item.title)
@@ -690,6 +689,11 @@ struct ChecklistLayout: View {
                         }
                     }
                     Spacer(minLength: 0)
+                    // At the line's end, so the titles stay in line and a
+                    // note without one leaves nothing.
+                    if let url = CoverSource.url(for: item, field: view.cover, base: node.url, model: model) {
+                        LineImage(url: url)
+                    }
                 }
                 .padding(.vertical, 9)
                 .contentShape(.rect)
@@ -697,20 +701,5 @@ struct ChecklistLayout: View {
             .buttonStyle(.plain)
         }
         .frame(minHeight: Theme.buttonSize)
-    }
-
-    /// The note's image, or a plain gray square in its place, so the
-    /// titles stay in line.
-    private func image(of item: BaseItem) -> some View {
-        Group {
-            if let url = CoverSource.url(for: item, field: view.cover, base: node.url, model: model) {
-                CoverImage(url: url, maxPixel: 200)
-            } else {
-                Theme.fill
-            }
-        }
-        .frame(width: 56, height: 56)
-        .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
-        .accessibilityHidden(true)
     }
 }

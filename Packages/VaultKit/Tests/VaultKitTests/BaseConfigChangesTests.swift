@@ -16,6 +16,16 @@ import Testing
         #expect(SettingsMerge.merge(older, with: again).notePanelWidth == 560)
     }
 
+    @Test func aListImageFitsItsBoxAtItsOwnProportions() {
+        let box = CGSize(width: 66, height: 44)
+        // A cover takes the height, a photo the width.
+        #expect(CoverFormat.originalSize(of: CGSize(width: 200, height: 300), in: box).height == 44)
+        #expect(abs(CoverFormat.originalSize(of: CGSize(width: 200, height: 300), in: box).width - 44 / 1.5) < 0.001)
+        #expect(CoverFormat.originalSize(of: CGSize(width: 320, height: 160), in: box) == CGSize(width: 66, height: 33))
+        // A strip keeps a width that can be seen.
+        #expect(CoverFormat.originalSize(of: CGSize(width: 10, height: 1000), in: box).width > 24)
+    }
+
     @Test func theBannerIsTheFirstImageFieldUnlessPicked() throws {
         var config = BaseConfig(fields: [
             FieldDefinition(id: "status", name: "Status", type: .select),

@@ -343,6 +343,14 @@ public enum CoverFormat: String, Sendable, Hashable, Codable, CaseIterable {
         return min(max(height / width, originalRatios.lowerBound), originalRatios.upperBound)
     }
 
+    /// The largest size a picture takes in a box at its own proportions, as
+    /// a List shows it.
+    public static func originalSize(of picture: CGSize, in box: CGSize) -> CGSize {
+        let ratio = originalRatio(width: picture.width, height: picture.height)
+        let width = min(box.width, box.height / ratio)
+        return CGSize(width: width, height: width * ratio)
+    }
+
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = CoverFormat(rawValue: raw) ?? .landscape

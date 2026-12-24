@@ -20,9 +20,10 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     /// Above the first line, and below the last.
     static let margin = Theme.wellPadding
     static let rowHeight: CGFloat = 34
-    /// A note's image, and the height of the lines that have one.
-    static let imageSize: CGFloat = 32
-    static let imageRowHeight: CGFloat = 44
+    /// The most room a note's image takes, and the height of a view's
+    /// lines when it shows them.
+    static let imageBox = CGSize(width: 66, height: 44)
+    static let imageRowHeight: CGFloat = 54
     static let spacing: CGFloat = 2
     static let boxSize: CGFloat = 18
 
@@ -269,17 +270,21 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
                 box, size: 15, weight: .light, color: boxColor, x: rect.minX + 12 + (Self.boxSize - boxWidth) / 2, midY: midY)
         }
 
-        var titleStart = rect.minX + Self.titleOffset(hasBox: checkField != nil)
+        let titleStart = rect.minX + Self.titleOffset(hasBox: checkField != nil)
+        var end = rect.maxX - 16
         if let base, let cover = content?.view.cover {
-            // Without one, a plain gray square keeps the titles in line.
-            if checkField == nil { titleStart -= 6 }
-            let frame = NSRect(x: titleStart, y: midY - Self.imageSize / 2, width: Self.imageSize, height: Self.imageSize)
-            let url = CoverSource.url(for: item, field: cover, base: base, model: model)
-            CellDrawing.thumbnail(
-                url.flatMap { images.image($0, maxPixel: 200) }, failed: url.map { CoverCache.shared.hasFailed($0) } ?? false, in: frame)
-            titleStart = frame.maxX + 12
+            // At the line's end, whole, so the titles stay in line and a
+            // note without one leaves nothing. Its room is kept on every
+            // line, so the fields end at the same place.
+            if let url = CoverSource.url(for: item, field: cover, base: base, model: model),
+               let image = images.image(url, maxPixel: 200) {
+                let size = CoverFormat.originalSize(of: image.size, in: Self.imageBox)
+                CellDrawing.thumbnail(
+                    image, failed: false,
+                    in: NSRect(x: end - size.width, y: midY - size.height / 2, width: size.width, height: size.height))
+            }
+            end -= Self.imageBox.width + 14
         }
-        let end = rect.maxX - 16
         let fieldsWidth = max(0, (end - titleStart) * 0.6 - 12)
         let fieldsStart = CardFields.drawList(
             item, fields: content?.fields ?? [], end: end, maxWidth: fieldsWidth, midY: midY,
