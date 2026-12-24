@@ -93,8 +93,8 @@ struct RootView: View {
 }
 
 /// The pages of the open vault, a tab at a time, and the bar over them.
-/// Search blurs the page it was opened from; the chat is a panel that grows
-/// from the bar.
+/// Search is a page over the one it was opened from; the chat is a panel that
+/// grows from the bar.
 private struct MainTabs: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -129,22 +129,10 @@ private struct MainTabs: View {
                 .allowsHitTesting(!isCovered)
                 .accessibilityHidden(isCovered)
             if isSearch || keepsResults {
-                // The page itself is hidden, not only covered, even while
-                // there is no picture of it.
-                Group {
-                    if let veil = pages.veil {
-                        Image(uiImage: veil).resizable()
-                    } else {
-                        Theme.page
-                    }
-                }
-                .ignoresSafeArea()
-                .opacity(isSearch ? 1 : 0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                .transition(.opacity)
+                let suggests = !search.suggestions(among: model.allBases, icon: model.baseIcon).isEmpty
                 SearchTab(search: search)
-                    .overDock(Dock.searchRoom + keyboard)
+                    .overDock(Dock.searchRoom(suggests: suggests) + keyboard)
+                    .background { Theme.page.ignoresSafeArea() }
                     .ignoresSafeArea(.keyboard, edges: .bottom)
                     .geometryGroup()
                     .opacity(isSearch ? 1 : 0)
@@ -187,7 +175,6 @@ private struct MainTabs: View {
         .task(id: isTabs) { await follow(isTabs, $keepsTabs) }
         .task(id: isSearch) {
             await follow(isSearch, $keepsResults)
-            if !isSearch, !Task.isCancelled { pages.veil = nil }
         }
         // Once the page has slid in, which writing them would hold up.
         .task(id: pages.saved) {
@@ -196,10 +183,7 @@ private struct MainTabs: View {
         }
         .onChange(of: model.moves.count) { model.savePages() }
         // They were drawn in the other appearance.
-        .onChange(of: scheme) {
-            pages.forgetPictures()
-            if isSearch { pages.veil = model.blurredPage() }
-        }
+        .onChange(of: scheme) { pages.forgetPictures() }
         .onChange(of: AISettings.shared.isOn) { _, isOn in
             if !isOn { model.showsChat = false }
         }
@@ -228,7 +212,7 @@ private struct MainTabs: View {
             router.path = []
             model.tab = .home
         case .tabs: model.showTabs()
-        case .search: model.showSearch()
+        case .search: model.tab = .search
         case .chat: model.showsChat = true
         }
     }
@@ -613,6 +597,51 @@ private struct PersonalizeScreen: View {
                 .padding(.bottom, 12)
                 .background(Theme.page)
         }
+    }
+}
+
+/// The nine accent choices (eight colors plus Ink) in one quiet row: a small
+/// round swatch each, the chosen one ringed, and its name under the row.
+private struct AccentGallery: View {
+    let chosen: AccentChoice
+    let pick: (AccentChoice) -> Void
+
+    /// A swatch's size; its target stays `Theme.buttonSize` tall.
+    private static let swatchSize: CGFloat = 26
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 0) {
+                ForEach(AccentChoice.allCases) { accent in
+                    Button {
+                        pick(accent)
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .strokeBorder(accent.isMonochrome ? Color.primary : accent.tint, lineWidth: 2)
+                                .opacity(accent == chosen ? 1 : 0)
+                            Circle()
+                                .fill(accent.tint)
+                                .overlay { Circle().strokeBorder(Color.primary.opacity(accent.isMonochrome ? 0.18 : 0.12), lineWidth: 0.5) }
+                                .padding(3.5)
+                        }
+                        .frame(width: Self.swatchSize, height: Self.swatchSize)
+                        .frame(maxWidth: .infinity, minHeight: Theme.buttonSize)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(accent.title)
+                    .accessibilityAddTraits(accent == chosen ? .isSelected : [])
+                }
+            }
+            Text(chosen.title)
+                .font(Theme.small)
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 10)
+        .animation(Theme.motion, value: chosen)
     }
 }
 

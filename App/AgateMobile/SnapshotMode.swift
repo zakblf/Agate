@@ -179,7 +179,7 @@ enum SnapshotMode {
         case "motion":
             if hasAI { await showChat("chat", model) }
             for _ in 0..<2 {
-                for step in [{ model.showsChat = false }, { model.showSearch() }, { model.tab = .home },
+                for step in [{ model.showsChat = false }, { model.tab = .search }, { model.tab = .home },
                              { model.showsChat = hasAI }] {
                     try? await Task.sleep(for: .seconds(2))
                     step()

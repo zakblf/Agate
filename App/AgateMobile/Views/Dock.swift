@@ -4,7 +4,7 @@ import VaultKit
 /// The bar over every page: Home, the tabs, Chat and Search on one glass, their
 /// symbols alone, and beside it the + that makes something new. The glass is
 /// what opens: it grows into the chat's panel, and narrows to the search
-/// field, whose keys part from it. Our own rather than the system's, whose
+/// field, whose ✕ parts from it. Our own rather than the system's, whose
 /// glass can do neither. While AI is off, the others share it. As a page
 /// scrolls down, it folds to the one button picked in Settings and the +.
 struct Dock: View {
@@ -31,10 +31,12 @@ struct Dock: View {
     private static let spacing: CGFloat = 8
     /// Around the buttons, in the glass.
     private static let edge: CGFloat = 4
-    /// What a page leaves it at the bottom, and what the results leave the
-    /// search row.
+    /// What a page leaves it at the bottom.
     static let room: CGFloat = 42
-    static let searchRoom: CGFloat = Theme.buttonSize + 8
+    /// What the results leave the search row, and what it suggests.
+    static func searchRoom(suggests: Bool) -> CGFloat {
+        Theme.buttonSize + 8 + (suggests ? SearchSuggestions.height + 4 : 0)
+    }
     /// The panel, as a sheet of iOS at half its height.
     static let panelInset: CGFloat = 8
     private static let panelRadius: CGFloat = 40
@@ -42,6 +44,7 @@ struct Dock: View {
     var body: some View {
         let isChatting = model.showsChat
         let isFolded = model.dockFold.isFolded && !isChatting && model.tab == .home
+        let suggestions = isSearching ? search.suggestions(among: model.allBases, icon: model.baseIcon) : []
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let screen = proxy.size.height + insets.top + insets.bottom
@@ -55,10 +58,11 @@ struct Dock: View {
             // The whole screen: past the safe area, a taller panel would move
             // up by what it lacks there.
             ZStack(alignment: .bottom) {
-                behind(isChatting: isChatting)
-                VStack(spacing: 8) {
-                    if isSearching {
-                        SearchListPanel(search: search)
+                behind(isChatting: isChatting, keyboard: insets.bottom, suggests: !suggestions.isEmpty)
+                VStack(spacing: 4) {
+                    if !suggestions.isEmpty {
+                        SearchSuggestions(suggestions: suggestions, accept: search.accept)
+                            .transition(.opacity)
                     }
                     HStack(alignment: .bottom, spacing: Self.spacing) {
                         ZStack(alignment: .bottom) {
@@ -93,9 +97,7 @@ struct Dock: View {
                         // Folded, a disc as the +, which keeps its place.
                         .padding(.trailing, isFolded ? proxy.size.width - (Self.inset + Self.height) * 2 - Self.spacing : 0)
                         if isSearching {
-                            HStack(spacing: 8) {
-                                SearchKeys(search: search, close: closeSearch)
-                            }
+                            RoundButton(systemImage: "xmark", label: String(localized: "Close Search"), action: closeSearch)
                             .geometryGroup()
                             .transition(Self.keys)
                         } else if !isChatting {
@@ -119,7 +121,7 @@ struct Dock: View {
         .animation(motion, value: isSearching)
         .animation(motion, value: isChatting)
         .animation(motion, value: isFolded)
-        .animation(motion, value: search.shown)
+        .animation(motion, value: suggestions)
         .animation(motion, value: AISettings.shared.isOn)
         // At once: what is written in only leaves once it has faded.
         .onChange(of: isSearching) { if !isSearching { UIApplication.hideKeyboard() } }
@@ -137,7 +139,7 @@ struct Dock: View {
         insertion: .opacity.animation(late),
         removal: .opacity.animation(Theme.quick))
 
-    /// What stands beside the glass, the search row's keys or the +: out of
+    /// What stands beside the glass, the search row's ✕ or the +: out of
     /// it once it is there, and gone before it changes.
     private static let keys = AnyTransition.asymmetric(
         insertion: .offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity.animation(late)),
@@ -147,20 +149,21 @@ struct Dock: View {
 
     private var motion: Animation { reduceMotion ? Theme.quick : Theme.motion }
 
-    /// The page fades under the bar, and darkens behind the panel, which a
-    /// tap there closes.
+    /// The page fades under the bar, or the results under the search row,
+    /// and darkens behind the panel, which a tap there closes.
     @ViewBuilder
-    private func behind(isChatting: Bool) -> some View {
-        if !isSearching {
-            // Almost gone behind the bar.
-            LinearGradient(
-                stops: [.init(color: Theme.page.opacity(0), location: 0), .init(color: Theme.page.opacity(0.85), location: 0.5),
-                        .init(color: Theme.page.opacity(0.95), location: 1)],
-                startPoint: .top, endPoint: .bottom)
-                .frame(height: (Self.height + Self.inset) * 1.5)
-                .allowsHitTesting(false)
-                .transition(.opacity)
-        }
+    private func behind(isChatting: Bool, keyboard: CGFloat, suggests: Bool) -> some View {
+        // Almost gone behind the bar.
+        LinearGradient(
+            stops: [.init(color: Theme.page.opacity(0), location: 0), .init(color: Theme.page.opacity(0.85), location: 0.5),
+                    .init(color: Theme.page.opacity(0.95), location: 1)],
+            startPoint: .top, endPoint: .bottom)
+            .frame(height: isSearching ? Self.searchRoom(suggests: suggests) * 1.4 : (Self.height + Self.inset) * 1.5)
+            .padding(.bottom, isSearching ? keyboard : 0)
+            .background(alignment: .bottom) {
+                if isSearching { Theme.page.opacity(0.95).frame(height: keyboard) }
+            }
+            .allowsHitTesting(false)
         if isChatting {
             Color.black.opacity(scheme == .dark ? 0.4 : 0.2)
                 .contentShape(.rect)
