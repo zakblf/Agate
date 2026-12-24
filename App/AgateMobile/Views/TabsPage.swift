@@ -218,9 +218,12 @@ private struct TabStandIn: View {
 
     var body: some View {
         if case .note(let path) = route, let item = model.item(atPath: path) {
-            WallPageArt(item: item, prefs: HomePrefs(), isCompact: true, isCut: true) { EmptyView() }
-                .padding(.top, 28)
-                .background(Theme.card)
+            VStack(spacing: 0) {
+                // The close button's line. The gray lets the page through, so
+                // it is never laid twice.
+                Theme.card.frame(height: 28)
+                WallPageArt(item: item, prefs: HomePrefs(), isCompact: true, isCut: true) { EmptyView() }
+            }
         } else {
             Group {
                 if let base = model.base(of: route) {
