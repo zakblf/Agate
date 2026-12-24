@@ -51,11 +51,22 @@ struct RoundIcon: View {
     var isActive = false
 
     var body: some View {
-        // Liquid Glass, as the buttons of the system's toolbars, whose
-        // symbols are large.
-        Image(systemName: systemImage)
-            .font(.system(size: 17, weight: .medium))
-            .imageScale(.large)
+        // As the buttons of the system's toolbars, whose symbols are large.
+        RoundLabel(isActive: isActive) {
+            Image(systemName: systemImage)
+                .font(.system(size: 17, weight: .medium))
+                .imageScale(.large)
+        }
+    }
+}
+
+/// What a round tool button holds, on its Liquid Glass.
+struct RoundLabel<Content: View>: View {
+    var isActive = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
             .foregroundStyle(isActive ? Theme.page : Color.primary)
             .frame(width: Theme.buttonSize, height: Theme.buttonSize)
             .glassEffect(isActive ? .regular.tint(.primary).interactive() : .regular.interactive(), in: .circle)

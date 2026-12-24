@@ -1,6 +1,36 @@
 import SwiftUI
 import VaultKit
 
+/// Says how many bases there are, or how many the collection picked has.
+struct HomeBasesTitle: View {
+    @Environment(MobileModel.self) private var model
+    let collection: String?
+
+    var body: some View {
+        let count = model.homeBases(in: collection).count
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("Bases")
+                .accessibilityAddTraits(.isHeader)
+            Text("\(count)")
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(Theme.secondaryText)
+                .contentTransition(.numericText())
+                .animation(Theme.motion, value: count)
+        }
+        .padding(.horizontal, HomeLook.inset)
+    }
+}
+
+private extension MobileModel {
+    /// The bases of a collection, or all of them: the favorites first.
+    func homeBases(in collection: String?) -> [SidebarNode] {
+        guard let collection else { return favoriteBases + allBases.filter { !isFavorite($0) } }
+        let own = sidebar.first { $0.kind == .category && $0.name == collection }?.children ?? []
+        let ids = Set(own.map(\.id))
+        return favoriteBases.filter { ids.contains($0.id) } + own.filter { !isFavorite($0) }
+    }
+}
+
 /// Every base on Home, as folders: the favorites first, with a star, then
 /// the others in their order. The collections are tabs above, each with its
 /// own.
@@ -9,27 +39,22 @@ struct HomeBases: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let columns: Int
     let width: CGFloat
-    /// The collection picked, by name; nil for every base.
-    @State private var collection: String?
+    /// Not when its title is the page's.
+    let showsTitle: Bool
+    @Binding var collection: String?
     @State private var dragged: BaseDrag?
 
     var body: some View {
-        let bases = bases
+        let bases = model.homeBases(in: collection)
         let names = model.categoryNames
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("Bases")
+            if showsTitle {
+                HomeBasesTitle(collection: collection)
                     .font(HomeLook.title)
-                    .accessibilityAddTraits(.isHeader)
-                Text("\(bases.count)")
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(Theme.secondaryText)
-                    .contentTransition(.numericText())
+                    .padding(.bottom, 8)
             }
-            .padding(.horizontal, HomeLook.inset)
             if !names.isEmpty {
                 filters(names)
-                    .padding(.top, 8)
             }
             if model.allBases.isEmpty {
                 EmptyState(
@@ -55,15 +80,6 @@ struct HomeBases: View {
             // Under its new name, if it only changed that.
             collection = old.count == new.count ? new.first { !old.contains($0) } : nil
         }
-    }
-
-    private var bases: [SidebarNode] {
-        guard let collection else {
-            return model.favoriteBases + model.allBases.filter { !model.isFavorite($0) }
-        }
-        let own = model.sidebar.first { $0.kind == .category && $0.name == collection }?.children ?? []
-        let ids = Set(own.map(\.id))
-        return model.favoriteBases.filter { ids.contains($0.id) } + own.filter { !model.isFavorite($0) }
     }
 
     // MARK: Collections

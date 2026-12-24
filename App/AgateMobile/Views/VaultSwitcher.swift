@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The open vault's name as Home's title, whose menu lists the vaults to
-/// move to, makes or opens another, and locks or unlocks everything, as
-/// the Mac's. Forgetting one is in Settings.
+/// The open vault's first letter on a round button, whose menu lists the
+/// vaults to move to, makes or opens another, and locks or unlocks
+/// everything, as the Mac's, then opens Settings. Forgetting one is there.
 struct VaultSwitcher: View {
     @Environment(MobileModel.self) private var model
     @State private var picking: Picking?
@@ -46,21 +46,18 @@ struct VaultSwitcher: View {
                     LockEverythingButton()
                 }
             }
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(model.vaultName)
-                    .font(Theme.pageTitle)
-                    .foregroundStyle(Color.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Image(systemName: "chevron.down")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.secondaryText)
+            Section {
+                Button("Settings", systemImage: "gearshape") { model.showsSettings = true }
             }
-            .contentShape(.rect)
+        } label: {
+            RoundLabel {
+                Text(model.vaultName.prefix(1).uppercased())
+                    .font(.system(size: 19, weight: .semibold))
+            }
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: String(localized: "Vault: \(model.vaultName)")))
-        .accessibilityHint("Switch to another vault, or make or open one")
+        .accessibilityHint("Switch to another vault, or make or open one, or open Settings")
         .folderPicker(for: $picking, picked: picked)
         .nameCapsule(
             String(localized: "Name Your Vault"), isPresented: $showsNamePrompt, name: $newName, placeholder: String(localized: "Vault Name"),

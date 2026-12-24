@@ -39,8 +39,7 @@ extension View {
     }
 }
 
-/// Home, titled with the vault's name: the last notes in a row, then every
-/// base as a folder.
+/// Home: the last notes in a row, then every base as a folder.
 struct HomeTab: View {
     @Environment(MobileModel.self) private var model
     @Bindable var router: Router
@@ -67,40 +66,53 @@ private struct HomePage: View {
     @Environment(Router.self) private var router
     @State private var width: CGFloat = 402
     @State private var position = ScrollPosition(edge: .top)
+    /// The collection picked, by name; nil for every base.
+    @State private var collection: String?
 
     var body: some View {
         let prefs = model.homePrefs
+        // Nothing to say of a vault without notes: its bases do.
+        let showsRecent = prefs.showsRecent && (!model.recentItems.isEmpty || model.isIndexing)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // The vault's name is the page's title, and its menu moves
-                // to another vault; the bar already says Home.
-                HStack(alignment: .center, spacing: Theme.barSpacing) {
-                    VaultSwitcher()
-                    Spacer(minLength: 8)
+                // The first section's title is the page's: the bar already
+                // says Home, and the last button which vault it is.
+                HStack(spacing: Theme.barSpacing) {
+                    Group {
+                        if showsRecent {
+                            HomeRecentTitle()
+                        } else {
+                            HomeBasesTitle(collection: collection)
+                        }
+                    }
+                    .font(HomeLook.pageTitle)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
                     RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) {
                         model.options.open(.home)
                     }
-                    RoundButton(systemImage: "gearshape", label: String(localized: "Settings")) {
-                        model.showsSettings = true
-                    }
+                    VaultSwitcher()
                 }
-                .padding(.leading, HomeLook.inset)
                 .padding(.trailing, Theme.barMargin)
                 SyncIndicator()
                     .padding(.horizontal, HomeLook.inset)
                     .padding(.top, 10)
                 VStack(alignment: .leading, spacing: 26) {
-                    if prefs.showsRecent {
+                    if showsRecent {
                         HomeRecent(prefs: prefs)
                             .transition(.opacity)
                     }
-                    HomeBases(columns: prefs.folderColumns, width: width - HomeLook.inset * 2)
+                    HomeBases(
+                        columns: prefs.folderColumns, width: width - HomeLook.inset * 2, showsTitle: showsRecent,
+                        collection: $collection)
                 }
-                .padding(.top, 18)
+                .padding(.top, 10)
                 .padding(.bottom, 24)
-                // The notes take the skeleton's place in a fade.
-                .animation(Theme.motion, value: model.recentItems.isEmpty)
             }
+            // The notes take the skeleton's place in a fade.
+            .animation(Theme.motion, value: model.recentItems.isEmpty)
+            .animation(Theme.motion, value: showsRecent)
         }
         .scrollPosition($position)
         .onChange(of: router.topRequests) {
@@ -118,4 +130,6 @@ enum HomeLook {
     /// From the screen's edges to the titles, the folders and the cards.
     static let inset: CGFloat = Theme.margin + 4
     static let title = Font.title3.weight(.semibold)
+    /// The first one, beside the page's buttons.
+    static let pageTitle = Font.title2.weight(.bold)
 }

@@ -53,10 +53,32 @@ extension MobileModel {
 
 // MARK: Recent
 
-/// The last notes, side by side: their title opens them all.
+/// Opens all the recent notes.
+struct HomeRecentTitle: View {
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button {
+            router.open(.recent)
+        } label: {
+            HStack(spacing: 6) {
+                Text("Recent")
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.tertiaryText)
+            }
+            .padding(.horizontal, HomeLook.inset)
+            .frame(minHeight: Theme.buttonSize)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The last notes, side by side.
 struct HomeRecent: View {
     @Environment(MobileModel.self) private var model
-    @Environment(Router.self) private var router
     let prefs: HomePrefs
 
     static let height: CGFloat = 160
@@ -71,43 +93,21 @@ struct HomeRecent: View {
 
     var body: some View {
         let items = model.homeWallItems(.all).prefix(10)
-        // Nothing to say of a vault without notes: its bases do.
-        if !items.isEmpty || model.isIndexing {
-            VStack(alignment: .leading, spacing: 12) {
-                Button {
-                    router.open(.recent)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text("Recent")
-                            .font(HomeLook.title)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.tertiaryText)
+        if items.isEmpty {
+            HomeSkeleton(isRow: true)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    ForEach(items) { item in
+                        HomeWallCard(item: item, prefs: cardPrefs, isInRow: true)
                     }
-                    .padding(.horizontal, HomeLook.inset)
-                    .padding(.vertical, 10)
-                    .contentShape(.rect)
-                    .padding(.vertical, -10)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(.isHeader)
-                if items.isEmpty {
-                    HomeSkeleton(isRow: true)
-                } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 12) {
-                            ForEach(items) { item in
-                                HomeWallCard(item: item, prefs: cardPrefs, isInRow: true)
-                            }
-                        }
-                        .padding(.horizontal, HomeLook.inset)
-                    }
-                    .scrollClipDisabled()
-                    .frame(height: Self.height)
-                    .animation(Theme.motion, value: items.map(\.id))
-                    .animation(Theme.motion, value: prefs)
-                }
+                .padding(.horizontal, HomeLook.inset)
             }
+            .scrollClipDisabled()
+            .frame(height: Self.height)
+            .animation(Theme.motion, value: items.map(\.id))
+            .animation(Theme.motion, value: prefs)
         }
     }
 
