@@ -370,11 +370,11 @@ private struct NoteEditor: View {
         44 + (banner == nil ? 0 : max(Self.bannerHeight - topInset, 0) + 8)
     }
 
-    /// The picture across the top, from the base's Image field; none in a
-    /// locked base, whose pictures are sealed.
+    /// The picture across the top, from the base's Image field; none for a
+    /// note sealed whole, as on a card.
     private var banner: NoteBannerSource? {
         let folder = document.url.deletingLastPathComponent()
-        guard folder.pathExtension != VaultLayout.lockedBaseExtension else { return nil }
+        guard document.url.pathExtension != VaultLayout.lockedNoteExtension else { return nil }
         return NoteBannerSource(document.note.frontmatter, config: config, failed: failedBanner) {
             model.imageURL(for: $0, in: folder)
         }
@@ -387,6 +387,8 @@ private struct NoteEditor: View {
     }
 
     var body: some View {
+        // Worked out here, not at each step of the scroll.
+        let titleBottom = self.titleBottom
         Group {
             if document.isSealed {
                 // Locked: its title and properties show and change as

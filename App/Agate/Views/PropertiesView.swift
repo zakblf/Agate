@@ -35,7 +35,7 @@ struct PropertiesView: View {
 
     /// Whether the base's notes show the field as their banner.
     private func isBanner(_ id: String) -> Binding<Bool>? {
-        guard let base, !item.isInLockedBase else { return nil }
+        guard let base, !item.isSealedWhole else { return nil }
         return Binding {
             base.config?.bannerField == id
         } set: { isOn in

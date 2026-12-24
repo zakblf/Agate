@@ -267,10 +267,10 @@ struct NoteDetailView: View {
         var bannerHeight: CGFloat
     }
 
-    /// The picture across the top, from the base's Image field; none in a
-    /// locked base, whose pictures are sealed.
+    /// The picture across the top, from the base's Image field; none for
+    /// a note sealed whole, as on a card.
     private func banner(_ document: NoteDocument, _ note: BaseItem) -> NoteBannerSource? {
-        guard !note.isInLockedBase else { return nil }
+        guard !note.isSealedWhole else { return nil }
         return NoteBannerSource(document.note.frontmatter, config: model.base(of: note)?.config, failed: failedBanner) {
             model.imageURL(for: $0, in: note.url.deletingLastPathComponent())
         }
