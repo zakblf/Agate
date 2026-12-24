@@ -32,34 +32,6 @@ struct CoverImage: View {
     }
 }
 
-/// The image of a note in a List, whole at its own proportions; nothing
-/// until it is decoded, or when it cannot be shown.
-struct LineImage: View {
-    let url: URL
-    @State private var image: UIImage?
-    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
-    /// The most room it takes, and its pixels.
-    private static let box = CGSize(width: 84, height: 66)
-    private static let maxPixel = 260
-
-    var body: some View {
-        ZStack {
-            if let image = image ?? CoverCache.shared.cached(url, maxPixel: Self.maxPixel) {
-                let size = CoverFormat.originalSize(of: image.size, in: Self.box)
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size.width, height: size.height)
-                    .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
-            }
-        }
-        .accessibilityHidden(true)
-        .task(id: "\(loadsWebImages)|\(url.absoluteString)") {
-            image = await CoverCache.shared.load(url, maxPixel: Self.maxPixel)
-        }
-    }
-}
-
 /// A card's cover across its width, at the view's proportions or, shown
 /// whole (the Original format), at the picture's own once it is decoded.
 struct CardCover: View {

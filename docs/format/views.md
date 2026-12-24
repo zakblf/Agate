@@ -44,7 +44,7 @@ Older builds wrote `"kanban"` and `"checklist"` as types; Agate reads them as a 
 | `groupBy` | all | A field's id: a board's columns, or sections. |
 | `checkbox` | List | The Checkbox field that makes it a checklist. |
 | `hideChecked` | Checklist | `true` hides checked notes instead of listing them last. |
-| `cover` | Cards, List | The Image field shown at the top of each card, or at the end of each line. |
+| `cover` | Cards | The Image field shown at the top of each card. |
 | `coverFormat` | Cards | `landscape`, `square`, `portrait`, or `original` (each picture's own shape). |
 | `coverRatio` | Cards | A cover's height for each point of width, 0.3 to 1, when there is no `coverFormat`. |
 | `cardsPerRow` | Cards | Columns of cards, 1 to 10. Default 4. |

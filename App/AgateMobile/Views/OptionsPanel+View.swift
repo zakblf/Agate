@@ -94,7 +94,6 @@ struct LayoutPage: View {
                 change { $0.showsTotals = isOn ? true : nil }
             })
         case .list, .checklist:
-            choiceLine(.cover, title: String(localized: "Image"))
             choiceLine(.checkbox, title: ViewChoice.checkbox.title)
             if view.layout == .checklist {
                 PanelToggleLine(symbol: "eye.slash", title: String(localized: "Hide Checked"), isOn: Binding {
