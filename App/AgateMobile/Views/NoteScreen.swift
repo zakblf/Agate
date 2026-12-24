@@ -576,8 +576,8 @@ private struct BannerHeader: View {
     }
 }
 
-/// The top of a note, above its text: its title, its base, then its
-/// properties, unless they are folded or it is in no base.
+/// The top of a note, above its text: its title, then its base and its
+/// properties, unless they are folded, or its base alone when it is in none.
 private struct NoteHeader: View {
     @Environment(MobileModel.self) private var model
     @Bindable var document: NoteDocument
@@ -593,53 +593,104 @@ private struct NoteHeader: View {
     @FocusState private var titleFocused: Bool
 
     private var isInNoBase: Bool { model.isInNoBase(path) }
+    /// A note in no base always shows where to give it one.
+    private var showsRows: Bool { showsProperties || isInNoBase }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TextField("Title", text: $title, axis: .vertical)
-                .font(.title.weight(.semibold))
-                .focused($titleFocused)
-                .submitLabel(.done)
-                .onSubmit(commit)
-                .onChange(of: isNew, initial: true) { _, isNew in
-                    if isNew { titleFocused = true }
-                }
-                .onChange(of: titleFocused) { _, focused in
-                    if !focused { commit() }
-                }
-                .onChange(of: title) { _, newValue in
-                    if titleFocused, !document.isLocked { model.typedTitle = (document.url, newValue) }
-                    // A Return in the vertical field ends the title.
-                    if newValue.contains("\n") {
-                        title = newValue.replacingOccurrences(of: "\n", with: "")
-                        titleFocused = false
+            HStack(alignment: .top, spacing: 8) {
+                TextField("Title", text: $title, axis: .vertical)
+                    .font(.title.weight(.semibold))
+                    .focused($titleFocused)
+                    .submitLabel(.done)
+                    .onSubmit(commit)
+                    .onChange(of: isNew, initial: true) { _, isNew in
+                        if isNew { titleFocused = true }
                     }
-                }
-                .padding(.horizontal, Theme.margin)
-                .padding(.top, banner == nil ? 4 : 16)
+                    .onChange(of: titleFocused) { _, focused in
+                        if !focused { commit() }
+                    }
+                    .onChange(of: title) { _, newValue in
+                        if titleFocused, !document.isLocked { model.typedTitle = (document.url, newValue) }
+                        // A Return in the vertical field ends the title.
+                        if newValue.contains("\n") {
+                            title = newValue.replacingOccurrences(of: "\n", with: "")
+                            titleFocused = false
+                        }
+                    }
+                if !isInNoBase { PropertiesFold(isOn: $showsProperties) }
+            }
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, banner == nil ? 4 : 16)
 
             HStack(spacing: 6) {
                 if document.lockID != nil {
                     Label("Encrypted", systemImage: document.isSealed ? "lock.fill" : "lock.open")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Theme.secondaryText)
+                    if !showsRows {
+                        Text("·").foregroundStyle(Theme.tertiaryText)
+                    }
                 }
+                // Its own row says it while the properties show.
+                if !showsRows { BaseCaption(path: path) }
                 BacklinksMenu(path: path, title: document.title)
             }
             .padding(.horizontal, Theme.margin)
             .padding(.top, 6)
 
-            VStack(alignment: .leading, spacing: 0) {
-                BaseRow(path: path, showsOthers: isInNoBase ? nil : $showsProperties, choose: chooseBase)
-                if showsProperties, !isInNoBase {
+            if showsRows {
+                VStack(alignment: .leading, spacing: 0) {
+                    BaseRow(path: path, choose: chooseBase)
                     PropertiesEditor(document: document, config: config, maxHeight: nil, path: path, banner: banner)
                 }
+                .padding(.horizontal, Theme.margin)
+                .padding(.top, 6)
             }
-            .padding(.horizontal, Theme.margin)
-            .padding(.top, 6)
         }
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The chevron at the end of the title: it shows or folds the properties.
+/// They show or go at once, nothing sliding as they show; as they go, the
+/// text slides up into the room. Animated here, the rows and the line under
+/// them would slide inside the header.
+private struct PropertiesFold: View {
+    @Binding var isOn: Bool
+    /// The title's first line, which it is centered on.
+    @ScaledMetric(relativeTo: .title) private var line: CGFloat = 34
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .rotationEffect(.degrees(isOn ? 0 : -90))
+                .animation(Theme.motion, value: isOn)
+                .frame(width: 44, height: line)
+                .contentShape(Rectangle().inset(by: -5))
+        }
+        .buttonStyle(StillButtonStyle())
+        // Over the arrow of a link, further down.
+        .padding(.trailing, -8)
+        .accessibilityLabel(isOn ? String(localized: "Hide Properties") : String(localized: "Show Properties"))
+    }
+}
+
+/// The base a note or a file is in, under its title while the row that
+/// says it is folded.
+private struct BaseCaption: View {
+    @Environment(MobileModel.self) private var model
+    let path: String
+
+    var body: some View {
+        Text(model.baseName(ofItemAt: path))
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Theme.secondaryText)
     }
 }
 
@@ -660,28 +711,28 @@ private struct FileHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(item.title)
-                    .font(.title.weight(.semibold))
-                    .lineLimit(3)
-                KindMark(item: item)
+            HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(item.title)
+                        .font(.title.weight(.semibold))
+                        .lineLimit(3)
+                    KindMark(item: item)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if hasProperties { PropertiesFold(isOn: $showsProperties) }
             }
             .padding(.horizontal, Theme.margin)
             .padding(.top, 4)
 
-            if hasProperties {
+            if hasProperties, showsProperties {
                 VStack(alignment: .leading, spacing: 0) {
-                    BaseRow(path: path, showsOthers: $showsProperties) { base in Task { await model.move(item, to: base) } }
-                    if showsProperties {
-                        FileProperties(item: item, config: config, maxHeight: maxHeight)
-                    }
+                    BaseRow(path: path) { base in Task { await model.move(item, to: base) } }
+                    FileProperties(item: item, config: config, maxHeight: maxHeight)
                 }
                 .padding(.horizontal, Theme.margin)
                 .padding(.top, 12)
             } else {
-                Text(model.baseName(ofItemAt: path))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.secondaryText)
+                BaseCaption(path: path)
                     .padding(.horizontal, Theme.margin)
                     .padding(.top, 6)
             }
@@ -693,7 +744,8 @@ private struct FileHeader: View {
 }
 
 /// The notes that link to this one, as on the Mac: a count under the
-/// title, whose menu opens them. Nothing shows without any.
+/// title, beside the base's name if it shows, whose menu opens them.
+/// Nothing shows without any.
 private struct BacklinksMenu: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router

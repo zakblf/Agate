@@ -21,12 +21,14 @@ struct Dock: View {
     @State private var pull: CGFloat = 0
     @Namespace private var shapes
 
-    /// The system's bar: its height, and its distance to the screen's edges.
-    private static let height: CGFloat = 60
-    private static let inset: CGFloat = 21
+    /// The bar's height, less than the system's tab bar, which has names
+    /// under its symbols; and its distance to the screen's edges, where its
+    /// round ends follow the corners.
+    private static let height: CGFloat = 48
+    private static let inset: CGFloat = 26
     /// What a page leaves it at the bottom, and what the results leave the
     /// search row.
-    static let room: CGFloat = 49
+    static let room: CGFloat = 42
     static let searchRoom: CGFloat = Theme.buttonSize + 8
     /// The panel, as a sheet of iOS at half its height.
     static let panelInset: CGFloat = 8
@@ -143,7 +145,7 @@ struct Dock: View {
                 stops: [.init(color: Theme.page.opacity(0), location: 0), .init(color: Theme.page.opacity(0.85), location: 0.5),
                         .init(color: Theme.page.opacity(0.95), location: 1)],
                 startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.height * 2)
+                .frame(height: (Self.height + Self.inset) * 1.5)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
@@ -195,7 +197,7 @@ struct Dock: View {
         Button(action: action) {
             // Filled where it is, as in iOS's bars.
             Image(systemName: isOn ? lit ?? symbol : symbol)
-                .font(.system(size: 21, weight: .medium))
+                .font(.system(size: 20, weight: .medium))
                 // The magnifier goes to the head of the field, the sparkles
                 // to the stone.
                 .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
@@ -295,7 +297,7 @@ private struct NewButton: View {
 
     private var glass: some View {
         Image(systemName: "plus")
-            .font(.system(size: 23, weight: .medium))
+            .font(.system(size: 21, weight: .medium))
             .foregroundStyle(Theme.onAccent)
             .frame(width: size, height: size)
             .glassEffect(.regular.tint(Theme.accent).interactive(), in: .circle)

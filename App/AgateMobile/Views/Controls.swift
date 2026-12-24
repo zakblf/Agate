@@ -24,7 +24,7 @@ struct ChosenCapsule: View {
 
 
 /// A button that does not change as it is pressed: what it does shows at
-/// once, as the properties opening under a note's base.
+/// once, as the properties opening under a note's title.
 struct StillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
