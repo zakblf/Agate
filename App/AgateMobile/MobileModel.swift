@@ -249,6 +249,7 @@ final class MobileModel {
     }
 
     func closeVault() {
+        savePages()
         flushDocuments()
         relock()
         monitor?.stop()
@@ -333,6 +334,7 @@ final class MobileModel {
 
     func enterBackground() {
         wasInBackground = true
+        savePages()
         // A suspended app's presenter would hold up other apps' writes:
         // it comes back with the app, which then reads everything again.
         presenter?.stop()

@@ -189,7 +189,11 @@ private struct MainTabs: View {
             await follow(isSearch, $keepsResults)
             if !isSearch, !Task.isCancelled { pages.veil = nil }
         }
-        .onChange(of: pages.saved) { model.savePages() }
+        // Once the page has slid in, which writing them would hold up.
+        .task(id: pages.saved) {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { model.savePages() }
+        }
         .onChange(of: model.moves.count) { model.savePages() }
         // They were drawn in the other appearance.
         .onChange(of: scheme) {
