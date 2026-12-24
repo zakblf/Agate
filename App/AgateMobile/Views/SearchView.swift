@@ -58,7 +58,7 @@ struct SearchTab: View {
             let recent = model.recentItems
             let pictures = showsPictures ? Array(recent.filter(\.isPicture).prefix(9)) : []
             let notes = showsNotes ? Array(recent.filter { !$0.isPicture }.prefix(6)) : []
-            let bases = scope == .bases ? Array(model.allBases.filter { $0.kind == .base }.prefix(20)) : []
+            let bases = scope == .bases ? Array(model.allBases.filter(\.isBase).prefix(20)) : []
             VStack(alignment: .leading, spacing: 16) {
                 if !pictures.isEmpty { pictureGrid(pictures) }
                 if !notes.isEmpty { section(String(localized: "Recent"), notes) }
@@ -92,9 +92,7 @@ struct SearchTab: View {
 
     /// Pictures as thumbnails at their own shape, three to a row.
     private func pictureGrid(_ items: [BaseItem]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(String(localized: "Pictures"))
-                .padding(.horizontal, 4)
+        group(String(localized: "Pictures")) {
             MasonryLayout(columns: 3, spacing: 8) {
                 ForEach(items) { item in
                     Button {
@@ -107,7 +105,6 @@ struct SearchTab: View {
                 }
             }
             .padding(8)
-            .glassEffect(.regular, in: .rect(cornerRadius: Theme.groupRadius, style: .continuous))
         }
     }
 
@@ -120,64 +117,43 @@ struct SearchTab: View {
             .filter { !$0.hasPrefix("#") && !$0.lowercased().hasPrefix("in:") }
         guard !words.isEmpty else { return [] }
         return Array(model.allBases.filter { node in
-            guard node.kind == .base else { return false }
+            guard node.isBase else { return false }
             let name = model.displayName(node)
             return words.allSatisfy { name.localizedStandardContains($0) }
         }.prefix(scope == .bases ? 20 : 4))
     }
 
     private func basesSection(_ bases: [SidebarNode]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(String(localized: "Bases"))
-                .padding(.horizontal, 4)
+        group(String(localized: "Bases")) {
             VStack(spacing: 0) {
                 ForEach(bases) { node in
                     Button {
                         model.open(.base(node.id))
                     } label: {
                         HStack(spacing: 12) {
-                            if model.canOpen(node) {
-                                BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 17)
-                                    .frame(width: 22)
-                            } else {
-                                Image(systemName: "lock.fill")
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.secondaryText)
-                                    .frame(width: 22)
-                            }
+                            BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 17)
+                                .frame(width: 22)
                             Text(model.displayName(node))
                                 .font(.subheadline.weight(.semibold))
                                 .nameLines()
                             Spacer(minLength: 8)
-                            if model.canOpen(node) {
-                                Text("\(model.noteCount(of: node))")
-                                    .font(.footnote.monospacedDigit())
-                                    .foregroundStyle(Theme.tertiaryText)
-                            }
+                            Text("\(model.noteCount(of: node))")
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(Theme.tertiaryText)
                         }
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .overlay(alignment: .top) {
-                        if node.id != bases.first?.id {
-                            Rectangle()
-                                .fill(Theme.border)
-                                .frame(height: Theme.hairline)
-                                .padding(.horizontal, 12)
-                        }
-                    }
+                    .overlay(alignment: .top) { if node.id != bases.first?.id { line } }
                 }
             }
-            .glassEffect(.regular, in: .rect(cornerRadius: Theme.groupRadius, style: .continuous))
         }
     }
 
     private func section(_ title: String, _ items: [BaseItem], showsCover: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(title)
-                .padding(.horizontal, 4)
+        group(title) {
             LazyVStack(spacing: 0) {
                 ForEach(items) { item in
                     Button {
@@ -187,18 +163,28 @@ struct SearchTab: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu { ItemActionButtons(item: item) }
-                    .overlay(alignment: .top) {
-                        if item.id != items.first?.id {
-                            Rectangle()
-                                .fill(Theme.border)
-                                .frame(height: Theme.hairline)
-                                .padding(.horizontal, 12)
-                        }
-                    }
+                    .overlay(alignment: .top) { if item.id != items.first?.id { line } }
                 }
             }
-            .glassEffect(.regular, in: .rect(cornerRadius: Theme.groupRadius, style: .continuous))
         }
+    }
+
+    /// Results on one panel of glass, under their title.
+    private func group(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(title)
+                .padding(.horizontal, 4)
+            content()
+                .glassEffect(.regular, in: .rect(cornerRadius: Theme.groupRadius, style: .continuous))
+        }
+    }
+
+    /// Between two rows.
+    private var line: some View {
+        Rectangle()
+            .fill(Theme.border)
+            .frame(height: Theme.hairline)
+            .padding(.horizontal, 12)
     }
 
     /// The note's cover, as its base's first view with covers shows it.
