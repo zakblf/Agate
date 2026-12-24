@@ -61,7 +61,7 @@ struct NoteBanner: View {
         ZStack {
             if let image {
                 let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                BannerPicture(image: image, fills: fills)
+                BannerPicture(image: image, height: height, fills: fills)
                     .clipShape(shape)
                     // Parts a white cover from a white page.
                     .overlay { shape.strokeBorder(Theme.border, lineWidth: 0.5) }
@@ -126,6 +126,7 @@ struct NoteBanner: View {
 /// it, whole otherwise.
 private struct BannerPicture: View {
     let image: PlatformImage
+    let height: CGFloat
     let fills: Bool
 
     var body: some View {
@@ -134,11 +135,18 @@ private struct BannerPicture: View {
         #else
         let picture = Image(uiImage: image).resizable()
         #endif
-        if !fills, image.size.height >= image.size.width {
+        let isTall = image.size.height >= image.size.width
+        if isTall, !fills {
             picture.scaledToFit()
         } else {
             Color.clear
-                .overlay { picture.scaledToFill() }
+                .overlay(alignment: .top) {
+                    picture
+                        .scaledToFill()
+                        // A tall one is cut more at its foot: a face is
+                        // rarely at its middle.
+                        .alignmentGuide(.top) { ($0.height - height) * (isTall ? 0.3 : 0.5) }
+                }
                 .clipped()
         }
     }
