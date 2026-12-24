@@ -4,10 +4,12 @@ import VaultKit
 /// The first property of a note, a PDF or an image: the base it is in, or
 /// Choose for a file put at the top of the vault outside Agate. A tap lists
 /// the bases it can go to; its page stays open as it moves, and that base's
-/// fields come under this row.
+/// fields come under this row, which its chevron folds.
 struct BaseRow: View {
     @Environment(MobileModel.self) private var model
     let path: String
+    /// Whether the properties under it show; nil when there are none.
+    let showsProperties: Binding<Bool>?
     let choose: (SidebarNode) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     /// As the names of the properties under it (`PropertyRows`).
@@ -41,6 +43,7 @@ struct BaseRow: View {
                         }
                     } label: {
                         name(of: base)
+                            .padding(.trailing, showsProperties == nil ? 0 : PropertiesFold.width)
                             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                             .contentShape(.rect)
                     }
@@ -53,6 +56,10 @@ struct BaseRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.subheadline)
+        // Beside the name at the largest text sizes too.
+        .overlay(alignment: isStacked ? .topTrailing : .trailing) {
+            if let showsProperties { PropertiesFold(isOn: showsProperties) }
+        }
         .padding(.vertical, isStacked ? 8 : 0)
         .frame(minHeight: 36)
     }
@@ -67,5 +74,32 @@ struct BaseRow: View {
         } else {
             Text("Choose").foregroundStyle(Theme.tertiaryText)
         }
+    }
+}
+
+/// The chevron at the end of the base's row: it shows or folds the
+/// properties under it. They show or go at once, nothing sliding as they
+/// show; as they go, the text slides up into the room. Animated here, the
+/// rows and the line under them would slide inside the header.
+private struct PropertiesFold: View {
+    @Binding var isOn: Bool
+
+    static let width: CGFloat = 44
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .rotationEffect(.degrees(isOn ? 0 : -90))
+                .animation(Theme.motion, value: isOn)
+                .frame(width: 14)
+                .frame(width: Self.width, height: 36, alignment: .trailing)
+                .contentShape(.rect)
+        }
+        .buttonStyle(StillButtonStyle())
+        .accessibilityLabel(isOn ? String(localized: "Hide Properties") : String(localized: "Show Properties"))
     }
 }

@@ -208,6 +208,7 @@ public enum VaultConverter {
             try FileIO.createDirectory(assets)
             let target = uniqueURL(in: assets, name: source.lastPathComponent)
             try FileManager.default.copyItem(at: source, to: target)
+            FileIO.copyDates(from: source, to: target)
             report.attachments += 1
             advance()
             placed[media] = (folder, target.lastPathComponent)
@@ -241,13 +242,17 @@ public enum VaultConverter {
                     } else {
                         try FileManager.default.copyItem(at: note.url, to: target)
                     }
+                    // It is as old as its source, not as the import.
+                    FileIO.copyDates(from: note.url, to: target)
                     titles[note.title.lowercased(), default: 0] += 1
                     report.notes += 1
                     advance()
                 }
                 for media in base.media where !referenced.contains(media) {
                     guard let source = analysis.mediaURL(media) else { continue }
-                    try FileManager.default.copyItem(at: source, to: uniqueURL(in: folder, name: source.lastPathComponent))
+                    let target = uniqueURL(in: folder, name: source.lastPathComponent)
+                    try FileManager.default.copyItem(at: source, to: target)
+                    FileIO.copyDates(from: source, to: target)
                     report.files += 1
                     advance()
                 }

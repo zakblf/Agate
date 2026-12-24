@@ -207,7 +207,7 @@ extension Locker {
                 try FileIO.createDirectory(folder)
                 let url = sealer.newLockedURL(in: folder)
                 try sealer.writePayload(payload, to: url)
-                Self.copyDates(from: source, to: url)
+                FileIO.copyDates(from: source, to: url)
                 return url.lastPathComponent
             }
             let basePath = base.standardizedFileURL.path

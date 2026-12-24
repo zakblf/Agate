@@ -1,7 +1,7 @@
 import SwiftUI
 import VaultKit
 
-/// The bar over every page: Home, the tabs, Search and Chat on one glass, their
+/// The bar over every page: Home, the tabs, Chat and Search on one glass, their
 /// symbols alone, and beside it the + that makes something new. The glass is
 /// what opens: it grows into the chat's panel, and narrows to the search
 /// field, whose keys part from it. Our own rather than the system's, whose

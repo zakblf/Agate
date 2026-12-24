@@ -639,6 +639,7 @@ public final class VaultStore: Sendable {
         let title = (try? Self.sanitize(file.deletingPathExtension().lastPathComponent)) ?? L10n.untitled
         let destination = uniqueFileURL(in: base, title: title, extension: ext)
         try FileIO.write(data, to: destination)
+        FileIO.copyDates(from: file, to: destination)
         return destination
     }
 

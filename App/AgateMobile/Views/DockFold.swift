@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What the bar holds.
 enum DockItem: String, CaseIterable {
-    case home, tabs, search, chat
+    case home, tabs, chat, search
 
     /// Those on the bar now: no chat while AI is off.
     @MainActor static var shown: [DockItem] {

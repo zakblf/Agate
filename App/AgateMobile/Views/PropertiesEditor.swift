@@ -32,7 +32,7 @@ struct PropertiesEditor: View {
         let config = config ?? BaseConfig()
         return config.noteProperties
             .filter { $0 != banner && (item != nil || !BaseConfig.noteDates.contains($0)) }
-            .map { ViewEngine.field($0, in: config) }
+            .map { config.noteField($0) }
     }
 
     /// Those the note hides, shown at a tap under the others.
@@ -60,6 +60,18 @@ struct PropertiesEditor: View {
             foldsEmpty: true,
             isFlat: true)
         .environment(\.imageFieldBase, imageBase)
+        .environment(\.showAsBanner, showAsBanner)
+    }
+
+    /// Shows an Image field across the top of the base's notes: none for a
+    /// value the base has no field for.
+    private var showAsBanner: ((String) -> Void)? {
+        guard let path, let config, imageBase != nil else { return nil }
+        let pictures = Set(config.pictureFields.map(\.id))
+        return { id in
+            guard pictures.contains(id) else { return }
+            Task { await model.updateNoteProperties(forItemAt: path) { $0.showAsBanner(id) } }
+        }
     }
 
     /// When the note was modified or made, shown and never typed.
@@ -192,7 +204,7 @@ struct FieldsOrderSheet: View {
     /// an Image field.
     @ViewBuilder
     private func bannerSection(_ config: BaseConfig) -> some View {
-        let images = config.fields.filter { $0.type == .image && !$0.isHidden }
+        let images = config.pictureFields.filter { !$0.isHidden }
         if !images.isEmpty {
             Section {
                 Picker("Banner", selection: Binding(

@@ -736,8 +736,32 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     /// picked, or the first; none when it is hidden or turned off.
     public var bannerField: String? {
         guard banner != Self.noBanner else { return nil }
-        let images = fields.filter { $0.type == .image && !$0.isHidden }
-        return (images.first { $0.id == banner } ?? images.first)?.id
+        let pictures = pictureFields.filter { !$0.isHidden }
+        return (pictures.first { $0.id == banner } ?? pictures.first)?.id
+    }
+
+    /// The fields that hold a picture: the Image ones, and a link or a text
+    /// a view takes its covers from, as many vaults keep them. Those are
+    /// Image fields too in a note.
+    public var pictureFields: [FieldDefinition] {
+        let covers = Set(views.compactMap(\.cover))
+        return fields.filter { $0.type == .image || covers.contains($0.id) }.map { field in
+            var field = field
+            field.type = .image
+            return field
+        }
+    }
+
+    /// A property as the base's notes show it.
+    public func noteField(_ id: String) -> FieldDefinition {
+        pictureFields.first { $0.id == id } ?? ViewEngine.field(id, in: self)
+    }
+
+    /// Shows a picture across the top of the base's notes: hidden from them,
+    /// it comes back.
+    public mutating func showAsBanner(_ id: String) {
+        banner = id
+        setHidden(false, id)
     }
 
     /// The icon picked for the base, or the one it shows without it.

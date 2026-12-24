@@ -126,6 +126,26 @@ import Testing
         #expect(config.category(ofBase: "SciFi") == "Books")
     }
 
+    @Test func whatIsImportedKeepsItsDates() throws {
+        let folder = try TemporaryFolder()
+        let source = try makeObsidianVault(in: folder)
+        let created = Date(timeIntervalSince1970: 1_600_000_000), modified = Date(timeIntervalSince1970: 1_650_000_000)
+        // A note rewritten on the way, one copied as it is, a picture.
+        let files = ["Books/Dune.md": "Books/Dune.md", "Books/Notes.md": "Books/Notes.md", "Attachments/dune.jpg": "Books/.assets/dune.jpg"]
+        for path in files.keys {
+            try FileManager.default.setAttributes(
+                [.creationDate: created, .modificationDate: modified], ofItemAtPath: source.appendingPathComponent(path).path)
+        }
+        let store = try VaultStore.create(at: folder.url.appendingPathComponent("Agate Vault"))
+        _ = try VaultConverter.convert(source, into: store)
+
+        for path in files.values {
+            let kept = try FileManager.default.attributesOfItem(atPath: store.root.appendingPathComponent(path).path)
+            #expect(kept[.creationDate] as? Date == created)
+            #expect(kept[.modificationDate] as? Date == modified)
+        }
+    }
+
     @Test func aListOfOneValueKeepsAllItSays() {
         func single(_ text: String) -> PropertyValue? { VaultImporter.single(.list([text])) }
         #expect(single("4") == .number(4) && single("-2.5") == .number(-2.5) && single("0") == .number(0) && single("0.5") == .number(0.5))

@@ -57,6 +57,35 @@ import Testing
         #expect(BaseConfig().bannerField == nil)
     }
 
+    @Test func aLinkAViewTakesItsCoversFromIsAPicture() {
+        var config = BaseConfig(fields: [
+            FieldDefinition(id: "source", name: "Source", type: .url),
+            FieldDefinition(id: "cover", name: "Cover", type: .url),
+        ])
+        #expect(config.bannerField == nil)
+        #expect(config.noteField("cover").type == .url)
+        config.views.append(ViewConfig(id: "cards", name: "Cards", type: .cards, cover: "cover"))
+        #expect(config.bannerField == "cover")
+        #expect(config.noteField("cover").type == .image)
+        #expect(config.noteField("source").type == .url)
+        // Asked for, it shows even if the notes hid it.
+        config.banner = BaseConfig.noBanner
+        config.setHidden(true, "cover")
+        config.showAsBanner("cover")
+        #expect(config.bannerField == "cover")
+    }
+
+    @Test func picturesAreImportedAsImages() {
+        func type(_ key: String, _ value: String) -> FieldType? {
+            VaultImporter.inferFields(from: [NoteCodec.decode("---\n\(key): \"\(value)\"\n---\nText")]).first?.type
+        }
+        #expect(type("photo", "[[dune.jpg]]") == .image)
+        #expect(type("photo", "https://example.com/dune.png?size=2") == .image)
+        #expect(type("cover", "https://example.com/dune") == .image)
+        #expect(type("source", "https://example.com/dune") == .url)
+        #expect(type("author", "[[Frank Herbert]]") == .link)
+    }
+
     @Test func aNewFieldGetsAFreeIdAndOnlyWhatItsTypeUses() throws {
         let config = BaseConfig(fields: [FieldDefinition(id: "status", name: "Status", type: .text)])
         let field = try #require(config.newField(named: "  Status ", type: .rating, options: ["a"]))

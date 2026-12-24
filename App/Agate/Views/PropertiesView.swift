@@ -39,7 +39,9 @@ struct PropertiesView: View {
         return Binding {
             base.config?.bannerField == id
         } set: { isOn in
-            model.updateConfig(of: base) { $0.banner = isOn ? id : BaseConfig.noBanner }
+            model.updateConfig(of: base) { config in
+                if isOn { config.showAsBanner(id) } else { config.banner = BaseConfig.noBanner }
+            }
         }
     }
 
@@ -119,7 +121,7 @@ private struct PropertiesBlock<Editor: View>: View {
         // An empty field has nothing to hide: hidden or not, it waits
         // with the others under the rows.
         let empty = ids.filter { id in
-            !BaseConfig.noteDates.contains(id) && !added.contains(id) && isEmpty(ViewEngine.field(id, in: config))
+            !BaseConfig.noteDates.contains(id) && !added.contains(id) && isEmpty(config.noteField(id))
         }
         let hidden = ids.filter { config.isHidden($0) && !empty.contains($0) && !added.contains($0) }
         let rows = ids.filter { id in
@@ -130,7 +132,7 @@ private struct PropertiesBlock<Editor: View>: View {
                 if BaseConfig.noteDates.contains(id) {
                     DateValue(date: id == "created" ? item.created : item.modified)
                 } else {
-                    editor(ViewEngine.field(id, in: config), added.last == id)
+                    editor(config.noteField(id), added.last == id)
                 }
             }
             ForEach(extraFields) { field in
@@ -140,7 +142,7 @@ private struct PropertiesBlock<Editor: View>: View {
                 }
             }
             if !empty.isEmpty {
-                EmptyFields(fields: empty.map { ViewEngine.field($0, in: config) }) { id in
+                EmptyFields(fields: empty.map { config.noteField($0) }) { id in
                     withAnimation(Theme.motion) { added.append(id) }
                 }
             }
@@ -261,7 +263,7 @@ private struct PropertyRows<Value: View>: View {
         let isDragged = draggedID == id
         let isHidden = config.isHidden(id)
         return HStack(spacing: 12) {
-            FieldName(ViewEngine.field(id, in: config))
+            FieldName(config.noteField(id))
                 .contentShape(.rect)
                 // In the window's space: the row moves under the pointer.
                 .gesture(
