@@ -121,7 +121,9 @@ private struct HomePage: View {
         .background(Theme.page)
         // The page's own width, not the folders', which follow it.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        // A new page is first laid out with no width: folders drawn at that
+        // size are a few pixels wide, and could stay blurry.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
     }
 }
 
