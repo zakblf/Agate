@@ -116,7 +116,7 @@ struct HomeBases: View {
         let count = typeSize.isAccessibilitySize ? 2 : columns
         let gap: CGFloat = count > 2 ? 10 : 14
         let folder = max((width - gap * CGFloat(count - 1)) / CGFloat(count), 1)
-        // All of them drawn as Home opens: a lazy grid would draw each as it
+        // All of them made as Home opens: a lazy grid would make each as it
         // scrolls in, and the scroll would wait for it.
         return RowsLayout(columns: count, spacing: gap, rowSpacing: 20) {
             ForEach(bases) { node in
@@ -271,15 +271,12 @@ private struct HomeFolderLabel: View {
         let scale = width / size.width
         VStack(alignment: .leading, spacing: 6) {
             HomeFolderArt(
-                count: isOpen ? String(model.noteCount(of: node)) : nil, isOpen: isPressed && !reduceMotion,
-                cards: isOpen ? model.homeLastNotes(node).map { .init(id: $0.id, title: $0.title, cover: model.homeCoverURL($0)) } : []
+                folder: FolderContent(
+                    base: node.url, count: isOpen ? String(model.noteCount(of: node)) : nil,
+                    cards: isOpen ? model.homeLastNotes(node).map { .init(id: $0.id, title: $0.title, cover: model.homeCoverURL($0)) } : []),
+                scale: scale, isPressed: isPressed && !reduceMotion
             )
-            .equatable()
-            .animation(reduceMotion ? nil : FolderMetrics.spring, value: isPressed)
-            // Its front, turned in 3D, is a little wider than the folder.
-            .padding(.horizontal, 8)
-            .flattened()
-            .padding(.horizontal, -8)
+            .padding(.horizontal, -FolderContent.overhang)
             // No gap over the back's tab; as wide as its column.
             .padding(.top, -FolderMetrics.topInset)
             .scaleEffect(scale, anchor: .topLeading)
@@ -301,52 +298,6 @@ private struct HomeFolderLabel: View {
             .frame(width: width, alignment: .leading)
         }
         .contentShape(.rect)
-    }
-}
-
-/// The folder and its cards, drawn again only when what they show changes:
-/// every note read or saved asks each folder for its last ones.
-private struct HomeFolderArt: View, Equatable {
-    let count: String?
-    let isOpen: Bool
-    let cards: [HomeFolderCard.Note]
-
-    var body: some View {
-        FavoriteFolderArt(count: count, isOpen: isOpen, cardIDs: cards.map(\.id)) { index in
-            HomeFolderCard(note: cards[index])
-        }
-    }
-}
-
-/// A note standing in a folder: its picture filling the card, or its
-/// title on its shape.
-private struct HomeFolderCard: View {
-    struct Note: Equatable {
-        let id: String
-        let title: String
-        let cover: URL?
-    }
-
-    let note: Note
-
-    var body: some View {
-        let size = FolderMetrics.card
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        ZStack(alignment: .topLeading) {
-            // The page under the card's gray, so a card hides the ones
-            // behind it.
-            Theme.page
-            Theme.card
-            if let url = note.cover {
-                CoverImage(url: url, maxPixel: 300)
-            } else {
-                FavoriteShape(title: note.title)
-            }
-        }
-        .frame(width: size.width, height: size.height)
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(Theme.border, lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.25), radius: 5, y: 3)
     }
 }
 
