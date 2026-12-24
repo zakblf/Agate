@@ -11,11 +11,13 @@ struct HomeBasesTitle: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("Bases")
                 .accessibilityAddTraits(.isHeader)
-            Text("\(count)")
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(Theme.secondaryText)
-                .contentTransition(.numericText())
-                .animation(Theme.motion, value: count)
+            if count > 0 || !model.isIndexing {
+                Text("\(count)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(Theme.secondaryText)
+                    .contentTransition(.numericText())
+                    .animation(Theme.motion, value: count)
+            }
         }
         .padding(.horizontal, HomeLook.inset)
     }
@@ -57,14 +59,17 @@ struct HomeBases: View {
                 filters(names)
             }
             if model.allBases.isEmpty {
-                EmptyState(
-                    systemImage: "square.stack",
-                    message: String(localized: "No bases yet."),
-                    actionTitle: String(localized: "New Base")
-                ) {
-                    model.basePrompt = .newBase
+                // Not said while the vault is still being read.
+                if !model.isIndexing {
+                    EmptyState(
+                        systemImage: "square.stack",
+                        message: String(localized: "No bases yet."),
+                        actionTitle: String(localized: "New Base")
+                    ) {
+                        model.basePrompt = .newBase
+                    }
+                    .padding(.top, 60)
                 }
-                .padding(.top, 60)
             } else if bases.isEmpty {
                 EmptyState(systemImage: "square.stack", message: String(localized: "No bases in this collection."))
                     .padding(.top, 60)
