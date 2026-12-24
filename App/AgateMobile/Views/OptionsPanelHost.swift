@@ -128,7 +128,7 @@ private struct OptionsPanelView: View {
         case .template: String(localized: "Templates")
         case .templateEditor(let id): config?.templates.first { $0.id == id }?.name ?? String(localized: "Template")
         case .category: String(localized: "Collection")
-        case .icon: String(localized: "Icon & Color")
+        case .icon: String(localized: "Icon")
         }
     }
 }

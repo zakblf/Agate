@@ -488,11 +488,7 @@ private final class ViewSegment: NSView {
     }
 
     private func restyle() {
-        if let color = content?.color {
-            icon.contentTintColor = BaseColor(name: color).platformColor
-        } else {
-            icon.contentTintColor = isOpen || isHovered ? .labelColor : .secondaryLabelColor
-        }
+        icon.contentTintColor = isOpen || isHovered ? .labelColor : .secondaryLabelColor
         setAccessibilityValue(isOpen)
         updateCapsule()
     }

@@ -255,8 +255,6 @@ final class WindowModel: Identifiable {
         let name: String
         /// Its icon, or its layout's symbol.
         var icon = IconChoice.symbol(ViewType.list.symbol)
-        /// Its symbol's color, a `BaseColor` name; nil draws it in gray.
-        var color: String?
     }
 
     struct ViewButtons: Equatable {
@@ -694,7 +692,7 @@ final class WindowModel: Identifiable {
         let pageOpenBase = pageBase.flatMap { $0.isOpen ? $0 : nil }
         let pageView = pageOpenBase == nil ? nil : currentView
         return Chrome(
-            viewNames: (pageOpenBase.map { $0.config?.views ?? [.defaultList] } ?? []).map { ViewName(id: $0.id, name: $0.name, icon: $0.iconChoice, color: $0.color) },
+            viewNames: (pageOpenBase.map { $0.config?.views ?? [.defaultList] } ?? []).map { ViewName(id: $0.id, name: $0.name, icon: $0.iconChoice) },
             openViewID: pageView?.id,
             showsViews: openBase != nil,
             viewButtons: ViewButtons(

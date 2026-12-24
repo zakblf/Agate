@@ -3,9 +3,9 @@ import SwiftUI
 import VaultKit
 
 /// A base's mark: the emoji or the Apple symbol chosen for it, a symbol in
-/// the base's color, or a database until one is chosen. A locked base
+/// gray as a vault's, or a database until one is chosen. A locked base
 /// shows its own while it is closed too; one locked the first builds' way,
-/// whose settings are all sealed, shows the database, grayed.
+/// whose settings are all sealed, shows the database.
 struct BaseIcon: View {
     let base: SidebarNode
     /// Nil draws it as big as the symbols of the list around it, as the
@@ -13,11 +13,7 @@ struct BaseIcon: View {
     var size: CGFloat?
 
     var body: some View {
-        let isSealed = base.kind == .lockedBase && !base.isOpen && base.lock == nil
-        IconImage(
-            icon: IconChoice(base.config?.icon ?? base.lock?.icon) ?? .baseDefault,
-            style: isSealed ? AnyShapeStyle(.secondary) : AnyShapeStyle(BaseColor(name: base.config?.color ?? base.lock?.color).color),
-            size: size)
+        IconImage(icon: IconChoice(base.config?.icon ?? base.lock?.icon) ?? .baseDefault, style: AnyShapeStyle(.secondary), size: size)
     }
 }
 
@@ -49,14 +45,6 @@ struct LockMark: View {
 }
 
 /// An emoji, or a symbol drawn in `style`.
-extension ViewConfig {
-    /// What the view's symbol is drawn in: its color when one is picked,
-    /// else `plain`.
-    func iconStyle(_ plain: some ShapeStyle) -> AnyShapeStyle {
-        color.map { AnyShapeStyle(BaseColor(name: $0).color) } ?? AnyShapeStyle(plain)
-    }
-}
-
 struct IconImage: View {
     let icon: IconChoice
     let style: AnyShapeStyle
@@ -85,7 +73,7 @@ struct IconImage: View {
     }
 }
 
-/// A base's icon and color, picked in a popover beside where its menu
+/// A base's icon, picked in a popover beside where its menu
 /// was opened, which stays open to try others: a click outside closes it.
 struct BaseIconPicker: View {
     @Environment(AppModel.self) private var model
@@ -93,10 +81,8 @@ struct BaseIconPicker: View {
 
     var body: some View {
         if let base = model.base(id: baseID) {
-            IconPicker(current: base.config?.icon, color: BaseColor(name: base.config?.color)) { icon in
+            IconPicker(current: base.config?.icon) { icon in
                 if let base = model.base(id: baseID) { model.setIcon(icon, for: base) }
-            } pickColor: { color in
-                if let base = model.base(id: baseID) { model.setColor(color, for: base) }
             } remove: {
                 if let base = model.base(id: baseID) { model.setIcon(nil, for: base) }
             }
@@ -105,7 +91,7 @@ struct BaseIconPicker: View {
 }
 
 extension View {
-    /// Shows a base's icon picker beside this view once Icon & Color is
+    /// Shows a base's icon picker beside this view once Icon is
     /// picked from the base's menu opened here.
     func iconPicker(for baseID: String, at anchor: IconPicking.Anchor) -> some View {
         modifier(IconPickerPopover(picking: IconPicking(baseID: baseID, anchor: anchor)))
@@ -154,15 +140,12 @@ struct KindMark: View {
 /// Picks what a base, a view or a vault is drawn with, plainly: Emoji or
 /// Symbols in a capsule on top, a trash on the right to remove the icon, a
 /// fine grid, the chosen icon on a soft gray, and at the bottom the emoji's
-/// categories or the symbols' colors. The symbols' categories follow each
-/// other, each under its title.
+/// categories. The symbols' categories follow each other, each under its
+/// title.
 struct IconPicker: View {
     /// The icon's text, as kept: an emoji or a symbol's name.
     let current: String?
-    /// The symbols' color, offered above them when `pickColor` is set.
-    let color: BaseColor?
     let choose: (String) -> Void
-    let pickColor: ((BaseColor) -> Void)?
     /// Goes back to the default icon; nil when there is none to remove.
     let remove: (() -> Void)?
     @State private var tab: Tab
@@ -171,14 +154,9 @@ struct IconPicker: View {
 
     enum Tab { case symbols, emoji }
 
-    init(
-        current: String?, color: BaseColor? = nil, choose: @escaping (String) -> Void,
-        pickColor: ((BaseColor) -> Void)? = nil, remove: (() -> Void)? = nil
-    ) {
+    init(current: String?, choose: @escaping (String) -> Void, remove: (() -> Void)? = nil) {
         self.current = current
-        self.color = color
         self.choose = choose
-        self.pickColor = pickColor
         self.remove = remove
         _tab = State(initialValue: IconChoice(current)?.isEmoji == true ? .emoji : .symbols)
     }
@@ -221,18 +199,11 @@ struct IconPicker: View {
                 shown(symbolGrid, isOn: tab == .symbols)
                 shown(emojiGrid, isOn: tab == .emoji)
             }
-            // At the bottom, as in Apple's emoji picker: the emoji's
-            // categories, or the symbols' colors.
-            if tab == .emoji || pickColor != nil {
-                Group {
-                    if tab == .emoji {
-                        categories
-                    } else if let pickColor {
-                        colors(pickColor)
-                    }
-                }
-                .frame(height: 36)
-                .padding(.horizontal, 8)
+            // At the bottom, as in Apple's emoji picker.
+            if tab == .emoji {
+                categories
+                    .frame(height: 36)
+                    .padding(.horizontal, 8)
             }
         }
         .frame(width: 280, height: 320)
@@ -244,32 +215,6 @@ struct IconPicker: View {
             .opacity(isOn ? 1 : 0)
             .allowsHitTesting(isOn)
             .accessibilityHidden(!isOn)
-    }
-
-    /// The colors, for a symbol; an emoji has its own.
-    private func colors(_ pickColor: @escaping (BaseColor) -> Void) -> some View {
-        HStack(spacing: 0) {
-            ForEach(BaseColor.allCases) { option in
-                Button {
-                    pickColor(option)
-                } label: {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(option == color ? option.color : .clear, lineWidth: 1.5)
-                            .frame(width: 20, height: 20)
-                        Circle()
-                            .fill(option.color)
-                            .frame(width: 14, height: 14)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .help(option.label)
-                .accessibilityLabel(option.label)
-                .accessibilityAddTraits(option == color ? .isSelected : [])
-            }
-        }
     }
 
     private var symbolGrid: some View {

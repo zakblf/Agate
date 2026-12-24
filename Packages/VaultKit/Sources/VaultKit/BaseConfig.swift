@@ -137,9 +137,6 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
     /// An emoji or one of Apple's symbols picked for the view, as a base's
     /// `icon`; nil shows its layout's symbol.
     public var icon: String?
-    /// The color of the view's symbol, a `BaseColor` name as a base's
-    /// `color`; nil draws it in gray.
-    public var color: String?
     public var sort: [SortRule]?
     public var filter: [FilterRule]?
     /// Field ids shown in the view (columns, card lines…).
@@ -185,14 +182,12 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
         hideChecked: Bool? = nil, open: OpenMode? = nil,
         widths: [String: Double]? = nil, showsTotals: Bool? = nil, coverSize: CoverSize? = nil,
         coverRatio: Double? = nil, coverFormat: CoverFormat? = nil, cardWidth: Double? = nil,
-        showsContent: Bool? = nil, icon: String? = nil, cardsPerRow: Int? = nil, fieldStyle: FieldStyle? = nil,
-        color: String? = nil
+        showsContent: Bool? = nil, icon: String? = nil, cardsPerRow: Int? = nil, fieldStyle: FieldStyle? = nil
     ) {
         self.id = id
         self.name = name
         self.type = type
         self.icon = icon
-        self.color = color
         self.sort = sort
         self.filter = filter
         self.show = show
@@ -479,7 +474,6 @@ public struct NamedTemplate: Sendable, Hashable, Codable, Identifiable {
 public struct BaseConfig: Sendable, Hashable, Codable {
     public var version: Int
     public var icon: String?
-    public var color: String?
     public var fields: [FieldDefinition]
     /// What new notes can start from, the first one by default.
     public var templates: [NamedTemplate]
@@ -508,14 +502,13 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     var unknownKeys = UnknownKeys()
 
     public init(
-        version: Int = 1, icon: String? = nil, color: String? = nil,
+        version: Int = 1, icon: String? = nil,
         fields: [FieldDefinition] = [], template: String? = nil,
         views: [ViewConfig] = [.defaultList], files: [String: FileMeta] = [:],
         encrypted: Bool = false
     ) {
         self.version = version
         self.icon = icon
-        self.color = color
         self.fields = fields
         self.templates = []
         self.views = views
@@ -525,11 +518,16 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case version, icon, color, fields, template, templates, views, files, encrypted, modifiedVisibility
+        case version, icon, fields, template, templates, views, files, encrypted, modifiedVisibility
         case createdVisibility, propertyOrder, banner, bannerFills, notePanelWidth
     }
 
     static let knownKeys = Set(CodingKeys.allCases.map(\.stringValue))
+
+    /// What earlier builds wrote for a base and its views, and this one no
+    /// longer reads: icons have no color. A file keeps it, as any key the
+    /// app doesn't know (`UnknownKeys`).
+    static let retiredKeys: Set<String> = ["color"]
 
     /// The default template's text. Kept as `template` in `base.json` too,
     /// so a build that knows only one template still starts notes from it.
@@ -571,7 +569,6 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
-        color = try c.decodeIfPresent(String.self, forKey: .color)
         fields = try c.decodeIfPresent([FieldDefinition].self, forKey: .fields) ?? []
         var unknown = UnknownKeys()
         unknown.top = try UnknownKeys.top(of: decoder, known: Self.knownKeys)
@@ -626,7 +623,6 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(version, forKey: .version)
         try c.encodeIfPresent(icon, forKey: .icon)
-        try c.encodeIfPresent(color, forKey: .color)
         var fieldList = c.nestedUnkeyedContainer(forKey: .fields)
         for field in fields {
             if let extra = unknownKeys.fields[field.id] {
@@ -855,6 +851,11 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     }
 
     static let knownKeys = Set(CodingKeys.allCases.map(\.stringValue))
+
+    /// What earlier builds wrote for a base and its views, and this one no
+    /// longer reads: icons have no color. A file keeps it, as any key the
+    /// app doesn't know (`UnknownKeys`).
+    static let retiredKeys: Set<String> = ["color"]
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)

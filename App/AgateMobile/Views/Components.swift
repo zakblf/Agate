@@ -201,15 +201,15 @@ struct IconGlyph: View {
     }
 }
 
-/// A base in one of the system's menus, its emoji or its symbol in its color
-/// beside its name, as in the Mac's.
+/// A base in one of the system's menus, its emoji or its symbol beside its
+/// name, as in the Mac's.
 struct BaseMenuLabel: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
 
     var body: some View {
         IconMenuLabel(
-            title: model.displayName(node), icon: IconChoice(model.baseIcon(node)) ?? .baseDefault, color: model.baseColor(node))
+            title: model.displayName(node), icon: IconChoice(model.baseIcon(node)) ?? .baseDefault)
     }
 }
 
@@ -219,8 +219,6 @@ struct BaseMenuLabel: View {
 struct IconMenuLabel: View {
     let title: String
     let icon: IconChoice
-    /// The symbol's; nil leaves it to the menu.
-    var color: Color?
 
     var body: some View {
         Label {
@@ -233,9 +231,7 @@ struct IconMenuLabel: View {
     private var picture: UIImage? {
         switch icon {
         case .symbol(let name):
-            let symbol = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body))
-            guard let color else { return symbol }
-            return symbol?.withTintColor(UIColor(color), renderingMode: .alwaysOriginal)
+            return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body))
         case .emoji(let emoji):
             let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.preferredFont(forTextStyle: .body)])
             return UIGraphicsImageRenderer(size: text.size()).image { _ in text.draw(at: .zero) }

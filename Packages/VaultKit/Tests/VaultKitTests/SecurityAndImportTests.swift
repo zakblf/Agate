@@ -221,7 +221,7 @@ import Testing
     @Test func lockedBaseShowsItsNameAndIconAndSealsTheRest() throws {
         let folder = try TemporaryFolder()
         let store = try VaultStore.create(at: folder.url.appendingPathComponent("V"))
-        let base = try store.createBase(named: "Health", config: BaseConfig(icon: "heart", color: "red"))
+        let base = try store.createBase(named: "Health", config: BaseConfig(icon: "heart"))
         try store.createNote(inBase: base, title: "Blood test")
         try FileManager.default.createDirectory(at: base.appendingPathComponent(".assets"), withIntermediateDirectories: true)
         try Data([1, 2, 3]).write(to: base.appendingPathComponent(".assets/scan.png"))
@@ -233,13 +233,12 @@ import Testing
         #expect(node.kind == .lockedBase)
         #expect(node.name == "Health")
         #expect(node.lock?.icon == "heart")
-        #expect(node.lock?.color == "red")
         #expect(node.lock?.key.id == unlocked.id)
         #expect(node.config == nil)
 
         let locker = Locker(store: store, key: unlocked.key)
         let header = try locker.header(ofLockedBase: unlocked.url)
-        #expect(header.config.color == "red")
+        #expect(header.config.icon == "heart")
         let items = try locker.items(inLockedBase: unlocked.url)
         #expect(items.map(\.title) == ["Blood test"])
         #expect(items.first?.isLocked == true)
@@ -256,7 +255,7 @@ import Testing
         #expect(restored.lastPathComponent == "Care")
         #expect(try store.itemFiles(inBase: restored).map { $0.url.lastPathComponent }.sorted() == ["Blood test.md", "Vaccines.md"])
         #expect(try Data(contentsOf: restored.appendingPathComponent(".assets/scan.png")) == Data([1, 2, 3]))
-        #expect(try store.baseConfig(at: restored).color == "red")
+        #expect(try store.baseConfig(at: restored).icon == "cross")
     }
 
     /// Files of a base's `.assets/` folder by name.

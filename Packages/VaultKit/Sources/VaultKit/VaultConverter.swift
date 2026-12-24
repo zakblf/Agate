@@ -111,9 +111,6 @@ public enum VaultConverter {
         public var fields: [FieldDefinition]
         /// Obsidian's daily notes, which get a date from their name.
         public var isJournal: Bool
-        /// The color the base gets, one of the palette's in turn, so the
-        /// bases of an import do not all look alike.
-        public var color: String? = nil
     }
 
     /// What was done.
@@ -267,7 +264,6 @@ public enum VaultConverter {
                 guard let folder = folderOf[base.planned.id], let name = nameOf[base.planned.id] else { continue }
                 var baseConfig = VaultImporter.config(for: ImportCandidate(
                     id: name, name: name, itemCount: base.planned.noteCount, fields: base.planned.fields, sourcePath: name))
-                baseConfig.color = base.planned.color
                 // A base Obsidian already shows gets its views, not the default ones.
                 let views = analysis.views(for: base)
                 if !views.isEmpty { baseConfig.views = [] }
@@ -307,10 +303,6 @@ public enum VaultConverter {
     }
 
     // MARK: Names
-
-    /// The colors given to the bases in turn, as `base.json` names them:
-    /// the order the app gives new bases theirs.
-    static let palette = ["blue", "green", "yellow", "orange", "purple", "pink", "teal", "red"]
 
     private static func freeName(_ name: String, taken: inout Set<String>) -> String {
         let clean = (try? VaultStore.sanitize(name)) ?? "Notes"
@@ -522,8 +514,7 @@ extension VaultConverter {
                 bases.append(SourceBase(
                     planned: PlannedBase(
                         id: group.id, name: group.name, category: group.category, noteCount: sourceNotes.count,
-                        fileCount: 0, fields: fields, isJournal: isJournal,
-                        color: VaultConverter.palette[bases.count % VaultConverter.palette.count]),
+                        fileCount: 0, fields: fields, isJournal: isJournal),
                     media: groupMedia))
                 notes += sourceNotes
             }

@@ -57,7 +57,7 @@ struct ViewIconPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            IconPicker(current: view.iconChoice.text, color: nil, isInPanel: true) { icon in
+            IconPicker(current: view.iconChoice.text, isInPanel: true) { icon in
                 Task { await model.updateView(view.id, of: node) { $0.icon = icon == $0.type.symbol ? nil : icon } }
             }
             if view.icon != nil {

@@ -141,7 +141,6 @@ extension AgateTools {
                 if let category { base["category"] = .string(category) }
                 if let config = node.config {
                     if let icon = config.icon { base["icon"] = .string(icon) }
-                    if let color = config.color { base["color"] = .string(color) }
                     base["fields"] = .array(config.fields.map(Self.field))
                     base["views"] = .array(config.views.map { Self.view($0, config: config, detailed: false) })
                 } else {

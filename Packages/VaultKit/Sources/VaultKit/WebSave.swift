@@ -500,7 +500,6 @@ public struct WebExtensionConfig: Sendable, Hashable, Codable {
         /// An emoji; nil for one of Apple's symbols, which a browser
         /// cannot draw.
         public var icon: String?
-        public var color: String?
         public var rev: String
         public var content: Bool
         public var template: String?
@@ -558,7 +557,7 @@ public struct WebExtensionConfig: Sendable, Hashable, Codable {
                     default: defaults[field.id].flatMap { WebValue($0) })
             }
             return Base(
-                path: choice.path, name: choice.name, icon: choice.config.icon.flatMap(Self.emoji), color: choice.config.color,
+                path: choice.path, name: choice.name, icon: choice.config.icon.flatMap(Self.emoji),
                 rev: choice.config.webExtensionRev(templateID: choice.templateID), content: choice.content,
                 template: template?.id, fields: fields)
         }

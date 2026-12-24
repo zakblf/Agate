@@ -174,7 +174,7 @@ struct ShareSheet: View {
             } label: {
                 HStack(spacing: 6) {
                     if let base = model.base?.node {
-                        BaseIcon(color: color(of: base), icon: base.config?.icon ?? base.lock?.icon, size: 15)
+                        BaseIcon(icon: base.config?.icon ?? base.lock?.icon, size: 15)
                         Text(base.name)
                             .lineLimit(1)
                         if base.kind == .lockedBase {
@@ -196,10 +196,6 @@ struct ShareSheet: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
         .cardBackground(Theme.blockRadius)
-    }
-
-    private func color(of base: SidebarNode) -> Color {
-        BaseColor(name: model.config?.color ?? base.config?.color ?? base.lock?.color).color
     }
 
     /// A locked base still closed: its fields are sealed until Face ID.

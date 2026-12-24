@@ -10,7 +10,7 @@ Agate keeps everything in plain files, in a folder you own: notes are Markdown, 
 | --- | --- |
 | [The vault](vault.md) | The folder, its bases and categories, `.agate/vault.json` |
 | [Notes](notes.md) | Note files, their properties (frontmatter), tags, links, images |
-| [Bases](bases.md) | A base's folder and its `base.json`: icon, color, templates, PDFs and images |
+| [Bases](bases.md) | A base's folder and its `base.json`: icon, templates, PDFs and images |
 | [Fields](fields.md) | The ten field types and the shape of their values |
 | [Views](views.md) | List, Cards, Table, and the board and checklist they become; sorts, filters, groups |
 | [Locked notes and bases](locking.md) | What encryption writes to disk, and what never to touch |

@@ -74,13 +74,12 @@ struct NotesView: View {
 }
 
 extension ViewConfig {
-    /// The view as its notes are drawn: its name, icon and color show only in
+    /// The view as its notes are drawn: its name and icon show only in
     /// the toolbar and the menus, so renaming it redraws none of them.
     var drawn: ViewConfig {
         var view = self
         view.name = ""
         view.icon = nil
-        view.color = nil
         return view
     }
 }

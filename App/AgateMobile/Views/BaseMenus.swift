@@ -25,7 +25,7 @@ enum BaseDrag: Equatable {
     }
 }
 
-/// Favorite, Rename, Icon & Color, its category, Lock Base or Remove
+/// Favorite, Rename, Icon, its category, Lock Base or Remove
 /// Lock, and Move to Trash once confirmed, for a base's context menu and
 /// its page's "…" menu.
 struct BaseActionButtons: View {
@@ -42,7 +42,7 @@ struct BaseActionButtons: View {
         if model.canOpen(node) {
             Divider()
             Button("Rename Base…", systemImage: "pencil") { model.basePrompt = .rename(node.id) }
-            Button("Icon & Color…", systemImage: "face.smiling") { model.basePrompt = .icon(node.id) }
+            Button("Icon…", systemImage: "face.smiling") { model.basePrompt = .icon(node.id) }
         }
         CategoryPicker(node: node)
         switch node.kind {
@@ -111,7 +111,7 @@ struct BasePrompts: ViewModifier {
                 placeholder: words.placeholder, action: words.action,
                 icon: {
                     if case .rename(let id) = asked, let node = model.node(id: id) {
-                        BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 17)
+                        BaseIcon(icon: model.baseIcon(node), size: 17)
                     }
                 }
             ) {
@@ -124,7 +124,7 @@ struct BasePrompts: ViewModifier {
                 set: { if $0 == nil { model.basePrompt = nil } })) { sheet in
                 NavigationStack {
                     BaseIconPicker(baseID: sheet.baseID)
-                        .navigationTitle("Icon & Color")
+                        .navigationTitle("Icon")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .topBarLeading) {

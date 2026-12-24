@@ -17,7 +17,7 @@ struct RootPage: View {
     }
 }
 
-/// The base's icon, which opens Icon & Color, and its name, which a
+/// The base's icon, which opens Icon, and its name, which a
 /// click lets you type over to rename the base.
 struct BaseHeader: View {
     @Environment(AppModel.self) private var model
@@ -37,8 +37,8 @@ struct BaseHeader: View {
             }
             .buttonStyle(.plain)
             .disabled(!base.isOpen)
-            .help("Icon & Color")
-            .accessibilityLabel("Icon & Color")
+            .help("Icon")
+            .accessibilityLabel("Icon")
             if base.isOpen {
                 InlineTextField(text: base.name, placeholder: String(localized: "Base Name"), font: Theme.title) { name in
                     guard !name.isEmpty, let base = model.base(id: base.id) else { return }
@@ -71,15 +71,10 @@ struct ViewIconPage: View {
 
     var body: some View {
         let change = ViewChanger(model: model, baseID: base.id, viewID: view.id)
-        IconPicker(current: view.iconChoice.text, color: view.color.map { BaseColor(name: $0) }, choose: { icon in
+        IconPicker(current: view.iconChoice.text, choose: { icon in
             change.apply { $0.icon = icon == $0.type.symbol ? nil : icon }
-        }, pickColor: { color in
-            change.apply { $0.color = $0.color == color.rawValue ? nil : color.rawValue }
-        }, remove: view.icon == nil && view.color == nil ? nil : {
-            change.apply { view in
-                view.icon = nil
-                view.color = nil
-            }
+        }, remove: view.icon == nil ? nil : {
+            change.apply { $0.icon = nil }
         })
     }
 }

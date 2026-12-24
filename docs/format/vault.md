@@ -62,7 +62,7 @@ Missing keys take their default (empty), so a hand-written `vault.json` with onl
 
 ## Colors
 
-Bases, views and tags take one of nine colors, written by these names:
+Tags and choice values take one of nine colors, written by these names:
 
 | Name in the files | Shown as |
 | --- | --- |

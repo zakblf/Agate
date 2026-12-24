@@ -37,7 +37,6 @@ Older builds wrote `"kanban"` and `"checklist"` as types; Agate reads them as a 
 | `name` | all | The tab's name. |
 | `type` | all | `list`, `table` or `cards`. |
 | `icon` | all | An emoji or an SF Symbol's name; none shows the layout's symbol. |
-| `color` | all | The icon's [color](vault.md#colors); none draws it gray. |
 | `sort` | all | Sort rules, applied in order. See below. |
 | `filter` | all | Filter rules: a note shows when it matches every one. See below. |
 | `show` | all | The fields shown, by id, in order: the columns of a table, the lines of a card. Absent: the layout's choice. `[]`: none. |

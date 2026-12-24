@@ -387,9 +387,8 @@ struct StarsView: View {
 }
 
 /// A base's mark: the emoji or the Apple symbol chosen for it, a symbol in
-/// the base's color, or a database until one is chosen, as on the Mac.
+/// gray as a vault's, or a database until one is chosen, as on the Mac.
 struct BaseIcon: View {
-    let color: Color
     /// The icon's text in `base.json`.
     var icon: String?
     var size: CGFloat = 15
@@ -403,7 +402,7 @@ struct BaseIcon: View {
         case .symbol(let name):
             Image(systemName: name)
                 .font(.system(size: size * 0.95))
-                .foregroundStyle(color)
+                .foregroundStyle(Theme.secondaryText)
                 .fixedSize()
         }
     }

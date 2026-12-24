@@ -288,8 +288,7 @@ private struct HomeFolderLabel: View {
             .scaleEffect(scale, anchor: .topLeading)
             .frame(width: width, height: (size.height - FolderMetrics.topInset) * scale, alignment: .topLeading)
             HStack(spacing: 5) {
-                // Grayed while a locked base can't be read.
-                BaseIcon(color: isOpen ? model.baseColor(node) : Theme.secondaryText, icon: model.baseIcon(node), size: 13)
+                BaseIcon(icon: model.baseIcon(node), size: 13)
                 Text(model.displayName(node))
                     .nameLines()
                 if model.isFavorite(node) {

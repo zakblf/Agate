@@ -57,7 +57,6 @@ import Testing
         #expect(plan.bases.map(\.name) == ["Notes", "Books", "SciFi", "Daily"])
         #expect(plan.bases.map(\.category) == [nil, "Books", "Books", nil])
         #expect(plan.bases.first { $0.name == "Daily" }?.isJournal == true)
-        #expect(plan.bases.map(\.color) == ["blue", "green", "yellow", "orange"])
         #expect(plan.noteCount == 6)
         #expect(plan.attachmentCount == 2)
         #expect(plan.templates.sorted() == ["Book", "Meeting"])
@@ -118,9 +117,6 @@ import Testing
         #expect(ratings.filter == [FilterRule(field: "status", op: .is, value: "Read")])
         #expect(!books.views.contains { $0.name == "Map" })
 
-        // Each base takes the palette's next color, as planned.
-        #expect(books.color == "green")
-        #expect(try store.baseConfig(at: store.root.appendingPathComponent("Notes")).color == "blue")
         let config = try store.vaultConfig()
         #expect(config.category(ofBase: "Books") == "Books")
         #expect(config.category(ofBase: "SciFi") == "Books")

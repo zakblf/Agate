@@ -275,7 +275,7 @@ private struct ViewRow<Press: Gesture>: View {
                     .opacity(isOpen ? 1 : 0)
                     .frame(width: 14)
             }
-            IconImage(icon: view.iconChoice, style: isOpen ? view.iconStyle(.primary) : view.iconStyle(.secondary))
+            IconImage(icon: view.iconChoice, style: isOpen ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .font(.system(size: 13))
                 .frame(width: 18)
             if let name {

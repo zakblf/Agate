@@ -68,7 +68,7 @@ struct BaseRow: View {
     private func name(of base: SidebarNode?) -> some View {
         if let base {
             HStack(spacing: 6) {
-                BaseIcon(color: model.baseColor(base), icon: model.baseIcon(base), size: 14)
+                BaseIcon(icon: model.baseIcon(base), size: 14)
                 Text(model.displayName(base)).lineLimit(1)
             }
         } else {

@@ -84,10 +84,7 @@ struct BaseScreen: View {
             // On the left, right after Back.
             ToolbarItem(placement: .topBarLeading) {
                 HStack(spacing: 6) {
-                    // Grayed while a locked base can't be read.
-                    BaseIcon(
-                        color: model.canOpen(node) ? model.baseColor(node) : Theme.secondaryText,
-                        icon: model.baseIcon(node), size: 15)
+                    BaseIcon(icon: model.baseIcon(node), size: 15)
                     Text(model.displayName(node))
                         .font(.headline)
                         .lineLimit(1)

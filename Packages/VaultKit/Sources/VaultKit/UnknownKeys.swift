@@ -204,7 +204,7 @@ extension NamedTemplate {
 
 extension ViewConfig {
     static let knownKeys: Set<String> = [
-        "id", "name", "type", "icon", "color", "sort", "filter", "show", "groupBy", "cover", "checkbox",
+        "id", "name", "type", "icon", "sort", "filter", "show", "groupBy", "cover", "checkbox",
         "hideChecked", "open", "widths", "showsTotals", "coverSize", "coverRatio", "coverFormat",
         "cardWidth", "cardsPerRow", "showsContent", "fieldStyle",
     ]

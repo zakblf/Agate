@@ -991,7 +991,6 @@ struct ProposedBase: Identifiable {
     let count: String
     /// What it is made with: its fields, or how its notes change.
     let detail: String?
-    let color: BaseColor
 
     init(_ base: VaultConverter.PlannedBase) {
         id = base.id
@@ -1001,7 +1000,6 @@ struct ProposedBase: Identifiable {
         if base.fileCount > 0 { count += ", " + Counts.files(base.fileCount) }
         self.count = count
         detail = base.isJournal ? String(localized: "Date from the file names") : Self.fields(base.fields)
-        color = BaseColor(name: base.color)
     }
 
     init(_ candidate: ImportCandidate) {
@@ -1011,7 +1009,6 @@ struct ProposedBase: Identifiable {
         category = parts.count > 1 ? parts.first.map(String.init) : nil
         count = Counts.items(candidate.itemCount)
         detail = candidate.movesItems ? String(localized: "Its notes move into a “\(candidate.name)” folder.") : Self.fields(candidate.fields)
-        color = BaseColor(name: nil)
     }
 
     private static func fields(_ fields: [FieldDefinition]) -> String? {
@@ -1087,7 +1084,7 @@ private struct BaseRow: View {
         Button(action: toggle) {
             HStack(spacing: 10) {
                 CheckBox(isOn: isOn)
-                IconImage(icon: .baseDefault, style: AnyShapeStyle(base.color.color), size: 16)
+                IconImage(icon: .baseDefault, style: AnyShapeStyle(Theme.secondaryText), size: 16)
                     .opacity(isOn ? 1 : 0.4)
                 Text(base.name)
                     .font(Theme.body)
@@ -1276,10 +1273,7 @@ private struct PlanColumns: View {
         HStack(alignment: .top, spacing: 20) {
             if plan.depth >= 2 {
                 column(String(localized: "Folders")) {
-                    FolderTree(
-                        folders: plan.folders,
-                        colors: Dictionary(plan.bases.map { ($0.id, BaseColor(name: $0.color)) }, uniquingKeysWith: { a, _ in a }),
-                        chosen: chosen, hovered: $hovered)
+                    FolderTree(folders: plan.folders, chosen: chosen, hovered: $hovered)
                 }
             }
             column(Counts.basesTitle(plan.bases.count)) {
@@ -1300,14 +1294,12 @@ private struct PlanColumns: View {
 }
 
 /// The folders of the notes picked, as a tree, each with what it becomes:
-/// a folder that becomes a base takes the base's icon in its color, as in
+/// a folder that becomes a base takes the base's icon, as in
 /// the list of bases beside it; the others say in gray whether they are a
 /// Folder or an Area property, or a collection. A base under the pointer,
 /// here or in the list, lights its folders.
 private struct FolderTree: View {
     let folders: [VaultConverter.PlannedFolder]
-    /// The bases' colors, by `PlannedBase.id`.
-    let colors: [String: BaseColor]
     let chosen: Set<String>
     @Binding var hovered: String?
 
@@ -1326,8 +1318,8 @@ private struct FolderTree: View {
         let isKept = base.map(chosen.contains) ?? true
         let isLit = base != nil && base == hovered
         return HStack(spacing: 8) {
-            if case .base(let id) = folder.role {
-                IconImage(icon: .baseDefault, style: AnyShapeStyle(colors[id]?.color ?? Theme.secondaryText), size: 14)
+            if case .base = folder.role {
+                IconImage(icon: .baseDefault, style: AnyShapeStyle(Theme.secondaryText), size: 14)
             } else {
                 Image(systemName: "folder")
                     .font(Theme.small)

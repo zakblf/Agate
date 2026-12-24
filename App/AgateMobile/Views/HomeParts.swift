@@ -315,7 +315,7 @@ private struct HomeWallCard: View {
         let node = model.homeBase(of: item)
         return WallMetaArt(item: item, prefs: prefs, baseName: model.baseName(ofItemAt: item.id), size: 11) {
             if let node {
-                BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 10)
+                BaseIcon(icon: model.baseIcon(node), size: 10)
             }
         }
     }

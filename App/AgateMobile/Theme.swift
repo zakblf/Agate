@@ -168,9 +168,8 @@ enum Theme {
     static let quick = Animation.easeOut(duration: quickDuration)
     static let quickDuration: Double = 0.14
     /// What slides in from the side, as on the Mac: fast, then slowing to
-    /// rest; `slideBack` is the same path backwards.
+    /// rest.
     static let slide = Animation.timingCurve(0.27, 0.75, 0.22, 1, duration: 0.22)
-    static let slideBack = Animation.timingCurve(0.78, 0, 0.73, 0.25, duration: 0.22)
     /// How far a page of the Options panel comes in from, as on the Mac.
     static let slideDistance: CGFloat = 46
     /// How much a card gives under a press (`PressableStyle`).

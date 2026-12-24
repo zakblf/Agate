@@ -58,7 +58,7 @@ final class TemporaryFolder {
     @Test func sidebarHasCategoriesAndBases() throws {
         let folder = try TemporaryFolder()
         let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
-        try store.createBase(named: "Crypto", config: BaseConfig(color: "yellow"))
+        try store.createBase(named: "Crypto", config: BaseConfig(icon: "bitcoinsign"))
         try store.createBase(named: "Investment")
         var config = try store.vaultConfig()
         config.setBases(["Crypto", "Investment"], in: "Finance")
@@ -72,7 +72,7 @@ final class TemporaryFolder {
         #expect(category.kind == .category)
         #expect(category.id == SidebarNode.categoryID("Finance"))
         #expect(category.children.map(\.name) == ["Crypto", "Investment"])
-        #expect(category.children.first?.config?.color == "yellow")
+        #expect(category.children.first?.config?.icon == "bitcoinsign")
         #expect(category.children.first?.id == "Crypto")
     }
 
@@ -192,7 +192,7 @@ final class TemporaryFolder {
     @Test func baseConfigFromPlanExample() throws {
         let json = """
             {
-              "version": 1, "icon": "book", "color": "green",
+              "version": 1, "icon": "book",
               "fields": [
                 { "id": "author", "name": "Auteur", "type": "text" },
                 { "id": "rating", "name": "Note", "type": "rating", "max": 5 },

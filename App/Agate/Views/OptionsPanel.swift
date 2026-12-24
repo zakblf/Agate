@@ -81,7 +81,7 @@ enum OptionsPage: Hashable {
         case .category: String(localized: "Collection")
         case .template: String(localized: "Templates")
         case .templateEditor(let id): base.config?.templates.first { $0.id == id }?.name ?? String(localized: "Template")
-        case .icon: String(localized: "Icon & Color")
+        case .icon: String(localized: "Icon")
         case .pick(let title): title
         }
     }

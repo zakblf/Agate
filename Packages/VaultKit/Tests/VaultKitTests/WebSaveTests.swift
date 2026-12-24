@@ -16,7 +16,7 @@ import Testing
     /// the contract's example.
     static func readingVault(in folder: TemporaryFolder) throws -> (VaultStore, URL) {
         let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
-        var config = BaseConfig(icon: "📚", color: "blue", fields: [
+        var config = BaseConfig(icon: "📚", fields: [
             FieldDefinition(id: "source", name: "Source", type: .url),
             FieldDefinition(id: "auteur", name: "Auteur", type: .text),
             FieldDefinition(id: "couverture", name: "Couverture", type: .image),
@@ -317,7 +317,6 @@ import Testing
         #expect(made.vault.name == "Mes notes")
         let lectures = try #require(made.bases.first)
         #expect(lectures.icon == "📚")
-        #expect(lectures.color == "blue")
         #expect(!lectures.content)
         #expect(lectures.rev == config.webExtensionRev(templateID: nil))
         // In the base's order, without the link to another note.

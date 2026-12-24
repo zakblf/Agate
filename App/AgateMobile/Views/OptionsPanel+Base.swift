@@ -18,12 +18,12 @@ struct BaseOptions: View {
             } openIcons: {
                 model.options.push(.icon)
             } icon: {
-                BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 19)
+                BaseIcon(icon: model.baseIcon(node), size: 19)
             }
             lines
         } else {
             PanelLine(title: model.displayName(node)) {
-                BaseIcon(color: Theme.secondaryText, icon: model.baseIcon(node), size: 19)
+                BaseIcon(icon: model.baseIcon(node), size: 19)
             } trailing: {
                 EmptyView()
             }

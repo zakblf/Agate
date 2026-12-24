@@ -55,27 +55,27 @@ OLD_LAYOUT = False
 
 STRUCTURE = {
     "Knowledges": {
-        "Articles": ("blue", 12),
-        "Learn": ("green", 5),
-        "People": ("teal", 4),
-        "Docker": ("purple", 5),
-        "Health": ("green", 7),
-        "Reminders": ("yellow", 2),
+        "Articles": 12,
+        "Learn": 5,
+        "People": 4,
+        "Docker": 5,
+        "Health": 7,
+        "Reminders": 2,
     },
     "Finance": {
-        "Cryptocurrency": ("yellow", 0),
-        "Investment": ("yellow", 6),
+        "Cryptocurrency": 0,
+        "Investment": 6,
     },
     "Entertainments": {
-        "Reads": ("green", 9),
-        "Shows": ("red", 6),
-        "Games": ("purple", 4),
-        "Watchlist": ("orange", 8),
+        "Reads": 9,
+        "Shows": 6,
+        "Games": 4,
+        "Watchlist": 8,
     },
     "Projects": {
-        "Apps": ("pink", 3),
-        "Portfolio": ("purple", 2),
-        "Bot Trading": ("blue", 1),
+        "Apps": 3,
+        "Portfolio": 2,
+        "Bot Trading": 1,
     },
 }
 
@@ -90,10 +90,9 @@ def write_note(path, tags, body, created, modified):
     os.utime(path, (modified, modified))
 
 
-def base_json(color, fields=None):
+def base_json(fields=None):
     return {
         "version": 1,
-        "color": color,
         "fields": fields or [],
         "views": [
             {"id": "list", "name": "Files", "type": "list", "sort": [{"field": "modified", "dir": "desc"}]},
@@ -169,7 +168,6 @@ def make_reads(root, now):
     config = {
         "version": 1,
         "icon": "📚",
-        "color": "green",
         "fields": [
             {"id": "author", "name": "Author", "type": "text"},
             {"id": "status", "name": "Status", "type": "select", "options": ["To read", "Reading", "Done"]},
@@ -207,7 +205,6 @@ def make_reminders(root, now):
     config = {
         "version": 1,
         "icon": "⏰",
-        "color": "yellow",
         "fields": [
             {"id": "done", "name": "Done", "type": "checkbox"},
             {"id": "due", "name": "Due", "type": "date"},
@@ -237,18 +234,18 @@ def main(root):
     os.makedirs(os.path.join(root, ".agate"), exist_ok=True)
 
     for group, bases in STRUCTURE.items():
-        for base, (color, count) in bases.items():
+        for base, count in bases.items():
             folder = base_folder(root, base)
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, "base.json"), "w") as f:
-                json.dump(base_json(color), f, indent=2)
+                json.dump(base_json(), f, indent=2)
             for i in range(count):
                 write_note(os.path.join(folder, f"{base} note {i + 1}.md"), [],
                            "A short note used to fill the demo vault.\n", now - (i + 3) * day, now - (i + 3) * day)
 
     crypto = base_folder(root, "Cryptocurrency")
     # Tags are a field the user adds, like any other.
-    config = base_json("yellow", [
+    config = base_json([
         {"id": "tags", "name": "Tags", "type": "multiSelect"},
         {"id": "status", "name": "Status", "type": "select", "options": ["To read", "Reading", "Done"]},
         {"id": "rating", "name": "Rating", "type": "rating", "max": 5},

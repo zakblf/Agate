@@ -132,7 +132,7 @@ private struct TabCard: View {
     private var name: some View {
         HStack(spacing: 6) {
             if let base = model.base(of: tab.router.path.last) {
-                BaseIcon(color: model.baseColor(base), icon: model.baseIcon(base), size: 14)
+                BaseIcon(icon: model.baseIcon(base), size: 14)
             } else {
                 Image(systemName: tab.router.path.last.symbol)
                     .font(.system(size: 13, weight: .medium))
@@ -261,7 +261,7 @@ private struct TabStandIn: View {
         } else {
             Group {
                 if let base = model.base(of: route) {
-                    BaseIcon(color: model.baseColor(base), icon: model.baseIcon(base), size: 34)
+                    BaseIcon(icon: model.baseIcon(base), size: 34)
                 } else {
                     Image(systemName: route.symbol)
                         .font(.system(size: 30))

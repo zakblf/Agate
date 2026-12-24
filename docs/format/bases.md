@@ -17,7 +17,6 @@ Other files and every subfolder are ignored, except `.assets/`, where the images
 {
   "version": 1,
   "icon": "book",
-  "color": "green",
   "fields": [
     { "id": "author", "name": "Author", "type": "text" },
     { "id": "status", "name": "Status", "type": "select", "options": ["To read", "Reading", "Done"] },
@@ -55,7 +54,6 @@ Every key may be left out: a missing one takes its default. An empty `base.json`
 | --- | --- | --- | --- |
 | `version` | number | `1` | The version of this file's format. |
 | `icon` | text | a database symbol | An emoji (`"📚"`), or the name of one of Apple's SF Symbols (`"book"`). |
-| `color` | text | none | One of the nine [colors](vault.md#colors). |
 | `fields` | list | none | The base's fields, in the order notes show them ([Fields](fields.md)). |
 | `views` | list | one List | The base's views, in the order of their tabs ([Views](views.md)). |
 | `templates` | list | none | What new notes can start from; the first one is the default. See below. |

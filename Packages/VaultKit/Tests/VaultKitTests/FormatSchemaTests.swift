@@ -46,7 +46,6 @@ import Testing
         #expect(Self.values(defs["sortRule"], "dir") == Self.raw(SortRule.Direction.self))
         #expect(Self.values(defs["filterRule"], "op") == Self.raw(FilterRule.Operator.self))
         #expect(Set(defs["visibility"]?["enum"] as? [String] ?? []) == Self.raw(FieldVisibility.self))
-        #expect(Set(defs["color"]?["enum"] as? [String] ?? []) == FormatDocsTests.colors)
     }
 
     @Test func theVaultSchemaNamesWhatTheAppReads() throws {

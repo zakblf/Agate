@@ -71,7 +71,7 @@ In the app, the accent is only for acting or choosing, and only one color shows 
 - **In the accent:** the default button, links, switches, checked boxes, the outline of a chosen card, and the light (15%) fill of an open row or a drop target.
 - **Not in the accent:** backgrounds (white in light mode, black in dark mode, unless Boring Mode is turned off in Settings, where the accent tints the page: 10% of it in white or black for the eight colors, or 4% soft paper `#F5F5F5` / 8% matte charcoal `#141414` for Ink), gray cards, text, gray icons, stars, and glass buttons and bars. These are the system's, so all accent choices sit well on them.
 - **A row that performs an action** has a black title and a gray icon, not the accent.
-- **Base and tag colors** stay separate: they are labels, not actions. They take the same eight colors, plus Lagoon (`#29A9AF`), a ninth for labels only, never the system's bright colors.
+- **Tag colors** stay separate: they are labels, not actions. They take the same eight colors, plus Lagoon (`#29A9AF`), a ninth for labels only, never the system's bright colors.
 
 The detailed rules for the code are in [DESIGN.md](DESIGN.md).
 

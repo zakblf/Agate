@@ -63,10 +63,6 @@ extension MobileModel {
         await updateConfig(of: node) { $0.icon = icon.flatMap { $0.isEmpty ? nil : $0 } }
     }
 
-    func setColor(_ color: BaseColor, for node: SidebarNode) async {
-        await updateConfig(of: node) { $0.color = color.rawValue }
-    }
-
     /// Adds a view of a layout after the others and shows it.
     func addView(_ type: ViewType, named name: String = "", to node: SidebarNode) async {
         guard let config = config(of: node) else { return }

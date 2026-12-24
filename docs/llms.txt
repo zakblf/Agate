@@ -14,7 +14,7 @@ An AI can also work on a vault through agate-mcp, Agate's own tools over the Mod
 - [Overview](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/README.md): the layout of a vault, in short
 - [The vault](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/vault.md): the folder, its bases and categories, .agate/vault.json
 - [Notes](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/notes.md): note files, frontmatter, tags, links, images
-- [Bases](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/bases.md): base.json, icons, colors, templates, the values of PDFs and images
+- [Bases](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/bases.md): base.json, icons, templates, the values of PDFs and images
 - [Fields](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/fields.md): the ten field types and the shape of their values
 - [Views](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/views.md): list, cards, table, board, checklist; sorts, filters, groups
 - [Changing a vault safely](https://raw.githubusercontent.com/zakblf/Agate/main/docs/format/writing-safely.md): the rules for any tool that writes

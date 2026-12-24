@@ -374,7 +374,7 @@ private struct ViewListRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            IconImage(icon: view.iconChoice, style: view.iconStyle(Inspector.secondary), size: 14)
+            IconImage(icon: view.iconChoice, style: AnyShapeStyle(Inspector.secondary), size: 14)
                 .frame(width: 18)
             Text(view.name)
                 .foregroundStyle(Inspector.text)
@@ -522,7 +522,7 @@ private struct ViewSettings: View {
         let views = config?.views ?? [.defaultList]
         VStack(alignment: .leading, spacing: 0) {
             NameLine(name: view.name, save: { model.renameView(view, to: $0) }) {
-                IconImage(icon: view.iconChoice, style: view.iconStyle(Inspector.text), size: 16)
+                IconImage(icon: view.iconChoice, style: AnyShapeStyle(Inspector.text), size: 16)
             } picker: {
                 ViewIconPage(base: base, view: view)
             }

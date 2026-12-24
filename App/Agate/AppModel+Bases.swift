@@ -99,7 +99,7 @@ extension AppModel {
     func createBase(named name: String, in category: String?) {
         guard let store else { return }
         do {
-            let url = try store.createBase(named: name, config: BaseConfig(color: BaseColor.next(after: sidebar).rawValue))
+            let url = try store.createBase(named: name)
             if let category {
                 updateVaultConfig { $0.add(base: url.lastPathComponent, to: category) }
             }
@@ -157,10 +157,6 @@ extension AppModel {
                 }
             }
         }
-    }
-
-    func setColor(_ color: BaseColor, for base: SidebarNode) {
-        updateConfig(of: base) { $0.color = color.rawValue }
     }
 
     /// Sets the emoji or the symbol shown for a base, or goes back to the

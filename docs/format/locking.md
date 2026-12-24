@@ -38,12 +38,12 @@ A folder `Name.lockedbase/` at the top of the vault:
 
 | File | What it holds |
 | --- | --- |
-| `lock.json` | In clear: the base's `icon`, `color` and its key (encrypted) |
+| `lock.json` | In clear: the base's `icon` and its key (encrypted) |
 | `base.sealed` | The base's settings (its `base.json`), encrypted |
 | `<random>.locked` | One per note or file: its name and content, encrypted |
 | `.sealed/` | Its other files, encrypted |
 
-Only the base's name (the folder's), icon and color can be seen while it is locked. Its notes' titles and values can't.
+Only the base's name (the folder's) and icon can be seen while it is locked. Its notes' titles and values can't.
 
 ### The vault's key check
 

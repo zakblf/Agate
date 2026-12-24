@@ -17,7 +17,6 @@ public enum SettingsMerge {
             merged.files[name] = meta
         }
         merged.icon = current.icon ?? other.icon
-        merged.color = current.color ?? other.color
         merged.encrypted = current.encrypted || other.encrypted
         merged.banner = current.banner ?? other.banner
         merged.bannerFills = current.bannerFills || other.bannerFills

@@ -445,7 +445,7 @@ private struct ViewRow: View {
             Text(view.name)
                 .foregroundStyle(isSelected ? .primary : .secondary)
         } icon: {
-            IconImage(icon: view.iconChoice, style: view.iconStyle(.secondary), size: 14)
+            IconImage(icon: view.iconChoice, style: AnyShapeStyle(.secondary), size: 14)
         }
         .padding(.leading, 22)
         .tag(SidebarItem.view(base: base.id, view: view.id, favorite: isFavoriteRow))

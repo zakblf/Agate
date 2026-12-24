@@ -131,7 +131,7 @@ struct SearchTab: View {
                         model.open(.base(node.id))
                     } label: {
                         HStack(spacing: 12) {
-                            BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 17)
+                            BaseIcon(icon: model.baseIcon(node), size: 17)
                                 .frame(width: 22)
                             Text(model.displayName(node))
                                 .font(.subheadline.weight(.semibold))
@@ -411,7 +411,7 @@ struct SearchListPanel: View {
                         ForEach(rows) { node in
                             row(count: node.itemCount) { search.add(node.name.contains(" ") ? "in:\"\(node.name)\"" : "in:" + node.name) } label: {
                                 HStack(spacing: 12) {
-                                    BaseIcon(color: model.baseColor(node), icon: model.baseIcon(node), size: 17)
+                                    BaseIcon(icon: model.baseIcon(node), size: 17)
                                         .frame(width: 32, height: 32)
                                         .background(.quaternary, in: .rect(cornerRadius: 8, style: .continuous))
                                     Text(node.name)

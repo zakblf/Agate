@@ -19,9 +19,6 @@
       "type": "string",
       "description": "An emoji, or the name of an SF Symbol such as \"book\"."
     },
-    "color": {
-      "$ref": "#/$defs/color"
-    },
     "fields": {
       "type": "array",
       "items": {
@@ -86,21 +83,6 @@
     }
   },
   "$defs": {
-    "color": {
-      "type": "string",
-      "enum": [
-        "orange",
-        "red",
-        "pink",
-        "purple",
-        "blue",
-        "teal",
-        "green",
-        "yellow",
-        "gray"
-      ],
-      "description": "One of the nine colors: Apricot, Coral, Rose, Lilac, Sky, Lagoon, Mint, Honey, Ash."
-    },
     "visibility": {
       "type": "string",
       "enum": [
@@ -192,9 +174,6 @@
         },
         "icon": {
           "type": "string"
-        },
-        "color": {
-          "$ref": "#/$defs/color"
         },
         "sort": {
           "type": "array",

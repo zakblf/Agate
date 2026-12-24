@@ -28,7 +28,7 @@ struct LockedBaseHeader: Codable, Sendable {
 ///
 /// A locked note keeps its file, its text sealed in it. A locked PDF or
 /// image is `Name.pdf.locked`. A locked base is `Name.lockedbase/` holding
-/// `lock.json` (its icon, color and key), `base.sealed` (its settings), one
+/// `lock.json` (its icon and key), `base.sealed` (its settings), one
 /// `<random>.locked` per item, and its other files in `.sealed/`. The
 /// images in `.assets/` that only a locked note's text shows are sealed
 /// there too, so none stays in clear. The first builds named a locked note
@@ -517,10 +517,9 @@ public struct Locker: Sendable {
 
     public func saveHeader(name: String, config: BaseConfig, ofLockedBase url: URL) throws {
         try writeHeader(LockedBaseHeader(name: name, config: config), in: url)
-        // The icon and color it shows while locked follow.
-        if var lock = BaseLock.read(at: url), lock.icon != config.icon || lock.color != config.color {
+        // The icon it shows while locked follows.
+        if var lock = BaseLock.read(at: url), lock.icon != config.icon {
             lock.icon = config.icon
-            lock.color = config.color
             try lock.write(to: url)
         }
     }

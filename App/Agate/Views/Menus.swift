@@ -117,11 +117,11 @@ enum MenuIcon {
 
     private static var symbols: [SymbolKey: NSImage] = [:]
 
-    /// A base's emoji, or its symbol in its color.
+    /// A base's emoji, or its symbol in gray.
     static func base(_ base: SidebarNode, size: CGFloat = 14) -> NSImage {
         switch base.config?.iconChoice ?? .baseDefault {
         case .emoji(let text): emoji(text, size: size)
-        case .symbol(let name): symbol(name, color: BaseColor(name: base.config?.color).color, size: size)
+        case .symbol(let name): symbol(name, color: Theme.secondaryText, size: size)
         }
     }
 

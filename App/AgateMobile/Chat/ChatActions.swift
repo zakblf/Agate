@@ -115,6 +115,6 @@ extension MobileModel {
 extension BaseIcon {
     /// A base the chat can name, never a locked one.
     init(base: SidebarNode, size: CGFloat) {
-        self.init(color: BaseColor(name: base.config?.color).color, icon: base.config?.icon, size: size)
+        self.init(icon: base.config?.icon, size: size)
     }
 }

@@ -9,9 +9,8 @@ extension MobileModel {
     /// far from what is on screen.
     func createBase(named name: String) async {
         guard let store else { return }
-        let color = BaseColor.next(after: sidebar).rawValue
         do {
-            let url = try await runInBackground { try store.createBase(named: name, config: BaseConfig(color: color)) }
+            let url = try await runInBackground { try store.createBase(named: name) }
             await reloadSidebar()
             open(.base(store.relativePath(of: url)))
         } catch {

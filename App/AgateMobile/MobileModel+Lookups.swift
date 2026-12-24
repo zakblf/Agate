@@ -167,11 +167,7 @@ extension MobileModel {
         return BaseColor.stable(for: tag).color
     }
 
-    /// A base's color and icon, which a locked base shows while closed.
-    func baseColor(_ node: SidebarNode) -> Color {
-        BaseColor(name: config(of: node)?.color ?? node.lock?.color).color
-    }
-
+    /// A base's icon, which a locked base shows while closed.
     func baseIcon(_ node: SidebarNode) -> String? {
         config(of: node)?.icon ?? node.lock?.icon
     }

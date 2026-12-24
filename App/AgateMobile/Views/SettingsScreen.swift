@@ -408,7 +408,7 @@ private struct VaultIconPage: View {
     @Environment(MobileModel.self) private var model
 
     var body: some View {
-        IconPicker(current: (model.currentVault?.iconChoice ?? .vaultDefault).text, color: nil) { icon in
+        IconPicker(current: (model.currentVault?.iconChoice ?? .vaultDefault).text) { icon in
             Task { await model.setVaultIcon(icon) }
         }
         .navigationTitle("Icon")
