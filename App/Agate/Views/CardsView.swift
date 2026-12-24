@@ -280,6 +280,8 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     private var columnCount = 1
     /// Set while the table has no width yet to lay cards out in.
     private var needsRebuild = false
+    /// The table's width when its cards were last laid out for one.
+    private var laidWidth: CGFloat = 0
     private var selectedItemID: String?
     private var hoveredItemID: String?
     private let measures = CardMeasures()
@@ -404,6 +406,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     /// their titles wrap differently.
     func widthChanged() {
         guard content != nil else { return }
+        defer { laidWidth = table.bounds.width }
         if needsRebuild || columns(for: availableWidth) != columnCount {
             // More or fewer cards fit in a line, as the note panel opens or
             // closes: they glide to their new places, but not while the
@@ -414,7 +417,9 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         } else {
             // The cards widen with the line, and their covers and titles
             // with them: the lines on screen take their new heights at
-            // once, the others once the width settles.
+            // once, the others once the width settles. They glide as the
+            // note panel opens or closes, not as its edge is dragged.
+            if !table.inLiveResize, abs(table.bounds.width - laidWidth) > 100 { moves.glide(from: shownCards()) }
             noteVisibleHeights()
             if !table.inLiveResize { scheduleHeights() }
             placeCards()

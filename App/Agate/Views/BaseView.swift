@@ -112,69 +112,58 @@ private struct NotePanel: View {
     @State private var dragStartWidth: Double?
     /// The note shown last, which the closed panel keeps.
     @State private var kept: BaseItem?
-    /// Whether the panel is in its room. The room is taken at once as the
-    /// note opens, so the view is laid out once, its cards gliding to
-    /// their places, and the panel slides into it from the right on
-    /// `Theme.slide`, as a note opening over the page does; it slides out
-    /// on `Theme.slideBack` before the room is given back.
-    @State private var isIn = false
-    /// The note the panel showed as it closes, until it is shut.
-    @State private var closing: BaseItem?
-    /// The note open last, to show as the panel closes.
+    /// The note open last, which the panel shows as it leaves.
     @State private var lastShown: BaseItem?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Whether the panel has left, once closed.
+    @State private var isAway = true
+    /// Whether the panel was ever closed: open as the page is first shown,
+    /// it is in its place at once.
+    @State private var wasClosed = false
 
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
         let maxWidth = max(320, min(900, Double(totalWidth) - 320))
         let width = min(max(dragPanelWidth ?? baseWidth ?? savedPanelWidth, 320), maxWidth)
         let isOpen = item != nil
-        HStack(spacing: 0) {
-            if isOpen || closing != nil {
-                SplitDivider { delta in
-                    let start = dragStartWidth ?? width
-                    dragStartWidth = start
-                    dragPanelWidth = min(max(start - Double(delta), 320), maxWidth)
-                } onEnd: {
-                    if let dragPanelWidth { save(dragPanelWidth.rounded()) }
-                    dragPanelWidth = nil
-                    dragStartWidth = nil
-                }
-            }
-            if let note = item ?? closing ?? kept {
-                KeptHost(value: note, isShown: isOpen || closing != nil, onEscape: { window.selectedItemID = nil }) { note in
+        ZStack {
+            if let note = item ?? (isAway ? kept : lastShown) {
+                KeptHost(
+                    value: note, isShown: isOpen, onEscape: { window.selectedItemID = nil },
+                    travel: width, arrives: wasClosed, onAway: { isAway = true }
+                ) { note in
                     ItemDetailView(item: note)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .leading) {
+                            Color(nsColor: .separatorColor).frame(width: 1)
+                        }
                         .environment(model)
                         .environment(window)
                         .environment(\.isNotePanel, true)
                 }
                 .frame(width: width)
                 .frame(maxHeight: .infinity)
-            }
-        }
-        .offset(x: isIn ? 0 : width + 2)
-        .frame(width: isOpen || closing != nil ? nil : 0, alignment: .leading)
-        .clipped()
-        .onChange(of: isOpen, initial: true) { wasOpen, isOpen in
-            guard wasOpen != isOpen, !reduceMotion else {
-                isIn = isOpen
-                closing = nil
-                return
-            }
-            if isOpen {
-                closing = nil
-                withAnimation(Theme.slide) { isIn = true }
-            } else {
-                closing = kept ?? lastShown
-                // Away on the same path backwards, its room given back as
-                // it has left.
-                withAnimation(Theme.slideBack) {
-                    isIn = false
-                } completion: {
-                    if !isIn { closing = nil }
+                .overlay(alignment: .leading) {
+                    if isOpen {
+                        SplitDivider { delta in
+                            let start = dragStartWidth ?? width
+                            dragStartWidth = start
+                            dragPanelWidth = min(max(start - Double(delta), 320), maxWidth)
+                        } onEnd: {
+                            if let dragPanelWidth { save(dragPanelWidth.rounded()) }
+                            dragPanelWidth = nil
+                            dragStartWidth = nil
+                        }
+                    }
                 }
             }
+        }
+        // Its room is taken, and given back, at once, so the view is laid
+        // out once, its cards gliding to their places as the panel slides:
+        // it leaves over them.
+        .frame(width: isOpen ? width : 0, alignment: .trailing)
+        .clipShape(PanelRoom(width: width))
+        .onChange(of: isOpen, initial: true) {
+            if isOpen { isAway = false } else { wasClosed = true }
         }
         .onChange(of: item?.id, initial: true) {
             if let item { lastShown = item }
@@ -198,24 +187,31 @@ extension NotePanel {
     }
 }
 
-/// The line between the view and the note panel. Dragging it resizes the
-/// panel; `onDrag` gets the distance from where the drag started.
+/// Where the note panel shows: its width from the page's right edge, even
+/// once it has given its room back.
+private struct PanelRoom: Shape {
+    let width: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: rect.height))
+    }
+}
+
+/// The note panel's left edge. Dragging it resizes the panel; `onDrag`
+/// gets the distance from where the drag started.
 private struct SplitDivider: View {
     let onDrag: (CGFloat) -> Void
     let onEnd: () -> Void
 
     var body: some View {
-        Divider()
-            .overlay {
-                Color.clear
-                    .frame(width: 8)
-                    .contentShape(.rect)
-                    .pointerStyle(.columnResize)
-                    .gesture(
-                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                            .onChanged { onDrag($0.translation.width) }
-                            .onEnded { _ in onEnd() })
-            }
-            .zIndex(1)
+        Color.clear
+            .frame(width: 8)
+            .contentShape(.rect)
+            .pointerStyle(.columnResize)
+            .gesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { onDrag($0.translation.width) }
+                    .onEnded { _ in onEnd() })
+            .offset(x: -4)
     }
 }

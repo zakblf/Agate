@@ -166,9 +166,10 @@ enum Theme {
     // MARK: Motion
 
     // Four motions, the same on the iPhone, and no other curve or duration
-    // in a view: what slides in (a note, the note panel, a page of
-    // Options) slides on `slide`; what moves in place (a tab, a card under
-    // the pointer, a card that glides, Home's wall) on `motion`; what comes
+    // in a view: what slides in (a note, a page of Options) slides
+    // on `slide`; what moves in place (a tab, a card under the pointer, a
+    // card that glides and the note panel beside it, Home's wall) on
+    // `motion`; what comes
     // back to rest on `settle`; a hover, a check or a press on `quick`.
     // Home's folders keep their own spring, `FolderMetrics.spring`. With
     // Reduce Motion, nothing slides or moves: it changes at once, or fades
@@ -183,13 +184,9 @@ enum Theme {
     static let settle = Animation.spring(response: settleResponse, dampingFraction: settleDamping)
     /// For small, quick changes like a hover, a check or a press.
     static let quick = Animation.easeOut(duration: quickDuration)
-    /// What slides in from the side: a note opening over the page or in
-    /// the panel beside it, a page of Options. Fast, then slowing to rest,
-    /// without bouncing; it leaves on `slideBack`, the same path played
-    /// backwards.
+    /// What slides in from the side: a note opening over the page, a page
+    /// of Options. Fast, then slowing to rest, without bouncing.
     static let slide = Animation.timingCurve(slideCurve, duration: slideDuration)
-    /// What slides away, back where it came from: `slide` backwards.
-    static let slideBack = Animation.timingCurve(slideBackCurve, duration: slideDuration)
     /// The numbers behind them, for what AppKit draws with Core Animation
     /// (the cards, the toolbar's tabs) and for `NotePageTransition`.
     static let motionResponse: Double = 0.35
@@ -200,8 +197,6 @@ enum Theme {
     static let slideDuration: Double = 0.22
     static let slideCurve = UnitCurve.bezier(
         startControlPoint: UnitPoint(x: 0.27, y: 0.75), endControlPoint: UnitPoint(x: 0.22, y: 1))
-    static let slideBackCurve = UnitCurve.bezier(
-        startControlPoint: UnitPoint(x: 0.78, y: 0), endControlPoint: UnitPoint(x: 0.73, y: 0.25))
     /// `slide` for Core Animation.
     static var slideTiming: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.27, 0.75, 0.22, 1) }
     /// How far a note or a page of Options comes from as it slides in,

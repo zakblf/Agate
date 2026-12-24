@@ -87,8 +87,8 @@ struct HomeRecent: View {
 
     /// A picture's width at the row's height: its own shape, from a book's
     /// cover to a film's 16:9. Past those, its sides are cut.
-    static func width(of picture: CGSize) -> CGFloat {
-        min(max(height * picture.width / picture.height, 100), height * 16 / 9)
+    static func width(of shape: CGFloat) -> CGFloat {
+        min(max(height * shape, 100), height * 16 / 9)
     }
 
     var body: some View {
@@ -106,6 +106,10 @@ struct HomeRecent: View {
             }
             .scrollClipDisabled()
             .frame(height: Self.height)
+            // Those of the page Recent opens, before it does.
+            .task(id: model.recentItems.map(\.id)) {
+                await CoverCache.shared.readShapes(of: model.homeWallItems(.all).compactMap(model.homeCoverURL))
+            }
             .animation(Theme.motion, value: items.map(\.id))
             .animation(Theme.motion, value: prefs)
         }
@@ -188,8 +192,14 @@ struct HomeWall: View {
     @Environment(MobileModel.self) private var model
     let kind: WallKind
     let prefs: HomePrefs
-    /// Each picture's shape, width over height, once it is read.
+    /// The shapes, width over height, of the pictures whose shape was not
+    /// known before they were read, as those of the web.
     @State private var aspects: [String: CGFloat] = [:]
+    /// The first notes alone while the page slides in, more than it shows:
+    /// all at once held it up.
+    @State private var isWhole = false
+
+    private static let first = 12
 
     var body: some View {
         let items = model.homeWallItems(kind)
@@ -203,22 +213,27 @@ struct HomeWall: View {
             } else {
                 // Two columns: an iPhone holds no more.
                 WallLayout(columns: 2, spacing: HomePrefs().spacing) {
-                    ForEach(items) { item in
+                    ForEach(isWhole ? items : Array(items.prefix(Self.first))) { item in
+                        let shape = aspects[item.id] ?? model.homeCoverURL(item).flatMap(CoverCache.shared.shape(of:))
                         HomeWallCard(item: item, prefs: prefs) { aspect in
-                            if aspects[item.id] != aspect {
+                            if shape == nil {
                                 withAnimation(Theme.motion) { aspects[item.id] = aspect }
                             }
                         }
                         .transition(.opacity)
-                        .layoutValue(key: WallSpan.self, value: (aspects[item.id] ?? 0) >= 0.9 ? 2 : 1)
+                        .layoutValue(key: WallSpan.self, value: (shape ?? 0) >= 0.9 ? 2 : 1)
                         // A page until its picture is read.
-                        .layoutValue(key: WallStretches.self, value: aspects[item.id] == nil)
+                        .layoutValue(key: WallStretches.self, value: shape == nil)
                     }
                 }
             }
         }
         .animation(Theme.motion, value: items.map(\.id))
         .animation(Theme.motion, value: prefs)
+        .task {
+            try? await Task.sleep(for: .milliseconds(600))
+            isWhole = true
+        }
     }
 }
 
@@ -242,6 +257,8 @@ private struct HomeWallCard: View {
         // At once when it is already in memory: the row does not shift.
         let image = url.flatMap { loaded ?? CoverCache.shared.cached($0, maxPixel: 700) }
             .flatMap { $0.size.width > 0 && $0.size.height > 0 ? $0 : nil }
+        // Known before the picture is here, it already has its place.
+        let shape = image.map { $0.size.width / $0.size.height } ?? url.flatMap(CoverCache.shared.shape(of:))
         Button {
             router.open(.note(item.id))
         } label: {
@@ -250,7 +267,7 @@ private struct HomeWallCard: View {
                 // still be coming down from iCloud, rather than an empty card.
                 if let image {
                     WallPictureArt(
-                        image: Image(uiImage: image), aspect: image.size.width / image.size.height,
+                        image: Image(uiImage: image), aspect: shape ?? 1,
                         hasCaption: prefs.showsTitle || prefs.showsBase || prefs.showsDate
                     ) {
                         if prefs.showsTitle {
@@ -260,12 +277,16 @@ private struct HomeWallCard: View {
                         }
                         meta.foregroundStyle(.white.opacity(0.7))
                     }
+                } else if let shape {
+                    Theme.fill
+                        .aspectRatio(shape, contentMode: .fit)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     WallPageArt(item: item, prefs: prefs, isCompact: true, isCut: isInRow) { meta }
                 }
             }
             .frame(
-                width: isInRow ? image.map { HomeRecent.width(of: $0.size) } ?? HomeRecent.pageWidth : nil,
+                width: isInRow ? shape.map(HomeRecent.width(of:)) ?? HomeRecent.pageWidth : nil,
                 height: isInRow ? HomeRecent.height : nil)
             .animation(Theme.motion, value: image != nil)
             .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))

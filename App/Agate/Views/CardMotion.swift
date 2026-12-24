@@ -27,6 +27,9 @@ enum CardMotion {
     static let settle = Spring(response: Theme.settleResponse, damping: Theme.settleDamping)
     /// Home's wall as its notes change: `Theme.motion`.
     static let glide = Spring(response: Theme.motionResponse, damping: Theme.motionDamping)
+    /// The note panel beside the cards, at their pace, and never past its
+    /// place: it would leave a gap at the window's edge.
+    static let panel = Spring(response: Theme.motionResponse, damping: 1)
     /// Home's cards arrive from this much lower, each this long after the
     /// one before, the first after `arrivalDelay`, up to `arrivalSteps`.
     static let arrivalRise: CGFloat = 14
@@ -165,10 +168,11 @@ final class CardMoves {
                 continue
             }
             setOff[card.id] = place
-            // From its old middle, at its new size. The window's points go
+            // From its old middle and its old width. The window's points go
             // up; the card's offset, down.
             let offset = CGSize(width: old.midX - place.midX, height: place.midY - old.midY)
-            if abs(offset.width) > 0.5 || abs(offset.height) > 0.5 { card.glide(from: offset) }
+            let size = place.width > 0 ? old.width / place.width : 1
+            if abs(offset.width) > 0.5 || abs(offset.height) > 0.5 || abs(size - 1) > 0.005 { card.glide(from: offset, size: size) }
         }
     }
 }
@@ -218,7 +222,9 @@ final class CardView: NSView {
             let shown = isMoving ? shownFrame : nil
             self.frame = frame
             if let shown {
-                glide(from: CGSize(width: shown.midX - frame.midX, height: shown.midY - frame.midY))
+                glide(
+                    from: CGSize(width: shown.midX - frame.midX, height: shown.midY - frame.midY),
+                    size: frame.width > 0 ? shown.width / frame.width : 1)
             }
         }
         face.needsDisplay = true
@@ -299,11 +305,12 @@ final class CardView: NSView {
         layer.add(fade, forKey: "fade")
     }
 
-    /// Glides to its place from `offset` away, its middle right and down.
-    func glide(from offset: CGSize) {
+    /// Glides to its place from `offset` away, its middle right and down,
+    /// and from `size` times its own.
+    func glide(from offset: CGSize, size: CGFloat) {
         guard let layer else { return }
         let move = CardMotion.spring("transform", CardMotion.glide)
-        move.fromValue = NSValue(caTransform3D: transform(scale: scale, offset: offset))
+        move.fromValue = NSValue(caTransform3D: transform(scale: scale * size, offset: offset))
         move.toValue = NSValue(caTransform3D: transform(scale: scale))
         keep(move, on: layer)
     }

@@ -11,19 +11,30 @@ enum PDFCover {
         url.pathExtension.lowercased() == "pdf"
     }
 
+    /// The first page's size, read without drawing it.
+    static func size(of file: URL) -> CGSize? {
+        firstPage(file).flatMap(size(of:))
+    }
+
+    private static func firstPage(_ file: URL) -> CGPDFPage? {
+        guard let document = CGPDFDocument(file as CFURL) else { return nil }
+        if document.isEncrypted, !document.unlockWithPassword("") { return nil }
+        return document.page(at: 1)
+    }
+
+    /// A page turned a quarter is drawn as it is read, so it is as wide as
+    /// its box is tall.
+    private static func size(of page: CGPDFPage) -> CGSize? {
+        let box = page.getBoxRect(.cropBox)
+        guard box.width > 0, box.height > 0 else { return nil }
+        let angle = ((page.rotationAngle % 360) + 360) % 360
+        return angle == 90 || angle == 270 ? CGSize(width: box.height, height: box.width) : box.size
+    }
+
     /// The first page of the PDF at `file`, or nil when it cannot be read
     /// or asks for a password.
     static func render(_ file: URL, maxPixel: Int) -> CGImage? {
-        guard let document = CGPDFDocument(file as CFURL) else { return nil }
-        if document.isEncrypted, !document.unlockWithPassword("") { return nil }
-        guard let page = document.page(at: 1) else { return nil }
-        let box = page.getBoxRect(.cropBox)
-        guard box.width > 0, box.height > 0, maxPixel > 0 else { return nil }
-        // A page turned a quarter is drawn as it is read, so it is as wide
-        // as its box is tall.
-        let angle = ((page.rotationAngle % 360) + 360) % 360
-        let turned = angle == 90 || angle == 270
-        let size = turned ? CGSize(width: box.height, height: box.width) : box.size
+        guard let page = firstPage(file), let size = size(of: page), maxPixel > 0 else { return nil }
         let scale = CGFloat(maxPixel) / max(size.width, size.height)
         let width = max(1, Int((size.width * scale).rounded()))
         let height = max(1, Int((size.height * scale).rounded()))
