@@ -449,7 +449,7 @@ private struct FieldEditor: View {
             guard startsEditing else { return }
             switch field.type {
             case .select, .multiSelect, .date: isEditing = true
-            case .checkbox, .rating, .image: break
+            case .checkbox, .rating, .image, .url: break
             default: focusToken = 1
             }
         }
@@ -522,27 +522,17 @@ private struct FieldEditor: View {
                 }
             }
         case .url:
-            // The address to type, and an arrow that opens it, as on
-            // the iPhone.
-            HStack(spacing: 4) {
-                textField
-                if let url = PropertyLink.url(for: value?.textValue ?? "") {
-                    Link(destination: url) {
-                        Image(systemName: "arrow.up.right.square")
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.accent)
-                    .help("Open \(url.host() ?? url.absoluteString)")
-                    .pointerStyle(.link)
-                }
+            LinkField(name: field.name, value: value?.textValue, startsEditing: startsEditing) { text in
+                onChange(text.map { .text($0) })
             }
+            .id(note)
         default:
             textField
         }
     }
 
     private var textField: some View {
-        InlineTextField(text: value?.textValue ?? "", placeholder: placeholder, focusToken: focusToken) { text in
+        InlineTextField(text: value?.textValue ?? "", placeholder: String(localized: "Empty"), focusToken: focusToken) { text in
             onChange(text.isEmpty ? nil : ViewEngine.typedValue(text, for: field))
         }
         .id(note)
@@ -568,10 +558,4 @@ private struct FieldEditor: View {
         .hoverHighlight()
     }
 
-    private var placeholder: String {
-        switch field.type {
-        case .url: "https://"
-        default: String(localized: "Empty")
-        }
-    }
 }

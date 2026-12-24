@@ -473,7 +473,8 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             model.open(item)
             return
         }
-        // A link opens in the browser; the rest of its cell edits it.
+        // A link's arrow opens it in the browser; the rest of its cell
+        // edits it.
         if let cell = table.view(atColumn: column, row: row, makeIfNecessary: false) as? GridCell,
            let url = cell.links.url(at: cell.convert(point, from: table)) {
             NSWorkspace.shared.open(url)
@@ -616,7 +617,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     // MARK: Editing
 
     /// Starts changing a cell's value the way its type is changed: a box
-    /// flips, a choice, a date or several values open a popover, text is
+    /// flips, a choice, a date, a link or several values open a popover, text is
     /// typed in place.
     private func edit(_ item: BaseItem, field: FieldDefinition, row: Int, column: Int, caret: NSPoint?) {
         guard Self.isEditable(item, field) else { return }
@@ -647,6 +648,10 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
                 close: { [weak self] in self?.popover?.close() },
                 onChange: { [weak self] text in self?.set(text.map { .text($0) }, field: field, item: item) }
             ), row: row, column: column)
+        case .url:
+            showPopover(LinkEditor(name: field.name, value: value?.textValue, close: { [weak self] in self?.popover?.close() }) { [weak self] text in
+                self?.set(text.map { .text($0) }, field: field, item: item)
+            }, row: row, column: column)
         default:
             beginTextEditing(item, field: field, row: row, column: column, caret: caret)
         }
@@ -1274,9 +1279,13 @@ final class GridCell: NSView, DrawsLinks {
                 ImageSource.label(for: raw), font: CellDrawing.body, color: editable ? .labelColor : .secondaryLabelColor,
                 x: x + 28, midY: midY, maxX: maxX)
         case .url:
-            CellDrawing.link(
-                value.textValue ?? "", font: CellDrawing.body, color: editable ? .labelColor : .secondaryLabelColor,
-                x: x, midY: midY, maxX: maxX, links: links)
+            if editable {
+                CellDrawing.editableLink(value.textValue ?? "", font: CellDrawing.body, x: x, midY: midY, maxX: maxX, links: links)
+            } else {
+                CellDrawing.link(
+                    value.textValue ?? "", font: CellDrawing.body, color: .secondaryLabelColor,
+                    x: x, midY: midY, maxX: maxX, links: links)
+            }
         default:
             CellDrawing.text(
                 value.textValue ?? "", font: CellDrawing.body, color: editable ? .labelColor : .secondaryLabelColor,

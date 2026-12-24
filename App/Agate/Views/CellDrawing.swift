@@ -521,12 +521,26 @@ enum CellDrawing {
             return text(value, font: font, color: color, x: x, midY: midY, maxX: maxX)
         }
         let end = text(
-            url.host() ?? value, font: font, color: accent, x: x, midY: midY, maxX: maxX)
+            PropertyLink.label(for: value), font: font, color: accent, x: x, midY: midY, maxX: maxX)
         // Underlined as a note's links are, in a lighter accent: in Ink,
         // where the accent is the text's own color, that tells it apart.
         underline(from: x, to: end, font: font, midY: midY, color: accent.withAlphaComponent(MarkdownStyler.linkUnderlineOpacity))
         links?.add(NSRect(x: x, y: midY - 9, width: end - x, height: 18), url)
         return end
+    }
+
+    /// A URL field's value in a cell where it is edited: the site's name as
+    /// any text, which a click edits, and at the end an arrow, kept in
+    /// `links`, which opens it.
+    static func editableLink(_ value: String, font: NSFont, x: CGFloat, midY: CGFloat, maxX: CGFloat, links: LinkTargets) {
+        var end = maxX
+        if let url = PropertyLink.url(for: value), maxX - x > 40 {
+            let arrow = NSRect(x: maxX - 14, y: midY - 7, width: 14, height: 14)
+            drawSymbol(PropertyLink.symbol, size: 11, color: .secondaryLabelColor, x: arrow.minX + 2, midY: midY)
+            links.add(arrow.insetBy(dx: -4, dy: -4), url)
+            end = arrow.minX - 8
+        }
+        text(PropertyLink.label(for: value), font: font, color: .labelColor, x: x, midY: midY, maxX: end)
     }
 
     /// The size of a Rating value's stars in every view: the table, the

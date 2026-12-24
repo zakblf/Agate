@@ -441,7 +441,7 @@ struct FieldValueView: View {
             if let url = PropertyLink.url(for: value.textValue ?? "") {
                 // Opens in Safari rather than the note: the tap is taken
                 // before the row's or card's own.
-                Text(url.host() ?? value.textValue ?? "")
+                Text(PropertyLink.label(for: value.textValue ?? ""))
                     .font(.caption)
                     .foregroundStyle(Theme.accent)
                     .underline(color: Theme.accent.opacity(MarkdownStyler.linkUnderlineOpacity))

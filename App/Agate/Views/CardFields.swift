@@ -228,7 +228,7 @@ enum CardFields {
             return symbol + 28 + CellDrawing.width(of: ImageSource.label(for: value.textValue ?? ""), font: CellDrawing.body)
         case .url:
             let text = value.textValue ?? ""
-            return symbol + CellDrawing.width(of: PropertyLink.url(for: text)?.host() ?? text, font: CellDrawing.body)
+            return symbol + CellDrawing.width(of: PropertyLink.label(for: text), font: CellDrawing.body)
         default:
             return symbol + CellDrawing.width(of: value.textValue ?? "", font: CellDrawing.body)
         }

@@ -277,16 +277,8 @@ struct FieldEditor: View {
                 onChange(text.isEmpty ? nil : ViewEngine.typedValue(text, for: field))
             }
         case .url:
-            HStack(spacing: 8) {
-                CommitTextField(text: value?.textValue ?? "", placeholder: String(localized: "Empty"), keyboard: .URL, startsFocused: startsEditing) { text in
-                    onChange(text.isEmpty ? nil : .text(text))
-                }
-                if let url = PropertyLink.url(for: value?.textValue ?? "") {
-                    Link(destination: url) {
-                        Image(systemName: "arrow.up.right.square")
-                            .font(.callout)
-                    }
-                }
+            LinkField(name: field.name, value: value?.textValue, startsEditing: startsEditing) { text in
+                onChange(text.map { .text($0) })
             }
         case .image:
             ImageFieldEditor(value: value?.textValue, onChange: onChange)
