@@ -173,8 +173,8 @@ struct Dock: View {
     private var tabs: some View {
         HStack(spacing: 0) {
             // Lit on Home alone: elsewhere, it is the way back to it.
-            item("Home", "house", isOn: model.tab == .home && model.router?.path.isEmpty != false) { pick(.home) }
-            item("Tabs", "square.on.square", isOn: model.tab == .tabs) { pick(.tabs) }
+            item("Home", "house", lit: "house.fill", isOn: model.tab == .home && model.router?.path.isEmpty != false) { pick(.home) }
+            item("Tabs", "square.on.square", lit: "square.fill.on.square.fill", isOn: model.tab == .tabs) { pick(.tabs) }
                 .accessibilityValue(Counts.tabs(model.pages.all.count))
             item("Search", "magnifyingglass", isOn: model.tab == .search) { pick(.search) }
             if AISettings.shared.isOn {
@@ -190,12 +190,12 @@ struct Dock: View {
     }
 
     private func item(
-        _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, action: @escaping () -> Void
+        _ title: LocalizedStringKey, _ symbol: String, lit: String? = nil, isOn: Bool, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
+            // Filled where it is, as in iOS's bars.
+            Image(systemName: isOn ? lit ?? symbol : symbol)
                 .font(.system(size: 21, weight: .medium))
-                .symbolVariant(isOn && symbol == "house" ? .fill : .none)
                 // The magnifier goes to the head of the field, the sparkles
                 // to the stone.
                 .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
