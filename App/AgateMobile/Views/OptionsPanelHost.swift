@@ -81,11 +81,11 @@ private struct Unfolding: ViewModifier, @MainActor Animatable {
     }
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: max(0, between(source.height / 2, PanelLook.radius)), style: .continuous)
+        let shape = Bubble(progress: progress)
         UnfoldingLayout(progress: progress, source: source.size) {
             content
                 .scaleEffect(max(0.01, between(source.width, width) / width), anchor: .top)
-                .opacity((progress - 0.25) / 0.5)
+                .opacity((progress - 0.1) / 0.4)
         }
         .clipShape(shape)
         // A veil of the page, so what is behind does not cross the words.
@@ -98,6 +98,17 @@ private struct Unfolding: ViewModifier, @MainActor Animatable {
 
     private func between(_ start: CGFloat, _ end: CGFloat) -> CGFloat {
         start + (end - start) * progress
+    }
+}
+
+/// Round as the button at first, then less and less, to the panel's corners.
+private struct Bubble: Shape {
+    let progress: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let round = min(rect.width, rect.height) / 2
+        let radius = round + (PanelLook.radius - round) * min(max(progress, 0), 1)
+        return RoundedRectangle(cornerRadius: max(0, radius), style: .continuous).path(in: rect)
     }
 }
 

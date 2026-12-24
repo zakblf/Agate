@@ -130,15 +130,21 @@ private struct MainTabs: View {
                 .accessibilityHidden(isCovered)
             if isSearch || keepsResults {
                 let suggests = !search.suggestions(among: model.allBases, icon: model.baseIcon).isEmpty
+                // The page under is gone before the results show, so their
+                // words never cross.
+                Theme.page
+                    .ignoresSafeArea()
+                    .opacity(isSearch ? 1 : 0)
+                    .transition(.opacity.animation(Theme.quick))
                 SearchTab(search: search)
                     .overDock(Dock.searchRoom(suggests: suggests) + keyboard)
-                    .background { Theme.page.ignoresSafeArea() }
                     .ignoresSafeArea(.keyboard, edges: .bottom)
                     .geometryGroup()
                     .opacity(isSearch ? 1 : 0)
+                    .animation(isSearch ? nil : Theme.quick, value: isSearch)
                     .allowsHitTesting(isSearch)
                     .accessibilityHidden(!isSearch)
-                    .transition(.opacity)
+                    .transition(.opacity.animation(Theme.quick.delay(Theme.quickDuration / 2)))
             }
             if isTabs || keepsTabs || pages.flight != nil {
                 // Under the page on its way, to its card and back.

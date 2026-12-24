@@ -8,10 +8,10 @@ enum AppIconOption: Hashable, Identifiable {
     case white
     case black
 
-    /// The ten icons shown in Settings' gallery (two rows of five): the eight
-    /// color pebbles plus White and Black.
+    /// The ten icons shown in Settings' gallery (two rows of five): White and
+    /// Black, first as Ink is among the accents, then the eight color pebbles.
     static var galleryCases: [AppIconOption] {
-        AccentChoice.allCases.filter { !$0.isMonochrome }.map(Self.accent) + [.white, .black]
+        [.white, .black] + AccentChoice.allCases.filter { !$0.isMonochrome }.map(Self.accent)
     }
 
     var id: String { rawValue }
