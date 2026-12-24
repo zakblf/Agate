@@ -60,7 +60,7 @@ struct FavoriteFolderArt<Card: View>: View {
                 // written on.
                 ForEach([1, -1, 0], id: \.self) { place in
                     let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    let paper = place == 0 ? paper.mix(with: .black, by: 0.26) : paper
+                    let paper = place == 0 ? self.paper.mix(with: .black, by: 0.26) : self.paper
                     shape
                         .fill(paper)
                         .overlay { shape.strokeBorder(.black.opacity(0.15), lineWidth: 0.5) }
