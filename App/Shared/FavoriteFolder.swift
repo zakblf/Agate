@@ -4,10 +4,11 @@ import SwiftUI
 // back with a long tab, light enough to stand out of a dark page, the
 // base's last three notes standing out of it as small cards (the card is
 // the platform's own), and a front of tinted glass that blurs them and, in
-// the dark, lets their colors through, the count large in its corner. Open (under
-// the pointer, or under a finger), the back rises, the front tips toward
-// you, the cards rise and spread. A locked base's folder holds three blank
-// cards instead, a lock in place of the count. 182 by 164 points.
+// the dark, lets their colors through, the count large in its corner. Ink's
+// is dark in the light too. Open (under the pointer, or under a finger), the
+// back rises, the front tips toward you, the cards rise and spread. A locked
+// base's folder holds three blank cards instead, a lock in place of the
+// count. 182 by 164 points.
 
 /// A folder's measures, the same for every one.
 enum FolderMetrics {
@@ -39,7 +40,7 @@ struct FavoriteFolderArt<Card: View>: View {
             // The count nearly white on dark glass, a hint of the icon's
             // light band in it, and the icon's core on light glass.
             let accent = AccentChoice.current
-            FolderFront(count: count, color: colorScheme == .dark ? Color.white.mix(with: accent.iconBand, by: 0.35) : accent.iconCore) {
+            FolderFront(count: count, color: accent.hasDarkFolders(in: colorScheme) ? Color.white.mix(with: accent.iconBand, by: 0.35) : accent.iconCore) {
                 inside.offset(y: -frontTop)
             }
             .rotation3DEffect(.degrees(isOpen ? -18 : -6), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.5)
@@ -84,7 +85,7 @@ struct FavoriteFolderArt<Card: View>: View {
     /// mineral gray for Ink, away from the back's).
     private var paper: Color {
         let accent = AccentChoice.current
-        if accent.isMonochrome { return Color(.sRGB, white: colorScheme == .dark ? 0.74 : 0.56) }
+        if accent.isMonochrome { return Color(.sRGB, white: 0.74) }
         return Color(.sRGB, red: 0x4A / 255, green: 0x45 / 255, blue: 0x42 / 255).mix(with: accent.iconBand, by: 0.74)
     }
 
@@ -126,22 +127,23 @@ struct FolderBack: View {
     var body: some View {
         let accent = AccentChoice.current
         let tint = Theme.accent
-        let isDark = colorScheme == .dark
-        func tone(_ red: Double, _ green: Double, _ blue: Double, _ share: Double, mono: Double) -> Color {
+        let isDark = accent.hasDarkFolders(in: colorScheme)
+        func tone(_ red: Double, _ green: Double, _ blue: Double, _ share: Double, mono: Double = 0) -> Color {
             if accent.isMonochrome { return Color(.sRGB, white: mono) }
             return Color(.sRGB, red: red / 255, green: green / 255, blue: blue / 255).mix(with: tint, by: share)
         }
         // In the dark, a mid-gray that stands out of a black page; in the
-        // light, a pale glass of the theme's color.
+        // light, a pale glass of the theme's color, or Ink's deeper gray.
+        let isInkInLight = isDark && colorScheme != .dark
         let stops: [Gradient.Stop] = isDark
             ? [
-                .init(color: tone(0x99, 0x96, 0x94, 0.35, mono: 0.59), location: 0),
-                .init(color: tone(0x73, 0x70, 0x6E, 0.3, mono: 0.44), location: 1),
+                .init(color: tone(0x99, 0x96, 0x94, 0.35, mono: isInkInLight ? 0.44 : 0.59), location: 0),
+                .init(color: tone(0x73, 0x70, 0x6E, 0.3, mono: isInkInLight ? 0.36 : 0.44), location: 1),
             ]
             : [
-                .init(color: tone(0xEF, 0xEB, 0xE8, 0.34, mono: 0.78).opacity(0.85), location: 0),
-                .init(color: tone(0xE6, 0xE1, 0xDE, 0.24, mono: 0.80).opacity(0.75), location: 0.5),
-                .init(color: tone(0xE2, 0xDD, 0xDA, 0.2, mono: 0.82).opacity(0.8), location: 1),
+                .init(color: tone(0xEF, 0xEB, 0xE8, 0.34).opacity(0.85), location: 0),
+                .init(color: tone(0xE6, 0xE1, 0xDE, 0.24).opacity(0.75), location: 0.5),
+                .init(color: tone(0xE2, 0xDD, 0xDA, 0.2).opacity(0.8), location: 1),
             ]
         let edge: Color = isDark ? .white : .black
         // Only the page stands behind the back: its glass is the tint on it.
@@ -203,17 +205,18 @@ struct FolderFront<Behind: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        let isDark = colorScheme == .dark
+        let accent = AccentChoice.current
+        let isDark = accent.hasDarkFolders(in: colorScheme)
         // In the dark, clear glass the notes' colors come through, darker
-        // toward the count; frosted pale glass in the light.
-        let isMonochrome = AccentChoice.current.isMonochrome
+        // toward the count, and sooner over the light's white cards; frosted
+        // pale glass in the light.
         func tone(_ white: Double, _ share: Double) -> Color {
             let gray = Color(.sRGB, white: white)
-            return isMonochrome ? gray : gray.mix(with: Theme.accent, by: share)
+            return accent.isMonochrome ? gray : gray.mix(with: Theme.accent, by: share)
         }
         let glass = isDark
             ? [tone(0.48, 0.25).opacity(0.36), tone(0.16, 0.25).opacity(0.74)]
-            : [tone(isMonochrome ? 0.93 : 0.96, 0.22).opacity(0.72)]
+            : [tone(0.96, 0.22).opacity(0.72)]
         // The same glass open or closed: the page and what stands behind,
         // blurred, under the tint. A material would blur nothing here: the
         // front turns in 3D, drawn apart from the window.
@@ -225,7 +228,10 @@ struct FolderFront<Behind: View>: View {
                     .brightness(isDark ? 0.05 : 0)
             }
             .clipShape(shape)
-            .overlay { shape.fill(LinearGradient(colors: glass, startPoint: .top, endPoint: .bottom)) }
+            .overlay {
+                shape.fill(LinearGradient(
+                    colors: glass, startPoint: .top, endPoint: UnitPoint(x: 0.5, y: colorScheme == .dark ? 1 : 0.78)))
+            }
             .overlay {
                 shape.fill(LinearGradient(
                     stops: [.init(color: .white.opacity(0.1), location: 0), .init(color: .white.opacity(0), location: 0.38)],
@@ -380,6 +386,12 @@ struct FavoriteShape: View {
 }
 
 extension AccentChoice {
+    /// Whether Home's folders are of dark glass: in the dark, and in the
+    /// light for Ink, whose pale gray would be lost on the page.
+    func hasDarkFolders(in scheme: ColorScheme) -> Bool {
+        scheme == .dark || isMonochrome
+    }
+
     /// The deep tone of the accent's icon (docs/brand/colors.json).
     var iconCore: Color {
         switch self {
