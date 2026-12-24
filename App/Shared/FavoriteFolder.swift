@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Home's favorite as a folder, drawn the same on Mac and iPhone: a tinted
-// back with a long tab, deep in dark mode and light in light mode, the base's last three notes standing out
+// back with a long tab, light enough to stand out of a dark page, the base's last three notes standing out
 // of it as small cards (the card is the platform's own), and a front of
 // tinted glass that blurs them, the count large in its corner. Open (under
 // the pointer, or under a finger), the back rises, the front tips toward
@@ -129,12 +129,13 @@ struct FolderBack: View {
             if accent.isMonochrome { return Color(.sRGB, white: mono) }
             return Color(.sRGB, red: red / 255, green: green / 255, blue: blue / 255).mix(with: tint, by: share)
         }
-        // Deep in the dark; in the light, a pale glass of the theme's color.
+        // In the dark, light enough to stand out of a black page; in the
+        // light, a pale glass of the theme's color.
         let stops: [Gradient.Stop] = isDark
             ? [
-                .init(color: tone(0x2A, 0x25, 0x23, 0.42, mono: 0.20).opacity(0.78), location: 0),
-                .init(color: tone(0x1D, 0x19, 0x18, 0.26, mono: 0.14).opacity(0.62), location: 0.5),
-                .init(color: tone(0x1A, 0x17, 0x16, 0.2, mono: 0.10).opacity(0.7), location: 1),
+                .init(color: tone(0x4E, 0x49, 0x47, 0.5, mono: 0.42).opacity(0.95), location: 0),
+                .init(color: tone(0x40, 0x3B, 0x39, 0.4, mono: 0.34).opacity(0.92), location: 0.5),
+                .init(color: tone(0x38, 0x34, 0x32, 0.34, mono: 0.29).opacity(0.92), location: 1),
             ]
             : [
                 .init(color: tone(0xEF, 0xEB, 0xE8, 0.34, mono: 0.78).opacity(0.85), location: 0),
@@ -204,9 +205,9 @@ struct FolderFront<Behind: View>: View {
         let isDark = colorScheme == .dark
         // Dark glass in the dark, frosted pale glass in the light.
         let tint = AccentChoice.current.isMonochrome
-            ? Color(.sRGB, white: isDark ? 0.15 : 0.93)
+            ? Color(.sRGB, white: isDark ? 0.27 : 0.93)
             : isDark
-                ? Color(.sRGB, red: 0x21 / 255, green: 0x1E / 255, blue: 0x1D / 255).mix(with: Theme.accent, by: 0.4)
+                ? Color(.sRGB, red: 0x40 / 255, green: 0x3B / 255, blue: 0x39 / 255).mix(with: Theme.accent, by: 0.4)
                 : Color(.sRGB, red: 0xF7 / 255, green: 0xF4 / 255, blue: 0xF2 / 255).mix(with: Theme.accent, by: 0.22)
         // The same glass open or closed: the page and what stands behind,
         // blurred, under the tint. A material would blur nothing here: the
@@ -229,7 +230,7 @@ struct FolderFront<Behind: View>: View {
                     stops: [.init(color: .white.opacity(0.28), location: 0), .init(color: .white.opacity(0), location: 0.04)],
                     startPoint: .top, endPoint: .bottom), lineWidth: 1)
             }
-            .overlay { shape.strokeBorder(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.12), lineWidth: 1) }
+            .overlay { shape.strokeBorder(isDark ? Color.white.opacity(0.18) : Color.black.opacity(0.12), lineWidth: 1) }
             .overlay(alignment: .bottomLeading) {
                 // The lock set as text, so it stands as tall as the
                 // digits, on their line.

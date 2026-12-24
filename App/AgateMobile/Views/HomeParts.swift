@@ -59,7 +59,15 @@ struct HomeRecent: View {
     @Environment(Router.self) private var router
     let prefs: HomePrefs
 
-    static let cardSize = CGSize(width: 126, height: 160)
+    static let height: CGFloat = 160
+    /// A page of text's width; a picture keeps its own shape.
+    static let pageWidth: CGFloat = 126
+
+    /// A picture's width at the row's height: its own shape, from a book's
+    /// cover to a film's 16:9. Past those, its sides are cut.
+    static func width(of picture: CGSize) -> CGFloat {
+        min(max(height * picture.width / picture.height, 100), height * 16 / 9)
+    }
 
     var body: some View {
         let items = model.homeWallItems(.all).prefix(10)
@@ -89,13 +97,13 @@ struct HomeRecent: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 12) {
                             ForEach(items) { item in
-                                HomeWallCard(item: item, prefs: cardPrefs, size: Self.cardSize)
+                                HomeWallCard(item: item, prefs: cardPrefs, isInRow: true)
                             }
                         }
                         .padding(.horizontal, HomeLook.inset)
                     }
                     .scrollClipDisabled()
-                    .frame(height: Self.cardSize.height)
+                    .frame(height: Self.height)
                     .animation(Theme.motion, value: items.map(\.id))
                     .animation(Theme.motion, value: prefs)
                 }
@@ -126,8 +134,8 @@ struct HomeSkeleton: View {
             if isRow {
                 HStack(spacing: 12) {
                     ForEach(0..<3, id: \.self) { _ in
-                        card(HomeRecent.cardSize.height)
-                            .frame(width: HomeRecent.cardSize.width)
+                        card(HomeRecent.height)
+                            .frame(width: HomeRecent.pageWidth)
                     }
                 }
                 .padding(.leading, HomeLook.inset)
@@ -221,23 +229,26 @@ private struct HomeWallCard: View {
     @Environment(Router.self) private var router
     let item: BaseItem
     let prefs: HomePrefs
-    /// In Home's row, where every card has the same; as tall as what it
-    /// shows on the wall.
-    var size: CGSize?
+    /// In Home's row, where every card has the same height; as tall as
+    /// what it shows on the wall.
+    var isInRow = false
     var onAspect: (CGFloat) -> Void = { _ in }
-    @State private var image: UIImage?
+    @State private var loaded: UIImage?
     /// Read again once web images are turned on.
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
     var body: some View {
         let url = model.homeCoverURL(item)
+        // At once when it is already in memory: the row does not shift.
+        let image = url.flatMap { loaded ?? CoverCache.shared.cached($0, maxPixel: 700) }
+            .flatMap { $0.size.width > 0 && $0.size.height > 0 ? $0 : nil }
         Button {
             router.open(.note(item.id))
         } label: {
             Group {
                 // Its page of text until the picture is here, which may
                 // still be coming down from iCloud, rather than an empty card.
-                if url != nil, let image, image.size.width > 0, image.size.height > 0 {
+                if let image {
                     WallPictureArt(
                         image: Image(uiImage: image), aspect: image.size.width / image.size.height,
                         hasCaption: prefs.showsTitle || prefs.showsBase || prefs.showsDate
@@ -250,10 +261,12 @@ private struct HomeWallCard: View {
                         meta.foregroundStyle(.white.opacity(0.7))
                     }
                 } else {
-                    WallPageArt(item: item, prefs: prefs, isCompact: true, isCut: size != nil) { meta }
+                    WallPageArt(item: item, prefs: prefs, isCompact: true, isCut: isInRow) { meta }
                 }
             }
-            .frame(width: size?.width, height: size?.height)
+            .frame(
+                width: isInRow ? image.map { HomeRecent.width(of: $0.size) } ?? HomeRecent.pageWidth : nil,
+                height: isInRow ? HomeRecent.height : nil)
             .animation(Theme.motion, value: image != nil)
             .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
             // A page of a PDF, white, shows its edge on the white page.
@@ -268,10 +281,11 @@ private struct HomeWallCard: View {
         .buttonStyle(.pressable)
         .contextMenu { ItemActionButtons(item: item) }
         .task(id: "\(loadsWebImages)|\(url?.absoluteString ?? "")") {
-            guard let url else { return }
-            var loaded = CoverCache.shared.cached(url, maxPixel: 700)
-            if loaded == nil { loaded = await CoverCache.shared.load(url, maxPixel: 700) }
-            image = loaded
+            guard let url else {
+                loaded = nil
+                return
+            }
+            loaded = await CoverCache.shared.load(url, maxPixel: 700)
             if let loaded, loaded.size.height > 0 { onAspect(loaded.size.width / loaded.size.height) }
         }
     }
