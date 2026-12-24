@@ -32,7 +32,7 @@ struct BaseRow: View {
                     Menu {
                         ForEach(model.allBases.filter { $0.kind == .base }) { node in
                             Toggle(isOn: Binding { node.id == base?.id } set: { if $0 { choose(node) } }) {
-                                label(of: node)
+                                BaseMenuLabel(node: node)
                             }
                             // The app's own switch can't be drawn in a menu,
                             // which then grays its lines.
@@ -65,15 +65,6 @@ struct BaseRow: View {
             }
         } else {
             Text("Choose").foregroundStyle(Theme.tertiaryText)
-        }
-    }
-
-    /// A menu shows a symbol beside a name, and an emoji before it.
-    @ViewBuilder
-    private func label(of node: SidebarNode) -> some View {
-        switch IconChoice(model.baseIcon(node)) ?? .baseDefault {
-        case .symbol(let symbol): Label(model.displayName(node), systemImage: symbol)
-        case .emoji(let emoji): Text("\(emoji)  \(model.displayName(node))")
         }
     }
 }

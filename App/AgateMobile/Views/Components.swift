@@ -190,6 +190,34 @@ struct IconGlyph: View {
     }
 }
 
+/// A base in one of the system's menus, its emoji or its symbol in its color
+/// beside its name, as in the Mac's. Such a menu keeps no color of ours but a
+/// picture's, and sets an emoji only among the letters.
+struct BaseMenuLabel: View {
+    @Environment(MobileModel.self) private var model
+    let node: SidebarNode
+
+    var body: some View {
+        Label {
+            Text(model.displayName(node))
+        } icon: {
+            if let picture { Image(uiImage: picture) }
+        }
+    }
+
+    private var picture: UIImage? {
+        switch IconChoice(model.baseIcon(node)) ?? .baseDefault {
+        case .symbol(let name):
+            return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body))?
+                .withTintColor(UIColor(model.baseColor(node)), renderingMode: .alwaysOriginal)
+        case .emoji(let emoji):
+            let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.preferredFont(forTextStyle: .body)])
+            return UIGraphicsImageRenderer(size: text.size()).image { _ in text.draw(at: .zero) }
+                .withRenderingMode(.alwaysOriginal)
+        }
+    }
+}
+
 /// The grey capsule of a secondary action.
 struct SecondaryCapsuleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -564,11 +592,13 @@ struct ItemActionButtons: View {
             if !targets.isEmpty {
                 Menu {
                     ForEach(targets) { node in
-                        Button(model.displayName(node)) {
+                        Button {
                             Task {
                                 await model.move(item, to: node)
                                 onDone?()
                             }
+                        } label: {
+                            BaseMenuLabel(node: node)
                         }
                     }
                 } label: {
