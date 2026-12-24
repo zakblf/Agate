@@ -116,11 +116,6 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         return Self.inkSwitchTintColor
     }
 
-    /// Light-fill opacity for open rows and drop targets (`Theme.accentFill`).
-    func fillOpacity(dark: Bool) -> CGFloat {
-        (isMonochrome && dark) ? 0.18 : 0.15
-    }
-
     /// Dynamic light fill of this accent (`Theme.accentFill`).
     var fillColor: PlatformColor {
         guard isMonochrome else { return Self.srgb(hex(dark: false)).withAlphaComponent(0.15) }

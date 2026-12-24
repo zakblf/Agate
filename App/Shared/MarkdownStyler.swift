@@ -56,7 +56,6 @@ enum MarkdownStyler {
         fonts = Fonts(size: size)
     }
 
-    static var bodySize: CGFloat { fonts.body.pointSize }
     static var bodyFont: PlatformFont { fonts.body }
     static var monoFont: PlatformFont { fonts.mono }
     private static var markerFont: PlatformFont { fonts.marker }

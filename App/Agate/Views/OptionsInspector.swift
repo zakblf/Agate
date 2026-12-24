@@ -641,7 +641,7 @@ private struct FieldChoiceLine: View {
             field.id != "title" && (choice.types.map { $0.contains(field.type) } ?? true)
         }
         let current = view[keyPath: choice.keyPath]
-        let none = choice.noFieldTitle ?? String(localized: "None")
+        let none = String(localized: "None")
         var choices = [LineChoice(id: "", title: none, isOn: current == nil) { set(nil) }]
         choices += candidates.map { field in
             LineChoice(id: field.id, title: field.name, symbol: field.symbol, isOn: current == field.id) { set(field.id) }

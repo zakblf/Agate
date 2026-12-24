@@ -3463,46 +3463,6 @@
         }
       }
     },
-    "Add a Field" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feld hinzufügen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir un campo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter un champ"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フィールドを追加"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionar um campo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加字段"
-          }
-        }
-      }
-    },
     "Add an item" : {
       "localizations" : {
         "de" : {
@@ -7831,46 +7791,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "列是单选字段（如“状态”）的选项。请在“字段”中添加一个。"
-          }
-        }
-      }
-    },
-    "Columns are the options of a Select field, such as Status. The base has none yet." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Spalten sind die Optionen eines Auswahlfelds, etwa Status. Die Base hat noch keines."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las columnas son las opciones de un campo Selección, como Estado. La base aún no tiene ninguno."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les colonnes sont les options d’un champ Sélection, comme Statut. La base n’en a pas encore."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列は「ステータス」のような選択フィールドのオプションです。このベースにはまだありません。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As colunas são as opções de um campo Seleção, como Status. A base ainda não tem nenhum."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列是单选字段（如“状态”）的选项。此数据库还没有单选字段。"
           }
         }
       }

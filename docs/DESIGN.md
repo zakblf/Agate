@@ -197,7 +197,6 @@ Before writing a control, check whether it exists here. The chat's are in `App/S
 | `EffortSlider` | How hard a model thinks: the level's name, then a dot for each | Mac, iPhone |
 | `Stone` | Agate's stone in the accent's three tones | Mac, iPhone |
 | `EmptyState` | A page or view with nothing to show (empty, filtered out, locked, missing): a small thin icon, one gray line, a small button in the accent if there is something to do (`StateButtonStyle`) | Mac, iPhone |
-| `QuietHint` | A pane with nothing open in it: one gray line, a shortcut in medium weight, no icon | Mac, iPhone |
 | `LockedPlaceholder` | A locked base, note or file: `EmptyState` with the padlock, "Base 2 is locked." and Unlock | Mac, iPhone |
 | `FloatingWindow` | A window floating over the page where ⌘K opens: its title small and gray above, its glass, then `EscKey` ("to cancel", "to close"), or nothing for a window only its own button closes | Mac |
 | `.floatingPanel()` | The glass of a floating window that holds more than a name, `panelRadius` corners | Mac |
@@ -273,7 +272,6 @@ A page with nothing to show says so as little as it can: no title, no second sen
 
 | Case | Shows | Example |
 | --- | --- | --- |
-| Nothing open yet | `QuietHint`: one line and the shortcut that starts something, no icon | "Choose a note, or press ⌘N to start one." |
 | Empty | `EmptyState`: the icon of what is missing, one line, the button that creates it | `doc`, "No notes yet.", New Note |
 | Nothing matches | `EmptyState`: the icon of what hid it, one line, a button only if it undoes something | `line.3.horizontal.decrease`, "No notes match these filters.", Clear Filters |
 | Locked | `LockedPlaceholder`, or `EmptyState` with `lock` for the app | `lock`, "Base 2 is locked.", Unlock |

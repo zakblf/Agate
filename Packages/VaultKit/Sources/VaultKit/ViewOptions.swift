@@ -140,17 +140,6 @@ extension ViewConfig {
 public enum ViewChoice: Hashable, Sendable {
     case group, columns, cover, checkbox
 
-    /// The ones a layout has, in the order Options lists them.
-    public static func choices(for type: ViewType) -> [ViewChoice] {
-        switch type {
-        // With a checkbox, a list is a checklist.
-        case .list: [.cover, .checkbox, .group]
-        case .table: [.group]
-        // Grouped, cards show in columns, a board's.
-        case .cards: [.cover, .columns]
-        }
-    }
-
     public var title: String {
         switch self {
         case .group, .columns: L10n.string("Group")
@@ -179,13 +168,6 @@ public enum ViewChoice: Hashable, Sendable {
         }
     }
 
-    /// What no field is called; nil when the view needs one.
-    public var noFieldTitle: String? {
-        switch self {
-        case .group, .cover, .columns, .checkbox: L10n.string("None")
-        }
-    }
-
     public var keyPath: WritableKeyPath<ViewConfig, String?> {
         switch self {
         case .group, .columns: \.groupBy
@@ -196,6 +178,6 @@ public enum ViewChoice: Hashable, Sendable {
 
     /// The name of the field the view uses for it, or what none is called.
     public func value(of view: ViewConfig, in config: BaseConfig?) -> String {
-        view[keyPath: keyPath].map { ViewEngine.field($0, in: config).name } ?? noFieldTitle ?? L10n.string("None")
+        view[keyPath: keyPath].map { ViewEngine.field($0, in: config).name } ?? L10n.string("None")
     }
 }

@@ -126,18 +126,9 @@ struct ChoicePage: View {
         }
         let current = view[keyPath: choice.keyPath]
         VStack(alignment: .leading, spacing: 0) {
-            if let noField = choice.noFieldTitle {
-                CheckRow(title: noField, isOn: current == nil) { set(nil) }
-            }
+            CheckRow(title: String(localized: "None"), isOn: current == nil) { set(nil) }
             ForEach(candidates) { field in
                 CheckRow(title: field.name, symbol: field.symbol, isOn: current == field.id) { set(field.id) }
-            }
-            if candidates.isEmpty, choice.noFieldTitle == nil {
-                PanelHint(text: String(localized: "Columns are the options of a Select field, such as Status. The base has none yet."))
-                    .padding(.top, 4)
-                PanelRow(title: String(localized: "Add a Field"), symbol: "plus") {
-                    window.optionsPath = [window.optionsPath.first ?? .root, .fields]
-                }
             }
         }
     }

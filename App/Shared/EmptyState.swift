@@ -69,21 +69,3 @@ private struct StatePillStyle: ButtonStyle {
     }
 }
 #endif
-
-/// What a pane says while nothing is open in it, such as the note beside the
-/// List view on Mac: one quiet gray line, with no icon or title, since
-/// nothing is wrong. A shortcut in it is set in medium weight.
-struct QuietHint: View {
-    let text: Text
-
-    init(_ text: Text) {
-        self.text = text
-    }
-
-    var body: some View {
-        text
-            .font(Theme.body)
-            .foregroundStyle(Theme.secondaryText)
-            .multilineTextAlignment(.center)
-    }
-}

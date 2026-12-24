@@ -50,14 +50,12 @@ import Testing
         #expect(!FilterRule.Operator.isEmpty.needsValue)
     }
 
-    @Test func eachLayoutOffersItsFieldSettings() {
-        #expect(ViewChoice.choices(for: .cards) == [.cover, .columns])
+    @Test func aViewNamesTheFieldsItsSettingsAre() {
         var board = ViewConfig(id: "b", name: "Board", type: .cards)
         #expect(ViewChoice.columns.value(of: board, in: config) == "None")
         board.groupBy = "status"
         #expect(ViewChoice.columns.value(of: board, in: config) == "Status")
         #expect(ViewChoice.checkbox.value(of: board, in: config) == "None")
-        #expect(ViewChoice.choices(for: .list) == [.cover, .checkbox, .group])
         #expect(ViewChoice.columns.types == [.select])
         #expect(!FieldType.choosable.contains(.link))
     }

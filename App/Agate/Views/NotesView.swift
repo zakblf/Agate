@@ -445,28 +445,6 @@ final class ScrollEdgeFollower {
     }
 }
 
-/// Inside a SwiftUI scroll view, as Home's: makes the system's blur under
-/// the toolbar as transparent as the page, as the pages do.
-struct ScrollEdgeLineRemover: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Remover() }
-    func updateNSView(_ view: NSView, context: Context) {}
-
-    final class Remover: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let scrollView = enclosingScrollView { ScrollEdgeFollower.attach(to: scrollView) }
-            enclosingScrollView?.tuneScrollEdges()
-            // The blur is made when the scroll view next lays out.
-            DispatchQueue.main.async { [weak self] in self?.enclosingScrollView?.tuneScrollEdges() }
-        }
-
-        override func layout() {
-            super.layout()
-            enclosingScrollView?.tuneScrollEdges()
-        }
-    }
-}
-
 /// Keeps the system's blur under the toolbar as transparent as the page in
 /// every scroll view of a window, as the window comes to the front or goes
 /// behind, is resized, and turns light or dark: the system sets the blur

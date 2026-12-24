@@ -646,14 +646,6 @@ extension NSTableView {
         return nil
     }
 
-    /// Opens the link under a click, if there is one; returns whether it
-    /// did.
-    func openDrawnLink(for event: NSEvent) -> Bool {
-        guard let url = drawnLink(at: convert(event.locationInWindow, from: nil)) else { return false }
-        NSWorkspace.shared.open(url)
-        return true
-    }
-
     /// The pointing hand over a link, the arrow again past it.
     func updateLinkCursor(for event: NSEvent?) {
         let isOnLink = event.map { drawnLink(at: convert($0.locationInWindow, from: nil)) != nil } ?? false

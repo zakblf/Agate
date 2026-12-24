@@ -124,12 +124,6 @@ enum Theme {
     static let panelLineHeight: CGFloat = 30
     static let smallControlHeight: CGFloat = 22
     static let controlHeight: CGFloat = 28
-    /// The vault bar's capsule, inside its rim, at the bottom of the
-    /// sidebar.
-    static let barHeight: CGFloat = 32
-    /// The width of Home's column, at most: the day, the New Note bar,
-    /// the favorites, the cards and the recent notes.
-    static let homeWidth: CGFloat = 880
     /// The inner margin of views inside the content area.
     static let wellPadding: CGFloat = 16
     /// A checkbox in the views and a note's fields (`CheckBox`).

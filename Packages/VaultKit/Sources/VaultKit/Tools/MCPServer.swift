@@ -68,7 +68,7 @@ public struct MCPServer: Sendable {
         guard let method = object["method"]?.string else { return nil }
         guard let id = object["id"], id != .null else { return nil }
         let params = object["params"]?.object ?? [:]
-        let requested = params["_meta"]?["io.modelcontextprotocol/protocolVersion"]?.string
+        let requested = params["_meta"]?[Self.metaVersion]?.string
         if let requested, !Self.modernVersions.contains(requested) {
             return Self.error(id: id, code: -32022, message: "Unsupported protocol version", data: [
                 "supported": ToolValue(Self.modernVersions + Self.legacyVersions), "requested": .string(requested),

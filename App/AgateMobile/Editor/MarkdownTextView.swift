@@ -869,9 +869,8 @@ final class PastingTextView: UITextView {
     /// A view for each diagram shown, under the first line of its block.
     private func layoutDiagrams() {
         var blocks: [(location: Int, source: String)] = []
-        let text = textStorage.string as NSString
-        if text.length > 0, text.range(of: "mermaid", options: [.literal, .caseInsensitive]).location != NSNotFound {
-            textStorage.enumerateAttribute(.markdownDiagram, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+        if textStorage.length > 0, MarkdownScan.of(textStorage).contains(.mermaid) {
+            textStorage.enumerateAttribute(.markdownDiagram, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
                 if let source = value as? String { blocks.append((range.location, source)) }
             }
         }

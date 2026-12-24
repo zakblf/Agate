@@ -191,7 +191,7 @@ struct ChoicePage: View {
             field.id != "title" && (choice.types.map { $0.contains(field.type) } ?? true)
         }
         let current = view[keyPath: choice.keyPath]
-        PanelCheckLine(title: choice.noFieldTitle ?? String(localized: "None"), isOn: current == nil) { set(nil) }
+        PanelCheckLine(title: String(localized: "None"), isOn: current == nil) { set(nil) }
         ForEach(candidates) { field in
             PanelCheckLine(title: field.name, symbol: field.type.symbol, isOn: current == field.id) { set(field.id) }
         }
