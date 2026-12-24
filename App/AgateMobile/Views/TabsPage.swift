@@ -51,6 +51,7 @@ struct TabsPage: View {
                 .contentTransition(.numericText(value: Double(count)))
             Spacer(minLength: 8)
             Button {
+                model.landPage()
                 model.pages.open([])
                 model.tab = .home
             } label: {
@@ -84,7 +85,7 @@ private struct TabCard: View {
             Button { model.show(tab) } label: {
                 Group {
                     if let picture = tab.picture {
-                        PagePicture(picture: picture, size: CGSize(width: width, height: height))
+                        PageCrop(page: .card(picture), size: CGSize(width: width, height: height))
                     } else {
                         TabStandIn(route: tab.router.path.last)
                             .frame(width: width, height: height)
@@ -157,27 +158,43 @@ private struct TabCard: View {
     }
 }
 
-/// The top of a page's picture, under the status bar.
-private struct PagePicture: View {
-    let picture: UIImage
+/// The top of a page, under the status bar.
+private struct PageCrop: View {
+    let page: PageTabs.Flight.Page
     let size: CGSize
     /// What of its top is left out, as a share of its width.
-    var top: CGFloat = PagePicture.statusBar
+    var top: CGFloat = PageCrop.statusBar
 
     var body: some View {
-        let height = size.width * picture.size.height / max(1, picture.size.width)
-        Image(uiImage: picture)
-            .resizable()
-            .frame(width: size.width, height: height)
-            .offset(y: -size.width * top)
-            .frame(width: size.width, height: size.height, alignment: .top)
-            .clipped()
+        let whole = switch page {
+        case .screen(_, let size): size
+        case .card(let picture): picture.size
+        }
+        let height = size.width * whole.height / max(1, whole.width)
+        Group {
+            switch page {
+            case .screen(let view, _): PageView(view: view)
+            case .card(let picture): Image(uiImage: picture).resizable()
+            }
+        }
+        .frame(width: size.width, height: height)
+        .offset(y: -size.width * top)
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .clipped()
     }
 
     static var statusBar: CGFloat {
         guard let window = AppAppearance.windows.first(where: \.isKeyWindow), window.bounds.width > 0 else { return 0 }
         return window.safeAreaInsets.top / window.bounds.width
     }
+}
+
+/// A page as it was on screen, stretched to its frame.
+private struct PageView: UIViewRepresentable {
+    let view: UIView
+
+    func makeUIView(context: Context) -> UIView { view }
+    func updateUIView(_ view: UIView, context: Context) {}
 }
 
 /// The page between the whole screen and its card, over both.
@@ -190,7 +207,7 @@ struct FlyingPage: View {
             let screen = CGRect(origin: .zero, size: proxy.size)
             // Its card may be under the edge of the list, or not laid out.
             let rect = flight.isInCard ? model.pages.cards[flight.tab] ?? screen.insetBy(dx: screen.width * 0.25, dy: screen.height * 0.25) : screen
-            PagePicture(picture: flight.picture, size: rect.size, top: flight.isInCard ? PagePicture.statusBar : 0)
+            PageCrop(page: flight.page, size: rect.size, top: flight.isInCard ? PageCrop.statusBar : 0)
                 .clipShape(.rect(cornerRadius: flight.isInCard ? TabsPage.radius : 48, style: .continuous))
                 .position(x: rect.midX, y: rect.midY)
         }
@@ -204,8 +221,12 @@ struct FlyingPage: View {
                 model.pages.flight?.isInCard.toggle()
             } completion: {
                 guard let landed = model.pages.flight, landed.id == flight.id else { return }
-                // Its card is the same picture; the page itself is sharper.
-                withAnimation(landed.isInCard ? nil : Theme.quick) { model.pages.flight = nil }
+                if landed.isInCard {
+                    model.landPage()
+                } else {
+                    // The page itself is sharper than its picture.
+                    withAnimation(Theme.quick) { model.pages.flight = nil }
+                }
             }
         }
     }

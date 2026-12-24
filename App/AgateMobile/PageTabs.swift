@@ -38,10 +38,17 @@ final class PageTabs {
     /// Where each card is on the screen, for that page.
     @ObservationIgnored var cards: [UUID: CGRect] = [:]
 
-    struct Flight: Equatable {
+    struct Flight {
+        /// The page as it is on screen, taken in no time, or the picture its
+        /// card keeps.
+        enum Page {
+            case screen(UIView, size: CGSize)
+            case card(UIImage)
+        }
+
         let id = UUID()
         let tab: UUID
-        let picture: UIImage
+        let page: Page
         var isInCard: Bool
     }
 
@@ -133,11 +140,22 @@ extension MobileModel {
     /// Shows the tabs side by side, or goes back to the one in front.
     func showTabs() {
         guard tab != .tabs else { return show(pages.active) }
-        UIApplication.hideKeyboard()
         updatePages()
-        pages.active.picture = pagePicture()
-        pages.flight = flight(of: pages.active, isInCard: false)
+        if !UIAccessibility.isReduceMotionEnabled, let screen = pageView?.snapshotView(afterScreenUpdates: false) {
+            pages.flight = PageTabs.Flight(tab: pages.activeID, page: .screen(screen, size: screen.bounds.size), isInCard: false)
+        } else {
+            pages.active.picture = pagePicture()
+        }
+        UIApplication.hideKeyboard()
         tab = .tabs
+    }
+
+    /// Draws the picture the card of the page in front keeps, once the page
+    /// has flown there: drawn sooner, it would hold up its flight.
+    func landPage() {
+        guard let flight = pages.flight, case .screen = flight.page else { return }
+        if flight.tab == pages.activeID { pages.active.picture = pagePicture() }
+        pages.flight = nil
     }
 
     /// Opens the search over the page in front, blurred as it stands: one
@@ -149,15 +167,13 @@ extension MobileModel {
 
     /// Goes from the tabs to one of them.
     func show(_ page: PageTab) {
+        landPage()
         updatePages()
-        pages.flight = flight(of: page, isInCard: true)
+        if !UIAccessibility.isReduceMotionEnabled, let picture = page.picture {
+            pages.flight = PageTabs.Flight(tab: page.id, page: .card(picture), isInCard: true)
+        }
         pages.select(page.id)
         tab = .home
-    }
-
-    private func flight(of page: PageTab, isInCard: Bool) -> PageTabs.Flight? {
-        guard !UIAccessibility.isReduceMotionEnabled, let picture = page.picture else { return nil }
-        return PageTabs.Flight(tab: page.id, picture: picture, isInCard: isInCard)
     }
 
     private func withoutAnimation(_ change: () -> Void) {
@@ -180,11 +196,7 @@ extension MobileModel {
     /// The page as it is on screen, without the bar over it, by default at a
     /// scale that is enough for its card and the way there.
     private func pagePicture(scale: CGFloat = 2) -> UIImage? {
-        func navigation(in controller: UIViewController) -> UINavigationController? {
-            controller as? UINavigationController ?? controller.children.lazy.compactMap(navigation).first
-        }
-        guard let root = AppAppearance.windows.first(where: \.isKeyWindow)?.rootViewController,
-              let view = navigation(in: root)?.view, view.bounds.width > 0 else { return nil }
+        guard let view = pageView else { return nil }
         let format = UIGraphicsImageRendererFormat.preferred()
         format.scale = scale
         format.opaque = true
@@ -193,6 +205,16 @@ extension MobileModel {
             context.fill(view.bounds)
             view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
         }
+    }
+
+    /// The page in front.
+    private var pageView: UIView? {
+        func navigation(in controller: UIViewController) -> UINavigationController? {
+            controller as? UINavigationController ?? controller.children.lazy.compactMap(navigation).first
+        }
+        guard let root = AppAppearance.windows.first(where: \.isKeyWindow)?.rootViewController,
+              let view = navigation(in: root)?.view, view.bounds.width > 0 else { return nil }
+        return view
     }
 
     // MARK: Keeping
