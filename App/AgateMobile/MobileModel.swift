@@ -114,10 +114,7 @@ final class MobileModel {
     var keyring = Keyring() {
         didSet {
             session?.setKeyring(keyring)
-            if !oldValue.ids.isSubset(of: keyring.ids) {
-                CoverCache.shared.removeAll()
-                pages.forgetPictures()
-            }
+            if !oldValue.ids.isSubset(of: keyring.ids) { forgetPictures() }
         }
     }
     var unlockedBases: [String: UnlockedBase] = [:]
@@ -386,9 +383,16 @@ final class MobileModel {
 
     /// Lets go of what can be made again, when iOS runs short of memory.
     func trimMemory() {
-        pages.forgetPictures()
+        forgetPictures()
         session?.trimMemory()
+    }
+
+    /// The covers, Home's folders and the tabs' pages: a locked note may be
+    /// in any of them.
+    private func forgetPictures() {
         CoverCache.shared.removeAll()
+        FolderPictures.shared.removeAll()
+        pages.forgetPictures()
     }
 
     func authenticateApp() async {

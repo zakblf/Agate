@@ -78,11 +78,10 @@ final class CoverCache {
         "\(maxPixel)|\(url.absoluteString)" as NSString
     }
 
-    /// Lets every image go, Home's folders with them, when the vault locks:
-    /// locked notes' pictures are among them.
+    /// Lets every image go, when the vault locks: locked notes' pictures
+    /// are among them.
     func removeAll() {
         cache.removeAllObjects()
-        FolderPictures.shared.removeAll()
     }
 
     func cached(_ url: URL, maxPixel: Int) -> UIImage? {
