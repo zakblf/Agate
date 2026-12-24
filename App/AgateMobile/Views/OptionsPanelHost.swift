@@ -67,7 +67,7 @@ struct OptionsPanelHost: View {
 
 /// The panel's glass between its button, at 0, and its own size and place,
 /// at 1: the page grows with it, and shows once there is room to read it.
-private struct Unfolding: ViewModifier, Animatable {
+private struct Unfolding: ViewModifier, @MainActor Animatable {
     var progress: CGFloat
     /// The button.
     let source: CGRect

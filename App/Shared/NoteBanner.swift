@@ -182,7 +182,7 @@ private struct BannerPicture: View {
                 .overlay(alignment: .top) {
                     picture
                         .scaledToFill()
-                        .alignmentGuide(.top) { ($0.height - height) * cut }
+                        .alignmentGuide(.top) { [height, cut] in ($0.height - height) * cut }
                 }
                 .clipped()
         }
