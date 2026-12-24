@@ -57,7 +57,7 @@ import Testing
         board.groupBy = "status"
         #expect(ViewChoice.columns.value(of: board, in: config) == "Status")
         #expect(ViewChoice.checkbox.value(of: board, in: config) == "None")
-        #expect(ViewChoice.choices(for: .list) == [.checkbox, .group])
+        #expect(ViewChoice.choices(for: .list) == [.cover, .checkbox, .group])
         #expect(ViewChoice.columns.types == [.select])
         #expect(!FieldType.choosable.contains(.link))
     }

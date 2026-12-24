@@ -567,8 +567,9 @@ struct KanbanLayout: View {
 
 // MARK: Checklist
 
-/// The List view: one line per note, without a background, as on the
-/// Mac. With a checkbox field, each line starts with a round box; checked
+/// The List view: a note after the other, without a background, as on the
+/// Mac: its image when the view has one, its title, and its fields under
+/// it, where a phone has the room. With a checkbox field, each line starts with a round box; checked
 /// notes go last, or away when the view hides them. Grouped when the view
 /// has a "group by" field.
 struct ChecklistLayout: View {
@@ -668,29 +669,51 @@ struct ChecklistLayout: View {
             Button {
                 router.open(.note(item.id))
             } label: {
-                HStack(spacing: 10) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(item.title)
-                            .font(.callout)
-                            .strikethrough(checked)
-                            .foregroundStyle(checked ? Theme.secondaryText : Color.primary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        // A note locked on its own carries its padlock, as
-                        // in the Table and on cards.
-                        if item.isLocked { KindMark(item: item) }
+                let present = CardFields.present(item, fields, showsUnsetCheckboxes: true)
+                HStack(spacing: 12) {
+                    if view.cover != nil { image(of: item) }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text(item.title)
+                                .font(.callout.weight(.medium))
+                                .strikethrough(checked)
+                                .foregroundStyle(checked ? Theme.secondaryText : Color.primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            // A note locked on its own carries its padlock,
+                            // as in the Table and on cards.
+                            if item.isLocked { KindMark(item: item) }
+                        }
+                        if !present.isEmpty {
+                            CardFields(item: item, fields: present, style: .compact, showsUnsetCheckboxes: true)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
                     }
                     Spacer(minLength: 0)
-                    let present = CardFields.present(item, fields, showsUnsetCheckboxes: true)
-                    if !present.isEmpty {
-                        CardFields(item: item, fields: present, style: .compact, singleLine: true)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
                 }
+                .padding(.vertical, 9)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
         }
         .frame(minHeight: Theme.buttonSize)
+    }
+
+    /// The note's image, or a quiet page in its place, so the titles stay
+    /// in line.
+    private func image(of item: BaseItem) -> some View {
+        Group {
+            if let url = CoverSource.url(for: item, field: view.cover, base: node.url, model: model) {
+                CoverImage(url: url, maxPixel: 200)
+            } else {
+                Image(systemName: "doc.text")
+                    .foregroundStyle(Theme.tertiaryText)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.fill)
+            }
+        }
+        .frame(width: 56, height: 56)
+        .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
+        .accessibilityHidden(true)
     }
 }

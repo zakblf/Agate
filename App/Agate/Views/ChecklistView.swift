@@ -4,8 +4,9 @@ import VaultKit
 
 // MARK: - Controller
 
-/// The List view: one line per note. With a checkbox field, each line starts with a round
-/// box; checked notes move to the bottom, under "Done", or disappear if
+/// The List view: one line per note, after its image when the view has
+/// one. With a checkbox field, each line starts with a round box; checked
+/// notes move to the bottom, under "Done", or disappear if
 /// the view hides them. It is AppKit's list: only the lines on screen
 /// exist, each drawn in one pass.
 ///
@@ -19,6 +20,9 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     /// Above the first line, and below the last.
     static let margin = Theme.wellPadding
     static let rowHeight: CGFloat = 34
+    /// A note's image, and the height of the lines that have one.
+    static let imageSize: CGFloat = 32
+    static let imageRowHeight: CGFloat = 44
     static let spacing: CGFloat = 2
     static let boxSize: CGFloat = 18
 
@@ -77,7 +81,8 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     func update(_ content: Content, base: SidebarNode, selectedItemID: String?) {
         let isNewPlace = content.baseID != self.content?.baseID || content.view.id != self.content?.view.id
         let looksChanged = content.fields != self.content?.fields || content.tagColors != self.content?.tagColors
-            || content.checkbox != self.content?.checkbox
+            || content.checkbox != self.content?.checkbox || content.view.cover != self.content?.view.cover
+        let heightChanges = (content.view.cover == nil) != (self.content?.view.cover == nil)
         self.base = base
         let oldSelection = self.selectedItemID
         self.selectedItemID = selectedItemID
@@ -95,12 +100,16 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
             scrollView.scrollToTop()
         } else {
             apply(makeLines(), redrawAll: looksChanged)
+            if heightChanges { table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows)) }
             if oldSelection != selectedItemID { redraw([oldSelection, selectedItemID]) }
         }
     }
 
     /// The checkbox field each line starts with; nil for none.
     private var checkField: String? { content?.checkbox }
+
+    /// The height of a note's line.
+    private var itemHeight: CGFloat { content?.view.cover == nil ? Self.rowHeight : Self.imageRowHeight }
 
     /// Whether the note is checked, in the view's checkbox field.
     private func isChecked(_ item: BaseItem) -> Bool {
@@ -193,7 +202,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         switch line {
         case .top: return (0, Self.margin - Self.spacing, 0)
         case .header: return (16, Theme.smallControlHeight, 4)
-        case .item: return (0, Self.rowHeight, 0)
+        case .item: return (0, itemHeight, 0)
         case .done(_, let hasOpen): return (hasOpen ? 16 : 0, Theme.controlHeight, 0)
         case .message: return (12, 16, 0)
         }
@@ -208,7 +217,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     /// The round box of an item's line, in its row.
     private func boxRect(rowWidth: CGFloat) -> NSRect {
         let content = Self.contentFrame(width: rowWidth)
-        return NSRect(x: content.x + 12, y: (Self.rowHeight - Self.boxSize) / 2, width: Self.boxSize, height: Self.boxSize)
+        return NSRect(x: content.x + 12, y: (itemHeight - Self.boxSize) / 2, width: Self.boxSize, height: Self.boxSize)
     }
 
     // MARK: Drawing
@@ -260,7 +269,17 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
                 box, size: 15, weight: .light, color: boxColor, x: rect.minX + 12 + (Self.boxSize - boxWidth) / 2, midY: midY)
         }
 
-        let titleStart = rect.minX + Self.titleOffset(hasBox: checkField != nil)
+        var titleStart = rect.minX + Self.titleOffset(hasBox: checkField != nil)
+        if let base, let cover = content?.view.cover {
+            // Without one, a quiet page keeps the titles in line.
+            if checkField == nil { titleStart -= 6 }
+            let frame = NSRect(x: titleStart, y: midY - Self.imageSize / 2, width: Self.imageSize, height: Self.imageSize)
+            let url = CoverSource.url(for: item, field: cover, base: base, model: model)
+            CellDrawing.thumbnail(
+                url.flatMap { images.image($0, maxPixel: 200) }, failed: url.map { CoverCache.shared.hasFailed($0) } ?? true, in: frame,
+                sign: url == nil ? "doc.text" : "photo")
+            titleStart = frame.maxX + 12
+        }
         let end = rect.maxX - 16
         let fieldsWidth = max(0, (end - titleStart) * 0.6 - 12)
         let fieldsStart = CardFields.drawList(
@@ -348,7 +367,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         let rect = table.rect(ofRow: row)
         let content = Self.contentFrame(width: rect.width)
         let x = point.x - rect.minX
-        return point.y - rect.minY < Self.rowHeight && x >= content.x && x <= content.x + content.width ? row : nil
+        return point.y - rect.minY < itemHeight && x >= content.x && x <= content.x + content.width ? row : nil
     }
 
     func hover(at point: NSPoint?) {

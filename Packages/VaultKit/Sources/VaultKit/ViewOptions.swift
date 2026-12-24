@@ -144,7 +144,7 @@ public enum ViewChoice: Hashable, Sendable {
     public static func choices(for type: ViewType) -> [ViewChoice] {
         switch type {
         // With a checkbox, a list is a checklist.
-        case .list: [.checkbox, .group]
+        case .list: [.cover, .checkbox, .group]
         case .table: [.group]
         // Grouped, cards show in columns, a board's.
         case .cards: [.cover, .columns]

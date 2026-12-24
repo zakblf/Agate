@@ -763,6 +763,7 @@ private struct LayoutSettings: View {
                 change.apply { $0.showsTotals = $0.showsTotals == true ? nil : true }
             }
         case .list, .checklist:
+            FieldChoiceLine(base: base, view: view, choice: .cover, title: String(localized: "Image"))
             FieldChoiceLine(base: base, view: view, choice: .checkbox, title: ViewChoice.checkbox.title)
             if view.layout == .checklist {
                 InspectorToggleLine(symbol: "eye.slash", title: String(localized: "Hide Checked"), isOn: view.hideChecked == true) {
