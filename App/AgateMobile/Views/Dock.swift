@@ -174,7 +174,7 @@ struct Dock: View {
         HStack(spacing: 0) {
             // Lit on Home alone: elsewhere, it is the way back to it.
             item("Home", "house", isOn: model.tab == .home && model.router?.path.isEmpty != false) { pick(.home) }
-            item("Tabs", "tabs", isOn: model.tab == .tabs) { pick(.tabs) }
+            item("Tabs", "square.on.square", isOn: model.tab == .tabs) { pick(.tabs) }
                 .accessibilityValue(Counts.tabs(model.pages.all.count))
             item("Search", "magnifyingglass", isOn: model.tab == .search) { pick(.search) }
             if AISettings.shared.isOn {
@@ -193,15 +193,9 @@ struct Dock: View {
         _ title: LocalizedStringKey, _ symbol: String, isOn: Bool, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Group {
-                if symbol == "tabs" {
-                    TabsGlyph(count: model.pages.all.count)
-                } else {
-                    Image(systemName: symbol)
-                        .font(.system(size: 21, weight: .medium))
-                        .symbolVariant(isOn && symbol == "house" ? .fill : .none)
-                }
-            }
+            Image(systemName: symbol)
+                .font(.system(size: 21, weight: .medium))
+                .symbolVariant(isOn && symbol == "house" ? .fill : .none)
                 // The magnifier goes to the head of the field, the sparkles
                 // to the stone.
                 .matchedGeometryEffect(id: symbol, in: shapes, properties: .position)
@@ -222,7 +216,7 @@ struct Dock: View {
         .accessibilityLabel(Text(title))
         .accessibilityAddTraits(isOn ? .isSelected : [])
         // As iOS's bar, held down at the largest text sizes.
-        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol == "tabs" ? "square.on.square" : symbol) }
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
 }
 

@@ -240,32 +240,6 @@ private struct TabStandIn: View {
     }
 }
 
-/// The tabs' symbol in the bar: two pages, the count on the one in front.
-struct TabsGlyph: View {
-    let count: Int
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            // The page behind, where the one in front leaves it.
-            RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                .trim(from: 0.12, to: 0.63)
-                .stroke(style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
-                .rotationEffect(.degrees(180))
-                .frame(width: 16, height: 16)
-                .frame(width: 21, height: 21, alignment: .topTrailing)
-            RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                .strokeBorder(lineWidth: 1.9)
-                .frame(width: 17, height: 17)
-                .overlay {
-                    Text(count > 99 ? "∞" : "\(count)")
-                        .font(.system(size: count > 9 ? 8 : 10, weight: .bold).monospacedDigit())
-                        .contentTransition(.numericText(value: Double(count)))
-                }
-        }
-        .frame(width: 21, height: 21)
-    }
-}
-
 // MARK: What a tab shows
 
 private extension Route? {
