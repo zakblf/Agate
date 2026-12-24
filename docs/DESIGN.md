@@ -41,7 +41,7 @@ Home is the reference: depth instead of flat gray, glass capsules for tabs, card
 3. **Elevation**: the cards of the views (Cards, a board) and Home's favorite folders carry no shadow: they stand on their soft fill, and under the pointer grow a little. Groups of rows, fields and fills stay flat.
 4. **Radii**: `cardRadius` 14 on both devices (the wall's), `smallRadius` 8 shared.
 5. **Motion** (done): four named motions, built around the slide a note opens with, and Home's spring as `Theme.motion`; the folders keep `FolderMetrics.spring`. See "Motion" below.
-6. **Options**: the same panel on Mac and iPhone (`OptionsInspector`, `OptionsPanelHost`): the lines of the Mac, sized for a finger.
+6. **Options**: the same panel on Mac and iPhone (`OptionsInspector`, `OptionsPanelHost`): the lines of the Mac, sized for a finger. On iPhone its button becomes it, as the system's menus and the vault's: the glass grows from the button to the panel, over it, and goes back in; held, a view's tab does the same, the panel under it.
 
 ## The six rules
 

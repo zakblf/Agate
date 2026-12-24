@@ -6,14 +6,15 @@ import VaultKit
 // beside it closes it.
 
 /// The panel over the whole app, open while `model.options` has a
-/// subject. It hangs from the Options button, or from the view's tab held.
+/// subject. The Options button becomes it, as the system's menus do, and it
+/// goes back in the button; from the view's tab held, it hangs under it.
 struct OptionsPanelHost: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// From the screen's edges.
     private static let margin: CGFloat = 12
-    /// Under what it hangs from.
+    /// Under the tab it hangs from.
     private static let gap: CGFloat = 6
     private static let mostHeight: CGFloat = 560
 
@@ -23,11 +24,11 @@ struct OptionsPanelHost: View {
             // Shorter with the keyboard up, which the safe area counts.
             let area = screen.frame(in: .global)
             let width = min(PanelLook.width, area.width - Self.margin * 2)
-            let left = options.tab.map { min(max($0.minX - area.minX, Self.margin), area.width - width - Self.margin) }
-                ?? area.width - width - Self.margin
-            let top = options.tab.map { $0.maxY - area.minY + Self.gap } ?? Theme.buttonSize + Self.gap
-            // It grows out of what it hangs from.
-            let anchor = options.tab.map { UnitPoint(x: min(max(($0.midX - area.minX - left) / width, 0), 1), y: 0) } ?? .topTrailing
+            let source = source(in: area).offsetBy(dx: -area.minX, dy: -area.minY)
+            let left = options.tab == nil ? source.maxX - width : source.minX
+            let place = CGPoint(
+                x: min(max(left, Self.margin), area.width - width - Self.margin),
+                y: options.tab == nil ? source.minY : source.maxY + Self.gap)
             ZStack(alignment: .topLeading) {
                 if let subject = options.subject {
                     // Clear, it would let the taps through.
@@ -36,20 +37,108 @@ struct OptionsPanelHost: View {
                         .onTapGesture { options.close() }
                         .accessibilityLabel("Close")
                         .accessibilityAddTraits(.isButton)
-                    OptionsPanelView(subject: subject, most: min(Self.mostHeight, area.height - top - Self.margin))
+                    OptionsPanelView(subject: subject, most: min(Self.mostHeight, area.height - place.y - Self.margin))
                         .frame(width: width)
-                        .alignmentGuide(.leading) { _ in -left }
-                        .alignmentGuide(.top) { _ in -top }
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.3, anchor: anchor)))
+                        .transition(unfolding(from: source, to: place, width: width))
                 }
             }
             .frame(width: area.width, height: area.height, alignment: .topLeading)
             .animation(options.isOpen ? Theme.motion : Theme.settle, value: options.subject)
         }
     }
+
+    private func unfolding(from source: CGRect, to place: CGPoint, width: CGFloat) -> AnyTransition {
+        func panel(at progress: CGFloat) -> Unfolding {
+            Unfolding(progress: progress, source: source, place: place, width: width)
+        }
+        let transition = AnyTransition.modifier(active: panel(at: reduceMotion ? 1 : 0), identity: panel(at: 1))
+        return reduceMotion ? transition.combined(with: .opacity) : transition
+    }
+
+    /// The tab held, or the button: a base's is the system's, at the end of
+    /// its bar.
+    private func source(in area: CGRect) -> CGRect {
+        let options = model.options
+        if let tab = options.tab { return tab }
+        if options.isHome, let button = options.homeButton { return button }
+        return CGRect(
+            x: area.maxX - Theme.barMargin - Theme.buttonSize, y: area.minY, width: Theme.buttonSize, height: Theme.buttonSize)
+    }
 }
 
-/// The glass, and the page the panel is at.
+/// The panel's glass between its button, at 0, and its own size and place,
+/// at 1: the page grows with it, and shows once there is room to read it.
+private struct Unfolding: ViewModifier, Animatable {
+    var progress: CGFloat
+    /// The button.
+    let source: CGRect
+    /// The panel's top left corner, once open.
+    let place: CGPoint
+    let width: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: max(0, between(source.height / 2, PanelLook.radius)), style: .continuous)
+        UnfoldingLayout(progress: progress, source: source.size) {
+            content
+                .scaleEffect(max(0.01, between(source.width, width) / width), anchor: .top)
+                .opacity((progress - 0.25) / 0.5)
+        }
+        .clipShape(shape)
+        // A veil of the page, so what is behind does not cross the words.
+        .background(Theme.page.opacity(0.45), in: shape)
+        .glassEffect(.regular, in: shape)
+        // The button is under it as it leaves and as it comes back.
+        .opacity(progress * 6)
+        .offset(x: between(source.minX, place.x), y: between(source.minY, place.y))
+    }
+
+    private func between(_ start: CGFloat, _ end: CGFloat) -> CGFloat {
+        start + (end - start) * progress
+    }
+}
+
+/// As large as the way from the button to the page, which keeps its own
+/// size, by its top.
+private struct UnfoldingLayout: Layout {
+    let progress: CGFloat
+    let source: CGSize
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(.unspecified) ?? .zero
+        return CGSize(
+            width: max(0, source.width + (size.width - source.width) * progress),
+            height: max(0, source.height + (size.height - source.height) * progress))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: .unspecified)
+    }
+}
+
+extension View {
+    /// The Options button, gone while the panel it became is open.
+    func becomesOptions() -> some View {
+        modifier(BecomesOptions())
+    }
+}
+
+private struct BecomesOptions: ViewModifier {
+    @Environment(MobileModel.self) private var model
+
+    func body(content: Content) -> some View {
+        let isGone = model.options.isOpen && model.options.tab == nil
+        content
+            .opacity(isGone ? 0 : 1)
+            .animation(isGone ? Theme.quick : Theme.quick.delay(Theme.quickDuration), value: isGone)
+    }
+}
+
+/// The page the panel is at.
 private struct OptionsPanelView: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -58,7 +147,6 @@ private struct OptionsPanelView: View {
     let most: CGFloat
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: PanelLook.radius, style: .continuous)
         // One page over the other while one slides in.
         ZStack(alignment: .topLeading) {
             switch subject {
@@ -71,10 +159,6 @@ private struct OptionsPanelView: View {
         .animation(reduceMotion ? nil : Theme.slide, value: model.options.path)
         .font(PanelLook.font)
         .dynamicTypeSize(...Theme.cardTypeLimit)
-        .clipShape(shape)
-        // A veil of the page, so what is behind does not cross the words.
-        .background(Theme.page.opacity(0.45), in: shape)
-        .glassEffect(.regular, in: shape)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { model.options.close() }

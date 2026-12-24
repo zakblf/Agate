@@ -92,6 +92,8 @@ private struct HomePage: View {
                     RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) {
                         model.options.open(.home)
                     }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.options.homeButton = $0 }
+                    .becomesOptions()
                     VaultSwitcher()
                 }
                 .padding(.trailing, Theme.barMargin)

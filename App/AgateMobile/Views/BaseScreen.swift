@@ -122,6 +122,7 @@ struct BaseScreen: View {
                     model.options.open(.base(baseID))
                 } label: {
                     Image(systemName: "slider.horizontal.3")
+                        .becomesOptions()
                 }
                 .accessibilityLabel("Options")
             }

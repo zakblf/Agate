@@ -51,8 +51,10 @@ final class OptionsPanel {
     /// Whether the page shown was gone back to, and comes from the left.
     private(set) var wentBack = false
     /// Where the view's tab held is on the screen, for the panel to hang
-    /// from it; nil under the Options button.
+    /// from it; nil out of the Options button.
     private(set) var tab: CGRect?
+    /// Where Home's Options button is on the screen, which scrolls.
+    @ObservationIgnored var homeButton: CGRect?
 
     /// The filters being edited, with those still waiting for a value,
     /// which the view does not keep.
@@ -60,6 +62,8 @@ final class OptionsPanel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
     var isOpen: Bool { subject != nil }
+    /// Whether it is Home's, also while it closes.
+    private(set) var isHome = false
 
     func open(_ subject: Subject, at path: [OptionsPage] = [.root], under tab: CGRect? = nil) {
         draft = nil
@@ -67,6 +71,7 @@ final class OptionsPanel {
         self.path = path
         self.tab = tab
         self.subject = subject
+        isHome = subject == .home
     }
 
     /// The page stays as it is while the panel fades.
