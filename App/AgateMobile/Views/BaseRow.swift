@@ -34,6 +34,9 @@ struct BaseRow: View {
                             Toggle(isOn: Binding { node.id == base?.id } set: { if $0 { choose(node) } }) {
                                 label(of: node)
                             }
+                            // The app's own switch can't be drawn in a menu,
+                            // which then grays its lines.
+                            .toggleStyle(.automatic)
                         }
                     } label: {
                         name(of: base)

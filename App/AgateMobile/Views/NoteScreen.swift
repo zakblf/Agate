@@ -425,6 +425,12 @@ private struct NoteEditor: View {
             // Untitled until it is given one: the field is left empty.
             title = isNew && document.title.hasPrefix(L10n.untitled) ? "" : document.title
         }
+        // Back while the title is still being typed: the field keeps its
+        // focus as the page goes, so the note is named here, unless it is
+        // now in the Trash.
+        .onDisappear {
+            if FileManager.default.fileExists(atPath: document.url.path) { commitTitle() }
+        }
     }
 
     private var header: some View {
