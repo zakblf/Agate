@@ -167,11 +167,7 @@ struct SettingsScreen: View {
             ForEach(model.vaults) { vault in
                 let isOpen = vault.id == model.currentVaultID
                 NavigationLink(value: VaultPageRoute(id: vault.id)) {
-                    HStack(spacing: 12) {
-                        IconGlyph(icon: vault.iconChoice)
-                            .foregroundStyle(isOpen ? Theme.accent : Theme.secondaryText)
-                            .frame(width: 26)
-                            .accessibilityHidden(true)
+                    Label {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(vault.name)
                                 .fontWeight(isOpen ? .semibold : .regular)
@@ -181,6 +177,9 @@ struct SettingsScreen: View {
                                     .foregroundStyle(Theme.secondaryText)
                             }
                         }
+                    } icon: {
+                        IconGlyph(icon: vault.iconChoice)
+                            .foregroundStyle(isOpen ? Theme.accent : Theme.secondaryText)
                     }
                 }
                 .accessibilityAddTraits(isOpen ? .isSelected : [])
