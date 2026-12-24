@@ -106,16 +106,20 @@ struct HomePrefs: Codable, Equatable {
 final class HomePrefsStore {
     static let shared = HomePrefsStore()
     private var prefs: [String: HomePrefs] = [:]
+    /// What the disk holds, read once: every card asks for it.
+    @ObservationIgnored private var kept: [String: HomePrefs] = [:]
 
     private static func key(_ vault: String) -> String { "home." + vault }
     /// Where the settings were kept before Home had its own name.
     private static func earlierKey(_ vault: String) -> String { "prototype.home." + vault }
 
     func prefs(for vault: String) -> HomePrefs {
-        if let known = prefs[vault] { return known }
+        if let known = prefs[vault] ?? kept[vault] { return known }
         let defaults = UserDefaults.standard
         let data = defaults.data(forKey: Self.key(vault)) ?? defaults.data(forKey: Self.earlierKey(vault))
-        return data.flatMap { try? JSONDecoder().decode(HomePrefs.self, from: $0) } ?? HomePrefs()
+        let read = data.flatMap { try? JSONDecoder().decode(HomePrefs.self, from: $0) } ?? HomePrefs()
+        kept[vault] = read
+        return read
     }
 
     func set(_ new: HomePrefs, for vault: String) {
@@ -290,7 +294,8 @@ struct WallPictureArt<Caption: View>: View {
                     GeometryReader { proxy in
                         let height = max(proxy.size.height, 1)
                         // The band behind the words, a little taller.
-                        let top = max(0, 1 - (captionHeight + 36) / height)
+                        let band = min(captionHeight + 36, height)
+                        let top = 1 - band / height
                         ZStack {
                             ForEach(Array([(2.0, 0.0, 0.35), (8.0, 0.25, 0.65), (16.0, 0.55, 1.0)].enumerated()), id: \.offset) { _, layer in
                                 picture.frame(width: proxy.size.width, height: proxy.size.height).clipped()
@@ -304,6 +309,10 @@ struct WallPictureArt<Caption: View>: View {
                                 ],
                                 startPoint: .top, endPoint: .bottom)
                         }
+                        .frame(height: band, alignment: .bottom)
+                        .clipped()
+                        .flattened()
+                        .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                     .allowsHitTesting(false)
                 }
@@ -333,6 +342,19 @@ struct WallPictureArt<Caption: View>: View {
                 .init(color: .black, location: end),
             ],
             startPoint: .top, endPoint: .bottom)
+    }
+}
+
+extension View {
+    /// Drawn once into a picture on iPhone, where a live blur is worked out
+    /// again at every image of a scroll.
+    @ViewBuilder
+    func flattened() -> some View {
+        #if os(iOS)
+        drawingGroup()
+        #else
+        self
+        #endif
     }
 }
 

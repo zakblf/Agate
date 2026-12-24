@@ -1,3 +1,4 @@
+import CoreImage
 import SwiftUI
 import UIKit
 import VaultKit
@@ -30,6 +31,8 @@ final class PageTab: Identifiable {
 final class PageTabs {
     private(set) var all: [PageTab]
     private(set) var activeID: UUID
+    /// The page in front, blurred, under the search.
+    var veil: UIImage?
     /// The page on its way between the screen and its card.
     var flight: Flight?
     /// Where each card is on the screen, for that page.
@@ -79,6 +82,7 @@ final class PageTabs {
 
     func forgetPictures() {
         for tab in all { tab.picture = nil }
+        veil = nil
     }
 
     // MARK: From one launch to the next
@@ -136,6 +140,13 @@ extension MobileModel {
         tab = .tabs
     }
 
+    /// Opens the search over the page in front, blurred as it stands: one
+    /// picture, where a live blur is worked out again at every image.
+    func showSearch() {
+        pages.veil = blurredPage()
+        tab = .search
+    }
+
     /// Goes from the tabs to one of them.
     func show(_ page: PageTab) {
         updatePages()
@@ -155,16 +166,27 @@ extension MobileModel {
         withTransaction(transaction, change)
     }
 
-    /// The page as it is on screen, without the bar over it.
-    private func pagePicture() -> UIImage? {
+    /// The page in front, small, as it is only seen blurred.
+    func blurredPage() -> UIImage? {
+        let scale: CGFloat = 0.25
+        guard let page = pagePicture(scale: scale)?.cgImage else { return nil }
+        let picture = CIImage(cgImage: page)
+        let blurred = picture.clampedToExtent().applyingGaussianBlur(sigma: 20 * scale)
+        return Self.blurs.createCGImage(blurred, from: picture.extent).map { UIImage(cgImage: $0) }
+    }
+
+    private static let blurs = CIContext()
+
+    /// The page as it is on screen, without the bar over it, by default at a
+    /// scale that is enough for its card and the way there.
+    private func pagePicture(scale: CGFloat = 2) -> UIImage? {
         func navigation(in controller: UIViewController) -> UINavigationController? {
             controller as? UINavigationController ?? controller.children.lazy.compactMap(navigation).first
         }
         guard let root = AppAppearance.windows.first(where: \.isKeyWindow)?.rootViewController,
               let view = navigation(in: root)?.view, view.bounds.width > 0 else { return nil }
         let format = UIGraphicsImageRendererFormat.preferred()
-        // Enough for its card and the way there.
-        format.scale = 2
+        format.scale = scale
         format.opaque = true
         return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
             Theme.pageColor.resolvedColor(with: view.traitCollection).setFill()

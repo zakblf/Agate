@@ -260,6 +260,10 @@ private struct HomeFolderLabel: View {
                 HomeFolderCard(item: notes[index])
             }
             .animation(reduceMotion ? nil : FolderMetrics.spring, value: isPressed)
+            // Its front, turned in 3D, is a little wider than the folder.
+            .padding(.horizontal, 8)
+            .flattened()
+            .padding(.horizontal, -8)
             // No gap over the back's tab; as wide as its column.
             .padding(.top, -FolderMetrics.topInset)
             .scaleEffect(scale, anchor: .topLeading)

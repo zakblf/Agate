@@ -122,7 +122,6 @@ private struct MainTabs: View {
                 .id(pages.activeID)
                 .transition(.opacity)
                 .overDock(pageRoom)
-                .blur(radius: isSearch ? 20 : 0)
                 .ignoresSafeArea(isCovered || isPageStill ? .keyboard : [], edges: .bottom)
                 // Without it, the page jumps by the height of the status
                 // bar as a keyboard leaves.
@@ -130,6 +129,20 @@ private struct MainTabs: View {
                 .allowsHitTesting(!isCovered)
                 .accessibilityHidden(isCovered)
             if isSearch || keepsResults {
+                // The page itself is hidden, not only covered, even while
+                // there is no picture of it.
+                Group {
+                    if let veil = pages.veil {
+                        Image(uiImage: veil).resizable()
+                    } else {
+                        Theme.page
+                    }
+                }
+                .ignoresSafeArea()
+                .opacity(isSearch ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .transition(.opacity)
                 SearchTab(search: search)
                     .overDock(Dock.searchRoom + keyboard)
                     .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -167,11 +180,17 @@ private struct MainTabs: View {
         } action: { keyboard = $0 }
         .task(id: isCovered) { await follow(isCovered, $isPageStill) }
         .task(id: isTabs) { await follow(isTabs, $keepsTabs) }
-        .task(id: isSearch) { await follow(isSearch, $keepsResults) }
+        .task(id: isSearch) {
+            await follow(isSearch, $keepsResults)
+            if !isSearch, !Task.isCancelled { pages.veil = nil }
+        }
         .onChange(of: pages.saved) { model.savePages() }
         .onChange(of: model.moves.count) { model.savePages() }
         // They were drawn in the other appearance.
-        .onChange(of: scheme) { pages.forgetPictures() }
+        .onChange(of: scheme) {
+            pages.forgetPictures()
+            if isSearch { pages.veil = model.blurredPage() }
+        }
         .onChange(of: AISettings.shared.isOn) { _, isOn in
             if !isOn { model.showsChat = false }
         }
@@ -198,7 +217,7 @@ private struct MainTabs: View {
             model.pages.active.router.path = []
             model.tab = .home
         case .tabs: model.showTabs()
-        case .search: model.tab = .search
+        case .search: model.showSearch()
         }
     }
 }
