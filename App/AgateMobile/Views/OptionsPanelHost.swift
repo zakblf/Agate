@@ -24,9 +24,9 @@ struct OptionsPanelHost: View {
             // Shorter with the keyboard up, which the safe area counts.
             let area = screen.frame(in: .global)
             let width = min(PanelLook.width, area.width - Self.margin * 2)
-            let source = source(in: area).offsetBy(dx: -area.minX, dy: -area.minY)
+            let source = place(of: options, in: area).offsetBy(dx: -area.minX, dy: -area.minY)
             let left = options.tab == nil ? source.maxX - width : source.minX
-            let place = CGPoint(
+            let corner = CGPoint(
                 x: min(max(left, Self.margin), area.width - width - Self.margin),
                 y: options.tab == nil ? source.minY : source.maxY + Self.gap)
             ZStack(alignment: .topLeading) {
@@ -37,9 +37,9 @@ struct OptionsPanelHost: View {
                         .onTapGesture { options.close() }
                         .accessibilityLabel("Close")
                         .accessibilityAddTraits(.isButton)
-                    OptionsPanelView(subject: subject, most: min(Self.mostHeight, area.height - place.y - Self.margin))
+                    OptionsPanelView(subject: subject, most: min(Self.mostHeight, area.height - corner.y - Self.margin))
                         .frame(width: width)
-                        .transition(unfolding(from: source, to: place, width: width))
+                        .transition(unfolding(from: source, to: corner, width: width))
                 }
             }
             .frame(width: area.width, height: area.height, alignment: .topLeading)
@@ -57,8 +57,7 @@ struct OptionsPanelHost: View {
 
     /// The tab held, or the button: a base's is the system's, at the end of
     /// its bar.
-    private func source(in area: CGRect) -> CGRect {
-        let options = model.options
+    private func place(of options: OptionsPanel, in area: CGRect) -> CGRect {
         if let tab = options.tab { return tab }
         if options.isHome, let button = options.homeButton { return button }
         return CGRect(
