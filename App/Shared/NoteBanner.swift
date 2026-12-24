@@ -160,7 +160,8 @@ private struct BannerArt: View {
                         picture
                             .scaledToFit()
                             .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
-                            .shadow(color: .black.opacity(0.25), radius: 12, y: 5)
+                            // Whole within the 16 points under it.
+                            .shadow(color: .black.opacity(0.25), radius: 7, y: 3)
                             .padding(.top, pictureTop)
                             .padding(.bottom, 16)
                             .frame(width: proxy.size.width, height: proxy.size.height)
