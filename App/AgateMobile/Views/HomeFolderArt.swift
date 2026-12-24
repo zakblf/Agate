@@ -14,10 +14,13 @@ struct FolderContent: Hashable {
     }
 
     let base: URL
-    /// The base's note count; nil for a locked base.
+    /// The base's note count, empty until it is read; nil for a locked base.
     let count: String?
     /// The last notes, three at most; none for a locked base.
     let cards: [Card]
+
+    /// A folder not drawn yet.
+    fileprivate static let empty = FolderContent(base: URL(filePath: "/"), count: "", cards: [])
 
     /// Its front, turned in 3D, is a little wider than the folder.
     static let overhang: CGFloat = 8
@@ -49,8 +52,10 @@ struct HomeFolderArt: View {
         let look = FolderPictures.Look(
             folder: folder, scheme: colorScheme, accent: .current, isBoring: PageTint.isBoring,
             scale: displayScale * scale, loadsWebImages: loadsWebImages)
-        // Its last picture until it is drawn anew, unless it was just locked.
+        // Its last picture until it is drawn anew, or an empty folder for a
+        // new one and for one just locked.
         let picture = FolderPictures.shared.picture(look) ?? (folder.count == nil ? nil : drawn)
+            ?? FolderPictures.shared.picture(look.empty)
         Group {
             if isLive {
                 PressedFolder(folder: folder, isPressed: isPressed) { isLive = false }
@@ -61,9 +66,9 @@ struct HomeFolderArt: View {
             }
         }
         .frame(width: FolderMetrics.size.width + FolderContent.overhang * 2, height: FolderMetrics.size.height)
-        .animation(Theme.motion, value: picture == nil)
         .onChange(of: isPressed) { if isPressed { isLive = true } }
         .task(id: look) {
+            if drawn == nil { drawn = await FolderPictures.shared.draw(look.empty) }
             if let picture = await FolderPictures.shared.draw(look) { drawn = picture }
             guard !folder.hasItsCovers else { return }
             // Its covers, then the folder again with them.
@@ -135,18 +140,24 @@ final class FolderPictures {
 
     /// All that changes how a folder looks.
     struct Look: Hashable {
-        let folder: FolderContent
+        var folder: FolderContent
         let scheme: ColorScheme
         let accent: AccentChoice
         let isBoring: Bool
         /// Pixels for each of its points.
         let scale: CGFloat
         let loadsWebImages: Bool
+
+        fileprivate var empty: Look {
+            var look = self
+            look.folder = .empty
+            return look
+        }
     }
 
     private var kept: [URL: (look: Look, picture: UIImage, isWhole: Bool)] = [:]
-    /// The last one asked for.
-    private var turn: Task<Void, Never>?
+    /// When the next one may be drawn.
+    private var next = ContinuousClock.now
 
     func removeAll() { kept = [:] }
 
@@ -154,22 +165,23 @@ final class FolderPictures {
         kept[look.folder.base].flatMap { $0.look == look ? $0.picture : nil }
     }
 
-    /// The folder's picture, with the covers read so far. Each waits for the
-    /// one before and a moment more: together, they would hold up Home as it
-    /// opens. Nil when it is no longer waited for.
+    /// The folder's picture, with the covers read so far. They are drawn a
+    /// moment apart: together, they would hold up Home as it opens. Only in
+    /// new colors are they drawn at once, to change with the page. Nil when
+    /// it is no longer waited for.
     func draw(_ look: Look) async -> UIImage? {
-        if let kept = kept[look.folder.base], kept.look == look, kept.isWhole { return kept.picture }
-        turn = Task { [turn] in
-            _ = await turn?.value
-            try? await Task.sleep(for: .milliseconds(8))
+        let last = kept[look.folder.base]
+        if let last, last.look == look, last.isWhole { return last.picture }
+        if last?.look == look || last?.look.folder != look.folder {
+            while next > .now, !Task.isCancelled { try? await Task.sleep(until: next) }
         }
-        _ = await turn?.value
         guard !Task.isCancelled else { return nil }
         let isWhole = look.folder.hasItsCovers
         let renderer = ImageRenderer(content: look.folder.art().environment(\.colorScheme, look.scheme))
         renderer.scale = look.scale
         guard let picture = renderer.uiImage else { return nil }
         kept[look.folder.base] = (look, picture, isWhole)
+        next = .now + .milliseconds(8)
         return picture
     }
 }

@@ -267,12 +267,13 @@ private struct HomeFolderLabel: View {
 
     var body: some View {
         let isOpen = model.canOpen(node)
+        let count = model.noteCount(of: node)
         let size = FolderMetrics.size
         let scale = width / size.width
         VStack(alignment: .leading, spacing: 6) {
             HomeFolderArt(
                 folder: FolderContent(
-                    base: node.url, count: isOpen ? String(model.noteCount(of: node)) : nil,
+                    base: node.url, count: !isOpen ? nil : count == 0 && model.isIndexing ? "" : String(count),
                     cards: isOpen ? model.homeLastNotes(node).map { .init(id: $0.id, title: $0.title, cover: model.homeCoverURL($0)) } : []),
                 scale: scale, isPressed: isPressed && !reduceMotion
             )
