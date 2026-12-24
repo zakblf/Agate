@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 import VaultKit
 
-/// The icon of a base, a view or a vault, as on the Mac: one search field
-/// on top, then Apple's symbols or every emoji, in categories. Which of the
-/// two is shown at the bottom.
+/// The icon of a base, a view or a vault, the same everywhere: Symbols or
+/// Emoji on top, in the app's bar of tabs, then the icons in categories, and
+/// a field at the bottom to search them, where the app's search is.
 struct IconPicker: View {
     let current: String?
     let choose: (String) -> Void
@@ -20,50 +20,83 @@ struct IconPicker: View {
         _isEmoji = State(initialValue: IconChoice(current)?.isEmoji ?? false)
     }
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Theme.secondaryText)
-                TextField(isEmoji ? String(localized: "Search Emoji") : String(localized: "Search Symbols"), text: $query)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .submitLabel(.search)
-                if !query.isEmpty {
-                    Button {
-                        query = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(Theme.tertiaryText)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
-                }
+        ScrollView {
+            if isEmoji {
+                emojiGrid
+            } else {
+                symbolGrid
             }
-            .font(.callout)
-            .padding(.horizontal, 12)
-            .frame(minHeight: Theme.buttonSize)
-            .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
-            .padding(.horizontal, Theme.margin)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
-
-            ScrollView {
-                if isEmoji {
-                    emojiGrid
-                } else {
-                    symbolGrid
-                }
-            }
-            .scrollDismissesKeyboard(.immediately)
-
-            CapsulePicker([false, true], selection: $isEmoji) { $0 ? String(localized: "Emoji") : String(localized: "Symbols") }
-            .padding(.horizontal, Theme.margin)
-            .padding(.vertical, 10)
+        }
+        // From the top of the other kind.
+        .id(isEmoji)
+        .scrollDismissesKeyboard(.immediately)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            kinds
+                .padding(.vertical, 6)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            field
+                .padding(.horizontal, Theme.margin)
+                .padding(.vertical, 8)
         }
         .background(isInPanel ? .clear : Theme.page)
+    }
+
+    /// Flat on the glass of a panel, which has no glass over it.
+    @ViewBuilder
+    private var kinds: some View {
+        let names = [(false, String(localized: "Symbols")), (true, String(localized: "Emoji"))]
+        if isInPanel {
+            CapsulePicker(names.map(\.0), selection: $isEmoji) { $0 ? names[1].1 : names[0].1 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.margin)
+        } else {
+            TabStrip(names.map { TabItem(id: $0.0, title: $0.1) }, selection: $isEmoji)
+        }
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityHidden(true)
+            TextField(isEmoji ? String(localized: "Search Emoji") : String(localized: "Search Symbols"), text: $query)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(Theme.tertiaryText)
+                        .frame(width: Theme.buttonSize, height: Theme.buttonSize)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear")
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, query.isEmpty ? 14 : 0)
+        .frame(height: Theme.buttonSize)
+        .dynamicTypeSize(...Theme.controlTypeLimit)
+        .modifier(FieldGround(isFlat: isInPanel))
+    }
+
+    private struct FieldGround: ViewModifier {
+        let isFlat: Bool
+
+        func body(content: Content) -> some View {
+            if isFlat {
+                content.background(Theme.fill, in: .capsule)
+            } else {
+                content.glassEffect(.regular.interactive(), in: .capsule)
+            }
+        }
     }
 
     @ViewBuilder
@@ -111,7 +144,7 @@ struct IconPicker: View {
         ForEach(names, id: \.self) { name in
             cell(isSelected: current == name) { choose(name) } label: {
                 Image(systemName: name)
-                    .font(.system(size: 19))
+                    .font(.system(size: 22))
                     .foregroundStyle(Color.primary)
             }
             .accessibilityLabel(name)
@@ -122,7 +155,7 @@ struct IconPicker: View {
         ForEach(emoji, id: \.self) { emoji in
             cell(isSelected: IconCatalog.isSame(emoji, current)) { choose(emoji) } label: {
                 Text(emoji)
-                    .font(.system(size: 26))
+                    .font(.system(size: 30))
             }
         }
     }
@@ -143,15 +176,15 @@ struct IconPicker: View {
         }
     }
 
-    /// A symbol or an emoji, outlined when it is the one chosen.
+    /// A symbol or an emoji, on gray when it is the one chosen.
     private func cell<Label: View>(
         isSelected: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> Label
     ) -> some View {
         Button(action: action) {
             label()
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .choiceOutline(isSelected, cornerRadius: Theme.smallRadius)
+                .frame(height: 50)
+                .background(isSelected ? Theme.fill : .clear, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

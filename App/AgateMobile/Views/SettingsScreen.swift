@@ -8,9 +8,7 @@ import UIKit
 struct SettingsScreen: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
-    @AppStorage(DockItem.foldedKey) private var foldedItem = DockItem.home
     @State private var hasKey = false
     @State private var recoveryWords: [String] = []
     @State private var showsRecoveryWords = false
@@ -62,7 +60,7 @@ struct SettingsScreen: View {
             .navigationDestination(for: SettingsCategory.self) { category in
                 Form {
                     switch category {
-                    case .appearance: appearanceSections
+                    case .appearance: AppearanceSections()
                     case .sharing: ShareSettingsSections()
                     case .importing: importSections
                     case .security: securitySections
@@ -197,55 +195,6 @@ struct SettingsScreen: View {
                 }
             }
             .foregroundStyle(Color.primary)
-        }
-        .listRowBackground(Theme.card)
-    }
-
-    /// The look of the app.
-    @ViewBuilder
-    private var appearanceSections: some View {
-        Section {
-            @Bindable var model = model
-            LabeledContent("Theme") {
-                CapsulePicker(
-                    AppAppearance.allCases, selection: $model.appearance,
-                    symbol: { $0.symbol }
-                ) { $0.title }
-            }
-        }
-        .listRowBackground(Theme.card)
-        // The colors all shown at once, as the icons under them.
-        Section("Accent Color") {
-            AccentGallery(chosen: model.accent) { model.accent = $0 }
-                .listRowInsets(EdgeInsets())
-        }
-        .listRowBackground(Theme.card)
-        Section {
-            @Bindable var model = model
-            Toggle(isOn: $model.isBoring) {
-                Text("Boring Mode")
-            }
-        }
-        .listRowBackground(Theme.card)
-        Section {
-            LabeledContent("Bar Button") {
-                CapsulePicker(
-                    DockItem.shown, selection: Binding(get: { foldedItem.orHome }, set: { foldedItem = $0 }),
-                    symbol: { $0.symbol }
-                ) { $0.title }
-            }
-        } footer: {
-            Text("Scrolling down folds the bar to this button and +.")
-        }
-        .listRowBackground(Theme.card)
-        Section("App Icon") {
-            Toggle("Match Accent Color", isOn: Binding(
-                get: { model.appIcon == .matchingAccent },
-                set: { model.appIcon = $0 ? .matchingAccent : .pebble(AppIconOption.accent(model.accent).galleryTile(dark: colorScheme == .dark)) }))
-            PebbleGallery(chosen: model.appIcon.icon(for: model.accent)) { option in
-                model.appIcon = .pebble(option)
-            }
-            .listRowInsets(EdgeInsets())
         }
         .listRowBackground(Theme.card)
     }
@@ -416,8 +365,8 @@ private struct VaultIconPage: View {
     }
 }
 
-/// One vault's page: its name, typed in place, its icon, what it holds and where it
-/// stands with iCloud when it is open, then Close and Forget.
+/// One vault's page: its icon and its name on top, what it holds and where
+/// it stands with iCloud when it is open, then Close and Forget.
 private struct VaultPage: View {
     @Environment(MobileModel.self) private var model
     let vault: SavedVault
@@ -430,28 +379,51 @@ private struct VaultPage: View {
 
     var body: some View {
         Form {
+            // As Apple's Reminders shows a list: its icon over its name,
+            // which is typed in place.
             Section {
-                LabeledContent("Name") {
+                VStack(spacing: 16) {
+                    IconGlyph(icon: vault.iconChoice)
+                        .font(.system(size: 36))
+                        .foregroundStyle(Color.primary)
+                        .frame(width: 84, height: 84)
+                        .background(Theme.fill, in: .circle)
+                        .accessibilityHidden(true)
                     TextField("Name", text: $name, prompt: Text(vault.folderName))
-                        .multilineTextAlignment(.trailing)
+                        .font(.title3.weight(.semibold))
+                        .multilineTextAlignment(.center)
                         .submitLabel(.done)
                         .onSubmit { model.renameVault(vault.id, to: name) }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 48)
+                        .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
                 }
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+            }
+            .listRowBackground(Theme.card)
+
+            Section {
                 if isOpen {
                     NavigationLink(value: VaultIconRoute()) {
-                        LabeledContent("Icon") { IconGlyph(icon: vault.iconChoice) }
+                        LabeledContent {
+                            IconGlyph(icon: vault.iconChoice)
+                        } label: {
+                            Label("Icon", systemImage: "face.smiling")
+                        }
                     }
-                    LabeledContent("Contents", value: contents)
-                    LabeledContent("iCloud") {
+                    LabeledContent {
+                        Text(contents)
+                    } label: {
+                        Label("Contents", systemImage: "square.stack")
+                    }
+                    LabeledContent {
                         HStack(spacing: 6) {
-                            if model.syncStatus.isDownloading {
-                                ProgressView()
-                            } else {
-                                Image(systemName: model.syncStatus.isInICloud ? "checkmark.icloud.fill" : "iphone")
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
+                            if model.syncStatus.isDownloading { ProgressView() }
                             Text(Self.iCloudStatus(model.syncStatus))
                         }
+                    } label: {
+                        Label("iCloud", systemImage: model.syncStatus.isInICloud ? "icloud" : "iphone")
                     }
                 } else {
                     Button {
@@ -467,12 +439,12 @@ private struct VaultPage: View {
 
             Section {
                 if isOpen {
-                    Button("Close Vault", role: .destructive) {
+                    Button("Close Vault", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                         model.closeToWelcome()
                         close()
                     }
                 }
-                Button("Forget This Vault…", role: .destructive) { isForgetting = true }
+                Button("Forget This Vault…", systemImage: "minus.circle", role: .destructive) { isForgetting = true }
                     .alert("Forget “\(vault.name)”?", isPresented: $isForgetting) {
                         Button("Cancel", role: .cancel) {}
                         Button("Forget Vault", role: .destructive) {
@@ -490,7 +462,7 @@ private struct VaultPage: View {
         }
         .pageBackground()
         .labelStyle(.row)
-        .navigationTitle(vault.name)
+        .navigationTitle("Vault")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { name = vault.name }
         .onDisappear { model.renameVault(vault.id, to: name) }
@@ -735,96 +707,6 @@ private struct SettingsLines: View {
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)
         }
-    }
-}
-
-/// The nine accent choices (eight colors plus Ink) in one quiet row: a small
-/// round swatch each, the chosen one ringed, and its name under the row.
-struct AccentGallery: View {
-    let chosen: AccentChoice
-    let pick: (AccentChoice) -> Void
-
-    /// A swatch's size; its target stays `Theme.buttonSize` tall.
-    private static let swatchSize: CGFloat = 26
-
-    var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 0) {
-                ForEach(AccentChoice.allCases) { accent in
-                    Button {
-                        pick(accent)
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .strokeBorder(accent.isMonochrome ? Color.primary : accent.tint, lineWidth: 2)
-                                .opacity(accent == chosen ? 1 : 0)
-                            Circle()
-                                .fill(accent.tint)
-                                .overlay { Circle().strokeBorder(Color.primary.opacity(accent.isMonochrome ? 0.18 : 0.12), lineWidth: 0.5) }
-                                .padding(3.5)
-                        }
-                        .frame(width: Self.swatchSize, height: Self.swatchSize)
-                        .frame(maxWidth: .infinity, minHeight: Theme.buttonSize)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(accent.title)
-                    .accessibilityAddTraits(accent == chosen ? .isSelected : [])
-                }
-            }
-            Text(chosen.title)
-                .font(Theme.small)
-                .foregroundStyle(Theme.secondaryText)
-                .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 10)
-        .animation(Theme.motion, value: chosen)
-    }
-}
-
-/// The app's ten icons (eight accents plus White and Black), shown at once
-/// in two rows of five, the one on the Home Screen outlined. Picking one
-/// keeps it whatever the color.
-struct PebbleGallery: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let chosen: AppIconOption
-    let pick: (AppIconOption) -> Void
-
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 5)
-
-    var body: some View {
-        let highlighted = chosen.galleryTile(dark: colorScheme == .dark)
-        LazyVGrid(columns: columns, spacing: 14) {
-            ForEach(AppIconOption.galleryCases) { option in
-                Button {
-                    pick(option)
-                } label: {
-                    VStack(spacing: 6) {
-                        Image(option.pebbleImageName)
-                            .resizable()
-                            .aspectRatio(1, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                            }
-                            .padding(4)
-                            .choiceOutline(option == highlighted, cornerRadius: Theme.blockRadius)
-                        Text(option.title)
-                            .font(Theme.small)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .foregroundStyle(option == highlighted ? Color.primary : Theme.secondaryText)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(option.title) icon")
-                .accessibilityAddTraits(option == highlighted ? .isSelected : [])
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
     }
 }
 
