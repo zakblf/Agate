@@ -217,7 +217,7 @@ struct FolderFront<Behind: View>: View {
         // The same glass open or closed: the page and what stands behind,
         // blurred, under the tint. A material would blur nothing here: the
         // front turns in 3D, drawn apart from the window.
-        Theme.page
+        return Theme.page
             .overlay(alignment: .top) {
                 behind
                     .blur(radius: 9)
