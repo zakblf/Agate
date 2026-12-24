@@ -144,7 +144,7 @@ private struct MainTabs: View {
                     .animation(isSearch ? nil : Theme.quick, value: isSearch)
                     .allowsHitTesting(isSearch)
                     .accessibilityHidden(!isSearch)
-                    .transition(.opacity.animation(Theme.quick.delay(Theme.quickDuration / 2)))
+                    .transition(.opacity.animation(Theme.quick.delay(Theme.quickDuration)))
             }
             if isTabs || keepsTabs || pages.flight != nil {
                 // Under the page on its way, to its card and back.
