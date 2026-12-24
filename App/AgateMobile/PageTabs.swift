@@ -50,6 +50,8 @@ final class PageTabs {
         let tab: UUID
         let page: Page
         var isInCard: Bool
+        /// Whether it has come to the screen, and fades over the page itself.
+        var hasLanded = false
     }
 
     init(path: [Route] = []) {

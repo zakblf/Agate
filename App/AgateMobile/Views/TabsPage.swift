@@ -120,6 +120,8 @@ private struct TabCard: View {
             .overlay(alignment: .topTrailing) { closeButton }
             name
                 .padding(.horizontal, 6)
+                .opacity(isAway ? 0 : 1)
+                .animation(Theme.quick, value: isAway)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(model.name(of: tab.router.path.last))
@@ -218,6 +220,7 @@ struct FlyingPage: View {
                 .position(x: rect.midX, y: rect.midY)
         }
         .ignoresSafeArea()
+        .opacity(flight.hasLanded ? 0 : 1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .task {
@@ -231,7 +234,11 @@ struct FlyingPage: View {
                     model.landPage()
                 } else {
                     // The page itself is sharper than its picture.
-                    withAnimation(Theme.quick) { model.pages.flight = nil }
+                    withAnimation(Theme.quick) {
+                        model.pages.flight?.hasLanded = true
+                    } completion: {
+                        if model.pages.flight?.id == flight.id { model.pages.flight = nil }
+                    }
                 }
             }
         }

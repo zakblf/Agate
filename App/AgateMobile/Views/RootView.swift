@@ -152,14 +152,14 @@ private struct MainTabs: View {
                     .accessibilityHidden(!isSearch)
                     .transition(.opacity)
             }
-            if isTabs || keepsTabs {
+            if isTabs || keepsTabs || pages.flight != nil {
+                // Under the page on its way, to its card and back.
+                let showsTabs = isTabs || pages.flight?.hasLanded == false
                 TabsPage()
                     .overDock(Dock.room)
                     .ignoresSafeArea(.keyboard, edges: .bottom)
-                    // At once under the page that flies to its card; faded
-                    // as one flies out.
-                    .opacity(isTabs ? 1 : 0)
-                    .animation(isTabs && pages.flight != nil ? nil : Theme.motion, value: isTabs)
+                    .opacity(showsTabs ? 1 : 0)
+                    .animation(pages.flight != nil ? nil : Theme.motion, value: showsTabs)
                     .allowsHitTesting(isTabs)
                     .accessibilityHidden(!isTabs)
                     .transition(.identity)
@@ -167,7 +167,7 @@ private struct MainTabs: View {
             if let flight = pages.flight {
                 FlyingPage(flight: flight)
                     .id(flight.id)
-                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    .transition(.identity)
             }
             Dock(isSearching: isSearch, search: search, pick: pick) {
                 model.tab = .home
