@@ -167,10 +167,19 @@ private struct AccentSwitch: View {
         // Ink is white in dark mode, where the system's white knob would
         // not show: the knob is black there.
         if AccentChoice.current.isMonochrome, colorScheme == .dark {
-            LabeledContent {
+            HStack(spacing: 8) {
+                // Only the label is a labeled content, for its title and
+                // subtitle: with the switch in it, a form puts the switch
+                // under a label of two lines.
+                LabeledContent {
+                    EmptyView()
+                } label: {
+                    configuration.label
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 WhiteSwitch(isOn: configuration.$isOn)
-            } label: {
-                configuration.label
+                    // As the system's, it doesn't make its row taller.
+                    .padding(.vertical, -4)
             }
             .accessibilityRepresentation {
                 Toggle(isOn: configuration.$isOn) { configuration.label }
