@@ -65,6 +65,7 @@ Every key may be left out: a missing one takes its default. An empty `base.json`
 | `modifiedVisibility`, `createdVisibility` | `"always"` or `"never"` | `"always"` | Whether a note shows when it was changed or made among its properties, or a click away. |
 | `propertyOrder` | list of ids | dates, then fields | The order a note shows its properties in, field ids with `created` and `modified`. |
 | `banner` | field id | the first `image` field | The Image field whose picture a note shows across its top. An empty text shows it among the properties instead. |
+| `bannerFills` | boolean | `false` | Whether that picture always fills the width, zoomed when it is taller than wide, rather than shown whole. |
 | `notePanelWidth` | number | none | On the Mac, the width of a note opened beside the views, in points. |
 
 Agate writes `base.json` with its keys sorted and indented. Formatting is free when you write it: any valid JSON is read.

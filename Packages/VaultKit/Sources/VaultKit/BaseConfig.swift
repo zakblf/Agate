@@ -497,6 +497,9 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     /// The Image field a note shows across its top, as a banner; nil for
     /// the first one, empty (`noBanner`) for none. See `bannerField`.
     public var banner: String?
+    /// Whether every banner fills the width, a picture taller than wide
+    /// zoomed to it, rather than shown whole.
+    public var bannerFills = false
     /// The width of the note opened beside the base's views on the Mac,
     /// as last dragged; nil until it is.
     public var notePanelWidth: Double?
@@ -523,7 +526,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case version, icon, color, fields, template, templates, views, files, encrypted, modifiedVisibility
-        case createdVisibility, propertyOrder, banner, notePanelWidth
+        case createdVisibility, propertyOrder, banner, bannerFills, notePanelWidth
     }
 
     static let knownKeys = Set(CodingKeys.allCases.map(\.stringValue))
@@ -613,6 +616,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         createdVisibility = try c.decodeIfPresent(FieldVisibility.self, forKey: .createdVisibility)
         propertyOrder = try c.decodeIfPresent([String].self, forKey: .propertyOrder)
         banner = try c.decodeIfPresent(String.self, forKey: .banner)
+        bannerFills = try c.decodeIfPresent(Bool.self, forKey: .bannerFills) ?? false
         notePanelWidth = try c.decodeIfPresent(Double.self, forKey: .notePanelWidth)
         unknownKeys = unknown
     }
@@ -658,6 +662,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         try c.encodeIfPresent(createdVisibility, forKey: .createdVisibility)
         try c.encodeIfPresent(propertyOrder, forKey: .propertyOrder)
         try c.encodeIfPresent(banner, forKey: .banner)
+        if bannerFills { try c.encode(true, forKey: .bannerFills) }
         try c.encodeIfPresent(notePanelWidth, forKey: .notePanelWidth)
         try unknownKeys.encodeTop(to: encoder, known: Self.knownKeys)
     }

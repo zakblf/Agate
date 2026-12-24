@@ -76,6 +76,10 @@
       "type": "string",
       "description": "The id of the image field a note shows across its top; empty for none. The first image field when absent."
     },
+    "bannerFills": {
+      "type": "boolean",
+      "description": "Whether that image always fills the width, zoomed when it is taller than wide, rather than shown whole."
+    },
     "notePanelWidth": {
       "type": "number",
       "description": "On the Mac, the width in points of a note opened beside the views."

@@ -86,7 +86,11 @@ private struct BannerHeader: View {
 
     var body: some View {
         NoteBanner(
-            url: source.url, height: height, onFail: onFail,
+            url: source.url, height: height,
+            fills: Binding(
+                get: { base?.config?.bannerFills ?? false },
+                set: { fills in if let base { model.updateConfig(of: base) { $0.bannerFills = fills } } }),
+            onFail: onFail,
             change: { isChanging = true },
             showAsProperty: {
                 if let base { model.updateConfig(of: base) { $0.banner = BaseConfig.noBanner } }

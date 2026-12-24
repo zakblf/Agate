@@ -457,7 +457,7 @@ private struct NoteEditor: View {
             if let banner {
                 BannerHeader(
                     document: document, path: path, field: config?.field(banner.field), url: banner.url,
-                    height: Self.bannerHeight, onFail: { failedBanner = banner.url })
+                    height: Self.bannerHeight, fills: config?.bannerFills ?? false, onFail: { failedBanner = banner.url })
                     .padding(.horizontal, Theme.margin)
                     .padding(.top, 4)
             }
@@ -540,12 +540,17 @@ private struct BannerHeader: View {
     let field: FieldDefinition?
     let url: URL
     let height: CGFloat
+    let fills: Bool
     let onFail: () -> Void
     @State private var isChanging = false
 
     var body: some View {
         NoteBanner(
-            url: url, height: height, onFail: onFail,
+            url: url, height: height,
+            fills: Binding(
+                get: { fills },
+                set: { fills in Task { await model.updateNoteProperties(forItemAt: path) { $0.bannerFills = fills } } }),
+            onFail: onFail,
             change: { isChanging = true },
             showAsProperty: { Task { await model.updateNoteProperties(forItemAt: path) { $0.banner = BaseConfig.noBanner } } },
             remove: { if let field { document.setProperty(field.id, nil) } })

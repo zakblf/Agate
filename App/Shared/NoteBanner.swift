@@ -26,12 +26,14 @@ struct NoteBannerSource: Hashable {
     }
 }
 
-/// The banner: a wide picture fills its frame, a tall one, as a book's
-/// cover, shows whole at its left. Sharp to its edges, over nothing. A
-/// click or a tap opens its menu.
+/// The banner: a wide picture fills its frame; a tall one, as a book's
+/// cover, shows whole at its left, or zoomed to fill it too. Sharp to its
+/// edges, over nothing. A click or a tap opens its menu.
 struct NoteBanner: View {
     let url: URL
     let height: CGFloat
+    /// Whether a tall picture fills the frame, in every note of the base.
+    @Binding var fills: Bool
     /// The picture could not be read.
     let onFail: () -> Void
     let change: () -> Void
@@ -59,7 +61,7 @@ struct NoteBanner: View {
         ZStack {
             if let image {
                 let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                BannerPicture(image: image)
+                BannerPicture(image: image, fills: fills)
                     .clipShape(shape)
                     // Parts a white cover from a white page.
                     .overlay { shape.strokeBorder(Theme.border, lineWidth: 0.5) }
@@ -87,6 +89,11 @@ struct NoteBanner: View {
             Button("View Full Size", systemImage: "arrow.up.left.and.arrow.down.right") {
                 Task { viewed = await Self.file(for: url) }
             }
+            Picker("Image Size", selection: $fills) {
+                Text("Whole Image").tag(false)
+                Text("Fill Width").tag(true)
+            }
+            .pickerStyle(.inline)
             Button("Show as Property", systemImage: "list.bullet", action: showAsProperty)
             Divider()
             Button("Remove Image", systemImage: "trash", role: .destructive, action: remove)
@@ -115,10 +122,11 @@ struct NoteBanner: View {
     }
 }
 
-/// A banner's picture: cut to the frame when it is wide, whole when it is
-/// as tall as it is wide or more.
+/// A banner's picture: cut to the frame when it is wide or asked to fill
+/// it, whole otherwise.
 private struct BannerPicture: View {
     let image: PlatformImage
+    let fills: Bool
 
     var body: some View {
         #if os(macOS)
@@ -126,7 +134,7 @@ private struct BannerPicture: View {
         #else
         let picture = Image(uiImage: image).resizable()
         #endif
-        if image.size.height >= image.size.width {
+        if !fills, image.size.height >= image.size.width {
             picture.scaledToFit()
         } else {
             Color.clear

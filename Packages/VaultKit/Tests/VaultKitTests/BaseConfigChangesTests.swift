@@ -16,6 +16,17 @@ import Testing
         #expect(SettingsMerge.merge(older, with: again).notePanelWidth == 560)
     }
 
+    @Test func aBannerIsWholeUnlessItFillsTheWidth() throws {
+        let older = try JSONDecoder().decode(BaseConfig.self, from: Data(#"{"version": 1}"#.utf8))
+        #expect(!older.bannerFills)
+        #expect(try !String(decoding: JSONEncoder().encode(older), as: UTF8.self).contains("bannerFills"))
+        var config = older
+        config.bannerFills = true
+        let again = try JSONDecoder().decode(BaseConfig.self, from: JSONEncoder().encode(config))
+        #expect(again.bannerFills)
+        #expect(SettingsMerge.merge(older, with: again).bannerFills)
+    }
+
     @Test func theBannerIsTheFirstImageFieldUnlessPicked() throws {
         var config = BaseConfig(fields: [
             FieldDefinition(id: "status", name: "Status", type: .select),
