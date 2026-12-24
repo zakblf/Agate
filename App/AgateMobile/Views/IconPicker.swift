@@ -23,6 +23,33 @@ struct IconPicker: View {
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
 
     var body: some View {
+        if isInPanel {
+            // Flat, they would not hide icons that went under them.
+            VStack(spacing: 0) {
+                top
+                icons
+                bottom
+            }
+        } else {
+            icons
+                .safeAreaInset(edge: .top, spacing: 0) { top }
+                .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
+                .background(Theme.page)
+        }
+    }
+
+    private var top: some View {
+        kinds
+            .padding(.vertical, 6)
+    }
+
+    private var bottom: some View {
+        field
+            .padding(.horizontal, Theme.margin)
+            .padding(.vertical, 8)
+    }
+
+    private var icons: some View {
         ScrollView {
             if isEmoji {
                 emojiGrid
@@ -33,16 +60,6 @@ struct IconPicker: View {
         // From the top of the other kind.
         .id(isEmoji)
         .scrollDismissesKeyboard(.immediately)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            kinds
-                .padding(.vertical, 6)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            field
-                .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 8)
-        }
-        .background(isInPanel ? .clear : Theme.page)
     }
 
     /// Flat on the glass of a panel, which has no glass over it.

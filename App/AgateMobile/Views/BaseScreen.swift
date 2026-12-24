@@ -126,6 +126,8 @@ struct BaseScreen: View {
                 }
                 .accessibilityLabel("Options")
             }
+            // Its glass goes with it.
+            .sharedBackgroundVisibility(model.options.replacesButton ? .hidden : .automatic)
         }
     }
 

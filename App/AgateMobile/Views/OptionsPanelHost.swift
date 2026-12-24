@@ -130,7 +130,7 @@ private struct BecomesOptions: ViewModifier {
     @Environment(MobileModel.self) private var model
 
     func body(content: Content) -> some View {
-        let isGone = model.options.isOpen && model.options.tab == nil
+        let isGone = model.options.replacesButton
         content
             .opacity(isGone ? 0 : 1)
             .animation(isGone ? Theme.quick : Theme.quick.delay(Theme.quickDuration), value: isGone)

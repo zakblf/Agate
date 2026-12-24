@@ -255,6 +255,11 @@ private struct SearchThumbnail: View {
             }
             .frame(maxWidth: .infinity)
             .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+            // A page of a PDF is as white as this one.
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .strokeBorder(Theme.border, lineWidth: 1)
+            }
             Text(item.title)
                 .font(.caption)
                 .foregroundStyle(Theme.secondaryText)

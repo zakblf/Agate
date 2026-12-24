@@ -62,6 +62,8 @@ final class OptionsPanel {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
     var isOpen: Bool { subject != nil }
+    /// Whether the button that opens it is gone, the panel in its place.
+    var replacesButton: Bool { isOpen && tab == nil }
     /// Whether it is Home's, also while it closes.
     private(set) var isHome = false
 

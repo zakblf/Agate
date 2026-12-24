@@ -135,7 +135,7 @@ private struct AppIconSheet: View {
         }
         // A sheet does not get the app's toggle style.
         .toggleStyle(.accentSwitch)
-        .presentationDetents([.height(330)])
+        .presentationDetents([.height(300)])
     }
 
     private func icon(_ option: AppIconOption, isShown: Bool) -> some View {
@@ -167,8 +167,7 @@ private struct AppIconSheet: View {
     private func picture(_ option: AppIconOption) -> some View {
         Image(option.pebbleImageName)
             .resizable()
-            .aspectRatio(1, contentMode: .fit)
-            .frame(width: Self.side)
+            .frame(width: Self.side, height: Self.side)
             .clipShape(.rect(cornerRadius: Self.corner, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
