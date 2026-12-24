@@ -153,6 +153,7 @@ struct FieldsOrderSheet: View {
         let ids = config.noteProperties
         NavigationStack {
             List {
+                bannerSection(config)
                 Section {
                     ForEach(ids, id: \.self) { id in
                         let field = ViewEngine.field(id, in: config)
@@ -173,7 +174,6 @@ struct FieldsOrderSheet: View {
                     Text("For every note of the base. Hidden properties stay a tap away under the others.")
                 }
                 .listRowBackground(Theme.card)
-                bannerSection(config)
             }
             .environment(\.editMode, .constant(.active))
             .pageBackground()

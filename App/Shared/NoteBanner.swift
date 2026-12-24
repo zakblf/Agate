@@ -150,9 +150,10 @@ private struct BannerArt: View {
             GeometryReader { proxy in
                 ZStack(alignment: .bottom) {
                     if isTall {
+                        // Not `flattened()`: that cuts what goes past the
+                        // header's own view, as the banner under the bar.
                         filling(picture, proxy.size)
                             .blur(radius: 36, opaque: true)
-                            .flattened()
                         LinearGradient(colors: [Theme.page.opacity(0), Theme.page], startPoint: .top, endPoint: .bottom)
                             .frame(height: Self.foot)
                         picture

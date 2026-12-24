@@ -128,7 +128,7 @@ struct LinkEditor: View {
     private var field: some View {
         TextField(name, text: $draft, prompt: Text(verbatim: "https://"), axis: .vertical)
             .labelsHidden()
-            .lineLimit(1...4)
+            .lineLimit(1...6)
             .textFieldStyle(.plain)
             .font(Theme.body)
             .autocorrectionDisabled()

@@ -212,7 +212,7 @@ struct FolderFront<Behind: View>: View {
             return isMonochrome ? gray : gray.mix(with: Theme.accent, by: share)
         }
         let glass = isDark
-            ? [tone(0.48, 0.25).opacity(0.36), tone(0.25, 0.25).opacity(0.62)]
+            ? [tone(0.48, 0.25).opacity(0.36), tone(0.16, 0.25).opacity(0.74)]
             : [tone(isMonochrome ? 0.93 : 0.96, 0.22).opacity(0.72)]
         // The same glass open or closed: the page and what stands behind,
         // blurred, under the tint. A material would blur nothing here: the
