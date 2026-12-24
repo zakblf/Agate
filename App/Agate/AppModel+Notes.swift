@@ -249,7 +249,7 @@ extension AppModel {
     }
 
     /// Follows a `[[link]]` written in `source`: opens the note with that
-    /// title, or creates it next to `source` when there is none yet.
+    /// title, or creates it in the base of `source` when there is none yet.
     func openLink(_ inner: String, from source: URL) {
         guard let store, let index else { return }
         let title = WikiLinks.target(of: inner)
@@ -271,21 +271,15 @@ extension AppModel {
         }
     }
 
-    /// The note a `[[link]]` names when there is none yet, next to the note
-    /// it was written in.
-    private func createLinkedNote(titled title: String, in base: URL) {
+    /// The note a `[[link]]` names when there is none yet, in the base of
+    /// the note it was written in, or New Note's for a file in none.
+    private func createLinkedNote(titled title: String, in folder: URL) {
         guard let store else { return }
+        let isInNoBase = store.relativePath(of: folder).isEmpty
+        guard let base = isInNoBase ? newNoteBase?.url : folder, store.isBase(base) else { return }
         let baseID = store.relativePath(of: base)
-        guard baseID.isEmpty || store.isBase(base) else { return }
         do {
             let url = try store.createNote(inBase: base, title: title)
-            if baseID.isEmpty {
-                Task {
-                    await session?.refresh(file: url)
-                    openNoteWindow(store.relativePath(of: url))
-                }
-                return
-            }
             let window = activeWindow
             if window?.selectedBaseID != baseID { window?.selectedBaseID = baseID }
             Task {

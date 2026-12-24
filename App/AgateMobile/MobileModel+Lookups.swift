@@ -65,7 +65,8 @@ extension MobileModel {
         return node(id: baseID).flatMap { config(of: $0) }
     }
 
-    /// Whether the note at `path` waits for a base, at the vault's root.
+    /// Whether the file at `path` is at the vault's root, put there outside
+    /// Agate, which makes every note in a base.
     func isInNoBase(_ path: String) -> Bool {
         (path as NSString).deletingLastPathComponent.isEmpty
     }

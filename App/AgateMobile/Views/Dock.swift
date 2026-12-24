@@ -228,7 +228,8 @@ struct Dock: View {
 
 /// The + beside the bar: a note in the base shown, or in that of the note
 /// shown, from one of its templates or blank, in a menu when it has some;
-/// elsewhere, a menu of a collection, a base, or a note in no base yet.
+/// elsewhere, a menu of a collection, a base, or a note in the base used
+/// last, blank since it may go to another.
 private struct NewButton: View {
     @Environment(MobileModel.self) private var model
     let size: CGFloat
@@ -267,7 +268,12 @@ private struct NewButton: View {
                 Menu {
                     Button("New Collection", systemImage: "rectangle.stack.badge.plus") { model.basePrompt = .newCollection }
                     Button("New Base", systemImage: "square.stack") { model.basePrompt = .newBase }
-                    Button("New Note", systemImage: "square.and.pencil") { Task { await model.newNote() } }
+                    // It says where the note goes; its page can change it.
+                    if let base = model.newNoteBase {
+                        Button("New Note in \(model.displayName(base))", systemImage: "square.and.pencil") {
+                            Task { await model.newNote(in: base, templateID: BaseConfig.blankTemplateID) }
+                        }
+                    }
                 } label: {
                     glass
                 }

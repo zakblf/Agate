@@ -496,7 +496,7 @@ private struct NoteEditor: View {
 }
 
 /// The top of a note, above its text: its title, the Properties switch,
-/// then its base and its properties, or its base alone while it has none.
+/// then its base and its properties, or its base alone when it is in none.
 private struct NoteHeader: View {
     @Environment(MobileModel.self) private var model
     @Bindable var document: NoteDocument

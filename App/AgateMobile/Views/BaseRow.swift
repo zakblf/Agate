@@ -2,7 +2,7 @@ import SwiftUI
 import VaultKit
 
 /// The first property of a note, a PDF or an image: the base it is in, or
-/// Choose for a note in none yet. A tap lists the bases it can go to; its
+/// Choose for a file put at the top of the vault outside Agate. A tap lists the bases it can go to; its
 /// page stays open as it moves, and that base's fields come under this row.
 struct BaseRow: View {
     @Environment(MobileModel.self) private var model

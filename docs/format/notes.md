@@ -1,6 +1,6 @@
 # Notes
 
-A note is a Markdown file, `.md` (or `.markdown`), directly inside a base's folder, or at the top of the vault for a note in no base yet, which shows in Recent and in search only. Its **title is its file name** without the extension: renaming the file renames the note. There is no title inside the file.
+A note is a Markdown file, `.md` (or `.markdown`), directly inside a base's folder, or at the top of the vault for a file put there by hand, in no base yet: Agate makes every note in a base, and shows this one in Recent and in search only. Its **title is its file name** without the extension: renaming the file renames the note. There is no title inside the file.
 
 ```markdown note
 ---

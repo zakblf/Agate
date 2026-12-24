@@ -77,15 +77,24 @@ extension MobileModel {
         await reloadSidebar()
     }
 
-    /// Makes a note and opens it, the keyboard on its title: in `node`, or
-    /// in no base until one is chosen on its page. Made from the base's
-    /// page, it takes the values that keep it in the view shown.
-    func newNote(in node: SidebarNode? = nil, templateID: String? = nil) async {
-        let config = node.flatMap(config(of:)) ?? BaseConfig()
+    /// The base a note made from Home goes to, as on the Mac: that of the
+    /// note changed last, or the first one. A locked base only when there
+    /// is no other, since its notes can't be moved out of it.
+    var newNoteBase: SidebarNode? {
+        let bases = allBases
+        let last = recentItems.lazy.compactMap { self.homeBase(of: $0) }.first { $0.kind == .base }
+        return last ?? bases.first { $0.kind == .base } ?? bases.first(where: canOpen)
+    }
+
+    /// Makes a note in `node` and opens it, the keyboard on its title. Made
+    /// from the base's page, it takes the values that keep it in the view
+    /// shown.
+    func newNote(in node: SidebarNode, templateID: String? = nil) async {
+        let config = config(of: node) ?? BaseConfig()
         let isShown = router?.path.contains { route in
-            if let node, case .base(let id) = route { self.node(id: id)?.id == node.id } else { false }
+            if case .base(let id) = route { self.node(id: id)?.id == node.id } else { false }
         } == true
-        let view = isShown ? node.map(currentView(of:)) : nil
+        let view = isShown ? currentView(of: node) : nil
         let properties = view.map { ViewEngine.newItemProperties(for: $0, config: config) } ?? []
         let title = unusedTitle(config.newNoteTitle(templateID: templateID), in: node)
         if let path = await createNote(in: node, title: title, properties: properties, templateID: templateID) {
@@ -96,9 +105,9 @@ extension MobileModel {
 
     /// A new note's name until it is given one, never the one an earlier
     /// new note had: the page under this one may still go by it.
-    private func unusedTitle(_ title: String, in node: SidebarNode?) -> String {
+    private func unusedTitle(_ title: String, in node: SidebarNode) -> String {
         guard let store else { return title }
-        let folder = node?.url ?? store.root
+        let folder = node.url
         let left = Set(moves.map(\.old))
         guard left.contains(store.relativePath(of: folder.appendingPathComponent(title + ".md"))) else { return title }
         return (2...).lazy.map { "\(title) \($0)" }.first { name in
@@ -107,16 +116,16 @@ extension MobileModel {
         } ?? title
     }
 
-    /// Creates a note in `node`, or in no base, and returns its path. `body`
-    /// replaces the template's text when not empty.
+    /// Creates a note in `node` and returns its path. `body` replaces the
+    /// template's text when not empty.
     func createNote(
-        in node: SidebarNode?, title: String, body: String = "", properties: [Property] = [], templateID: String? = nil
+        in node: SidebarNode, title: String, body: String = "", properties: [Property] = [], templateID: String? = nil
     ) async -> String? {
         guard let store else { return nil }
-        let key = keyring.key(for: node?.lock?.key.id)
-        let kind = node?.kind ?? .base
-        let url = node?.url ?? store.root
-        let template = node.flatMap(config(of:))?.template(id: templateID)?.text
+        let key = keyring.key(for: node.lock?.key.id)
+        let kind = node.kind
+        let url = node.url
+        let template = config(of: node)?.template(id: templateID)?.text
         do {
             let created: URL = try await runInBackground { () throws -> URL in
                 switch kind {
@@ -145,7 +154,7 @@ extension MobileModel {
             // other bases' settings and the vault's images did not change.
             await session?.refresh(file: created)
             Task {
-                if let node, content(of: node)?.isLoaded != true { await loadItems(node) }
+                if content(of: node)?.isLoaded != true { await loadItems(node) }
                 await session?.refreshRecent()
             }
             return store.relativePath(of: created)
@@ -394,7 +403,7 @@ extension MobileModel {
 
 extension MobileModel {
     /// The note a `[[link]]` written in the note at `path` names: the one
-    /// with that title, or a new one next to it when there is none yet.
+    /// with that title, or a new one in its base when there is none yet.
     func linkedNote(_ inner: String, from path: String) async -> String? {
         guard let store, let index = session?.index else { return nil }
         let title = WikiLinks.target(of: inner)
@@ -402,8 +411,7 @@ extension MobileModel {
         let baseID = (path as NSString).deletingLastPathComponent
         let found = (try? await runInBackground { try index.item(titled: title, preferredBase: baseID, in: store) }) ?? nil
         if let found { return found.id }
-        let node = node(id: baseID)
-        guard node != nil || baseID.isEmpty else { return nil }
+        guard let node = baseID.isEmpty ? newNoteBase : node(id: baseID) else { return nil }
         return await createNote(in: node, title: title)
     }
 

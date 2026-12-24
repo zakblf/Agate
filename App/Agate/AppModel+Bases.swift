@@ -37,10 +37,10 @@ extension AppModel {
     }
 
     /// The base New Note writes to: the open one, or on Home the base of
-    /// the most recent note, or the first base.
+    /// the note changed last, or the first base.
     var newNoteBase: SidebarNode? {
         if let base = selectedBase { return base.isOpen ? base : nil }
-        if let recent = recentItems.first, let base = base(of: recent), base.isOpen { return base }
+        if let last = recentItems.lazy.compactMap({ self.base(of: $0) }).first(where: \.isOpen) { return last }
         return openBases.first
     }
 
