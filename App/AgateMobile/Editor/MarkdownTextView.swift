@@ -16,7 +16,6 @@ struct MarkdownTextView<Header: View>: UIViewRepresentable {
     /// properties.
     var header: Header
     /// How far the text has scrolled, from the top of the header.
-    var onScroll: (CGFloat) -> Void = { _ in }
     /// Saves pasted image data (PNG or JPEG, with its extension) and
     /// returns the Markdown to insert, or nil to insert nothing.
     var pasteImage: (Data, String) async -> String?
@@ -194,10 +193,6 @@ struct MarkdownTextView<Header: View>: UIViewRepresentable {
             } else if MarkdownStyler.opensOnClick(url) {
                 UIApplication.shared.open(url)
             }
-        }
-
-        func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            parent.onScroll(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
         }
 
         func textViewDidChange(_ textView: UITextView) {

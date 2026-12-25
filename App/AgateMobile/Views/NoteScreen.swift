@@ -113,11 +113,6 @@ struct NoteScreen: View {
         return item.isLocked && !item.isInLockedBase && !item.isLegacyLocked
     }
 
-    /// How many buttons the bar holds at the right: More, then the lock
-    /// and the conflict when they show.
-    private var trailingButtons: Int {
-        1 + (showsLockButton ? 1 : 0) + (hasConflict && readableDocument != nil ? 1 : 0)
-    }
     private var isEncrypted: Bool { itemPath.hasSuffix("." + VaultLayout.lockedNoteExtension) }
 
     var body: some View {
@@ -131,7 +126,6 @@ struct NoteScreen: View {
             case .note(let document):
                 NoteEditor(
                     document: document, config: model.config(forItemAt: itemPath), path: itemPath,
-                    trailingButtons: trailingButtons,
                     unlock: { await unlock() })
             case .image(let image):
                 // Its title, extension and values on top, then the
@@ -333,28 +327,21 @@ struct NoteScreen: View {
 }
 
 /// Title, properties and the Markdown editor of one note, scrolling as
-/// one page. Once the title is under the bar, it shows small in the bar.
+/// one page.
 private struct NoteEditor: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
     @Bindable var document: NoteDocument
     let config: BaseConfig?
     let path: String
-    /// How many buttons the bar holds at the right, which the title in the
-    /// bar leaves room for: wider, it pushed them into the bar's own
-    /// "…" menu, More then a menu inside it.
-    var trailingButtons = 1
     let unlock: () async -> Void
     @State private var title = ""
     /// Whether it was just made: its title takes the keyboard.
     @State private var isNew = false
     /// The title being given to the file, which the next change waits for.
     @State private var renaming: Task<Void, Never>?
-    /// Whether the large title has scrolled under the bar.
-    @State private var isTitleHidden = false
     /// Bumped when the header changes height, so the text moves with it.
     @State private var headerHeight: CGFloat = 0
-    @State private var pageWidth: CGFloat = 402
     /// A banner's picture that could not be read.
     @State private var failedBanner: URL?
     /// The banner comes and goes with web images.
@@ -362,11 +349,6 @@ private struct NoteEditor: View {
 
     /// 16:9 on most iPhones.
     private static let bannerHeight: CGFloat = 208
-
-    /// How far the text scrolls before the title is under the bar.
-    private var titleBottom: CGFloat {
-        44 + (banner == nil ? 0 : Self.bannerHeight + 16)
-    }
 
     /// The picture across the top, from the base's Image field; none for a
     /// note sealed whole, as on a card.
@@ -378,15 +360,7 @@ private struct NoteEditor: View {
         }
     }
 
-    /// The title's width in the bar: the page less Back on the left and
-    /// the buttons on the right, each about 44 points in their glass.
-    private var titleWidth: CGFloat {
-        pageWidth - Theme.margin * 2 - 52 - 12 - (52 + CGFloat(trailingButtons - 1) * 44) - 12 - 36
-    }
-
     var body: some View {
-        // Worked out here, not at each step of the scroll.
-        let titleBottom = self.titleBottom
         Group {
             if document.isSealed {
                 // Locked: its title and properties show and change as
@@ -405,12 +379,6 @@ private struct NoteEditor: View {
                         .environment(\.fieldSupport, FieldSupport(model))
                         .environment(router)
                         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 },
-                    onScroll: { offset in
-                        let hidden = offset > titleBottom
-                        if hidden != isTitleHidden {
-                            withAnimation(Theme.motion) { isTitleHidden = hidden }
-                        }
-                    },
                     pasteImage: { data, ext in await pasteImage(data, extension: ext) },
                     imageBase: document.lockID != nil ? nil : document.url.deletingLastPathComponent(),
                     // A locked note shows no image: a web one would be kept
@@ -424,17 +392,6 @@ private struct NoteEditor: View {
                 // The text scrolls under the bar, as in a base.
                 .ignoresSafeArea(.container, edges: .top)
             }
-        }
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
-        .toolbar {
-            // On the left, right after Back, as a base's name is.
-            ToolbarItem(placement: .topBarLeading) {
-                BarTitle(width: titleWidth) { Text(document.title) }
-                    .opacity(isTitleHidden ? 1 : 0)
-                    .offset(y: isTitleHidden ? 0 : 8)
-                    .accessibilityHidden(!isTitleHidden)
-            }
-            .sharedBackgroundVisibility(isTitleHidden ? .visible : .hidden)
         }
         .onAppear {
             isNew = model.newNotePath == path

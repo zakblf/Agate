@@ -37,11 +37,15 @@ struct RecentScreen: View {
         .toolbar {
             // On the left, right after Back, as a base's name.
             ToolbarItem(placement: .topBarLeading) {
-                BarTitle(width: 200) { Text("Recent") }
+                Text("Recent")
+                    .font(.headline)
+                    .fixedSize()
                     // Gone before the bar carries it over the tabs.
                     .opacity(isScrolledDown ? 0 : 1)
                     .animation(isScrolledDown ? .easeOut(duration: 0.06) : Theme.quick, value: isScrolledDown)
+                    .accessibilityAddTraits(.isHeader)
             }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .topBarTrailing) { RecentOptionsMenu() }
         }
         .toolbarVisibility(isScrolledDown ? .hidden : .visible, for: .navigationBar)

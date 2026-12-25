@@ -60,39 +60,6 @@ struct RoundIcon: View {
     }
 }
 
-/// A page's name in the bar, right after Back, on the bar's own glass: the
-/// page scrolls under it. As wide as it is, up to `width`: the bar would give
-/// a leading item hardly any.
-struct BarTitle<Content: View>: View {
-    let width: CGFloat
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        UpTo(width: max(60, width)) {
-            content
-                .font(.headline)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 6)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    private struct UpTo: Layout {
-        let width: CGFloat
-
-        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-            guard let content = subviews.first else { return .zero }
-            let size = content.sizeThatFits(.unspecified)
-            return size.width <= width ? size : content.sizeThatFits(ProposedViewSize(width: width, height: nil))
-        }
-
-        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-            subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-        }
-    }
-}
-
 /// What a round tool button holds, on its Liquid Glass.
 struct RoundLabel<Content: View>: View {
     var isActive = false

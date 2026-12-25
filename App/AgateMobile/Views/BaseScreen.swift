@@ -9,6 +9,8 @@ struct BaseScreen: View {
     @Environment(Router.self) private var router
     let baseID: String
     @State private var pageWidth: CGFloat = 402
+    /// The notes have scrolled up to the bar: its name leaves them the room.
+    @State private var isScrolled = false
     @State private var asksWebImages = false
 
     var body: some View {
@@ -36,6 +38,9 @@ struct BaseScreen: View {
             Button("Not Now", role: .cancel) {}
         } message: {
             Text("The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can change this at any time in Settings.")
+        }
+        .onChange(of: model.dockFold.isAtTop) { _, isAtTop in
+            if router.path.last == .base(baseID) { isScrolled = !isAtTop }
         }
         // Trashed, or locked under another name: back to where it was
         // opened from rather than a missing base.
@@ -66,6 +71,8 @@ struct BaseScreen: View {
                     model.options.open(baseID, at: .baseFields)
                 })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Another view starts at its top.
+                .onChange(of: view.id) { isScrolled = false }
                 .safeAreaInset(edge: .top, spacing: 8) {
                     ViewTabs(node: node, selected: view.id)
                         .padding(.top, 6)
@@ -80,13 +87,22 @@ struct BaseScreen: View {
         .toolbar {
             // On the left, right after Back.
             ToolbarItem(placement: .topBarLeading) {
-                BarTitle(width: titleWidth(offersWebImages: offersWebImages)) {
-                    HStack(spacing: 6) {
-                        BaseIcon(icon: model.baseIcon(node), size: 15)
-                        Text(model.displayName(node))
-                    }
+                HStack(spacing: 6) {
+                    BaseIcon(icon: model.baseIcon(node), size: 15)
+                    Text(model.displayName(node))
+                        .font(.headline)
+                        .lineLimit(1)
                 }
+                // The bar gives a leading item hardly any width of its own:
+                // it takes the room left between Back and the buttons on
+                // the right, and truncates past it.
+                .frame(width: titleWidth(offersWebImages: offersWebImages), alignment: .leading)
+                .opacity(isScrolled ? 0 : 1)
+                .animation(Theme.quick, value: isScrolled)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
             }
+            .sharedBackgroundVisibility(.hidden)
             // The view's covers are on the web and this iPhone does not
             // load them: a picture with an orange mark, before Options,
             // offers to turn them on.
@@ -113,11 +129,11 @@ struct BaseScreen: View {
         }
     }
 
-    /// The page's width less the margins, Back, the buttons on the right with
-    /// their glass, and the name's own.
+    /// The page's width less the margins, Back, and the buttons on the right
+    /// with their glass.
     private func titleWidth(offersWebImages: Bool) -> CGFloat {
         let trailing: CGFloat = 52 + (offersWebImages ? 64 : 0)
-        return pageWidth - Theme.margin * 2 - 52 - 12 - trailing - 12 - 36
+        return max(60, pageWidth - Theme.margin * 2 - 52 - 12 - trailing - 12)
     }
 }
 
