@@ -41,6 +41,9 @@ struct RecentScreen: View {
                 Text("Recent")
                     .font(.headline)
                     .fixedSize()
+                    // Gone before the bar carries it over the tabs.
+                    .opacity(isScrolledDown ? 0 : 1)
+                    .animation(isScrolledDown ? .easeOut(duration: 0.06) : Theme.quick, value: isScrolledDown)
                     .accessibilityAddTraits(.isHeader)
             }
             .sharedBackgroundVisibility(.hidden)

@@ -158,8 +158,11 @@ private struct TabCard: View {
         .buttonStyle(.plain)
     }
 
+    /// The last one leaves nothing to look at here: Home opens.
     private func close() {
+        let isLast = model.pages.all.count == 1
         withAnimation(Theme.motion) { model.pages.close(tab.id) }
+        if isLast { model.show(model.pages.active) }
     }
 }
 
