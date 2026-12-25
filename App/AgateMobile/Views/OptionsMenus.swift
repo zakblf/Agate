@@ -18,6 +18,28 @@ struct MenuLine: View {
     }
 }
 
+/// A line of a menu that opens its values, the one it has checked and under
+/// its name: a menu's own picker does not say it.
+struct MenuPicker<Value: Hashable>: View {
+    let title: String
+    let symbol: String
+    let values: [Value]
+    @Binding var selection: Value
+    let name: (Value) -> String
+
+    var body: some View {
+        Menu {
+            Picker(title, selection: $selection) {
+                ForEach(values, id: \.self) { Text(name($0)) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            MenuLine(title: title, value: name(selection), symbol: symbol)
+        }
+    }
+}
+
 // MARK: Home
 
 /// Home's options: the folders' columns, how the recent notes are sorted,
@@ -30,16 +52,12 @@ struct HomeOptionsMenu: View {
         Menu {
             Group {
                 Section {
-                    Picker(selection: binding(\.folderColumns)) {
-                        ForEach([2, 3], id: \.self) { Text("\($0)") }
-                    } label: {
-                        Label("Columns", systemImage: "square.grid.3x2")
-                    }
-                    Picker(selection: binding(\.sort)) {
-                        ForEach(HomePrefs.Sort.allCases, id: \.self) { Text($0.title) }
-                    } label: {
-                        Label("Sort By", systemImage: "arrow.up.arrow.down")
-                    }
+                    MenuPicker(
+                        title: String(localized: "Columns"), symbol: "square.grid.3x2", values: [2, 3],
+                        selection: binding(\.folderColumns)) { "\($0)" }
+                    MenuPicker(
+                        title: String(localized: "Sort By"), symbol: "arrow.up.arrow.down", values: HomePrefs.Sort.allCases,
+                        selection: binding(\.sort)) { $0.title }
                     toggle("Show Recent", "clock", \.showsRecent)
                 }
                 Section("Cards Show") {
@@ -49,7 +67,6 @@ struct HomeOptionsMenu: View {
                     toggle("Excerpt", "text.alignleft", \.showsExcerpt)
                 }
             }
-            .pickerStyle(.menu)
             .toggleStyle(.automatic)
         } label: {
             RoundIcon(systemImage: "slider.horizontal.3")
@@ -86,12 +103,9 @@ struct BaseOptionButtons: View {
     var body: some View {
         // One behind a padlock can only be unlocked or thrown away.
         if model.canOpen(node) {
-            let config = model.config(of: node)
-            let views = config?.views ?? [.defaultList]
-            let fields = config?.fields.count ?? 0
-            let templates = config?.templates ?? []
+            let views = model.config(of: node)?.views ?? [.defaultList]
             Section {
-                Menu {
+                Menu("Views", systemImage: "square.stack") {
                     Section {
                         ForEach(views) { view in
                             Menu {
@@ -107,18 +121,9 @@ struct BaseOptionButtons: View {
                             Button("Reorder Views…", systemImage: "arrow.up.arrow.down") { open(.views) }
                         }
                     }
-                } label: {
-                    MenuLine(title: String(localized: "Views"), value: "\(views.count)", symbol: "square.stack")
                 }
-                Button { open(.baseFields) } label: {
-                    MenuLine(title: String(localized: "Fields…"), value: fields == 0 ? nil : "\(fields)", symbol: "list.bullet.rectangle")
-                }
-                Button { open(.templates) } label: {
-                    MenuLine(
-                        title: String(localized: "Note Templates…"),
-                        value: templates.count == 1 ? templates[0].name : templates.isEmpty ? nil : "\(templates.count)",
-                        symbol: "doc.text")
-                }
+                Button("Fields…", systemImage: "list.bullet.rectangle") { open(.baseFields) }
+                Button("Note Templates…", systemImage: "doc.text") { open(.templates) }
             }
         }
         BaseActionButtons(node: node, addFiles: addFiles)
@@ -231,7 +236,7 @@ struct ViewOptionButtons: View {
     private var cards: some View {
         choice(.cover, title: String(localized: "Card Preview"))
         if view.cover != nil {
-            pick("Cover Format", "aspectratio", CoverFormat.allCases, view.coverFormat ?? .landscape) { format in
+            pick(String(localized: "Cover Format"), "aspectratio", CoverFormat.allCases, view.coverFormat ?? .landscape) { format in
                 change { view in
                     view.coverFormat = format
                     view.coverRatio = nil
@@ -241,32 +246,27 @@ struct ViewOptionButtons: View {
                 format == .original ? format.title : "\(format.title) \(format.ratioLabel)"
             }
         }
-        pick("Field Style", "list.bullet.rectangle", FieldStyle.allCases, view.shownFieldStyle) { style in
+        pick(String(localized: "Field Style"), "list.bullet.rectangle", FieldStyle.allCases, view.shownFieldStyle) { style in
             change { $0.fieldStyle = style == $0.defaultFieldStyle ? nil : style }
         } name: { $0.title }
         // How many fill this iPhone's width: the Mac's own counts are for
         // its wider window.
         if view.isBoard {
-            pick("Columns per Screen", "rectangle.split.3x1", [1, 2, 3], model.columnsPerScreen(view.id, in: node)) {
+            pick(String(localized: "Columns per Screen"), "rectangle.split.3x1", [1, 2, 3], model.columnsPerScreen(view.id, in: node)) {
                 model.setColumnsPerScreen($0, of: view.id, in: node)
             } name: { "\($0)" }
         } else {
-            pick("Columns", "square.grid.3x2", [1, 2, 3], model.cardsPerRow(view.id, in: node)) {
+            pick(String(localized: "Columns"), "square.grid.3x2", [1, 2, 3], model.cardsPerRow(view.id, in: node)) {
                 model.setCardsPerRow($0, of: view.id, in: node)
             } name: { "\($0)" }
         }
     }
 
     private func pick<Value: Hashable>(
-        _ title: LocalizedStringKey, _ symbol: String, _ values: [Value], _ current: Value,
+        _ title: String, _ symbol: String, _ values: [Value], _ current: Value,
         set: @escaping (Value) -> Void, name: @escaping (Value) -> String
     ) -> some View {
-        Picker(selection: Binding(get: { current }, set: set)) {
-            ForEach(values, id: \.self) { Text(name($0)) }
-        } label: {
-            Label(title, systemImage: symbol)
-        }
-        .pickerStyle(.menu)
+        MenuPicker(title: title, symbol: symbol, values: values, selection: Binding(get: { current }, set: set), name: name)
     }
 
     // MARK: Fields

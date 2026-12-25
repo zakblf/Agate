@@ -44,7 +44,6 @@ struct BaseActionButtons: View {
             Task { await model.toggleFavorite(node) }
         }
         if model.canOpen(node) {
-            Divider()
             Button("Rename Base…", systemImage: "pencil") { model.basePrompt = .rename(node.id) }
             Button("Icon…", systemImage: "face.smiling") { model.basePrompt = .icon(node.id) }
         }
