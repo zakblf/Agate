@@ -37,9 +37,7 @@ struct Dock: View {
     static let room: CGFloat = 50
     /// The band of the search field, on the keyboard: what the results
     /// leave it. Its corners are the keyboard's, which it goes under.
-    static func bandHeight(suggests: Bool) -> CGFloat {
-        SearchField.height + bandEdge * 2 + (suggests ? SearchSuggestions.height + 4 : 0)
-    }
+    static let bandHeight: CGFloat = SearchField.height + bandEdge * 2
     private static let bandEdge: CGFloat = 10
     private static let bandMargin: CGFloat = 12
     private static let bandRadius: CGFloat = 32
@@ -59,12 +57,11 @@ struct Dock: View {
             // On the keyboard as one types; in the bar's place as one looks
             // through the results.
             let isBand = isSearching && keyboard > 0
-            let suggestions = isBand ? search.suggestions(among: model.allBases, icon: model.baseIcon) : []
             let page = screen - insets.top - Self.panelInset * 2
             let half = (screen * 0.53).rounded()
             let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
             let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
-                : isBand ? Self.bandHeight(suggests: !suggestions.isEmpty) + Self.bandUnder : barHeight
+                : isBand ? Self.bandHeight + Self.bandUnder : barHeight
             let glass = RoundedRectangle(
                 cornerRadius: isChatting ? Self.panelRadius : isBand ? Self.bandRadius : height / 2, style: .continuous)
             // The whole screen: past the safe area, a taller panel would move
@@ -80,17 +77,11 @@ struct Dock: View {
                             .frame(height: height)
                             .transition(Self.relay)
                         } else if isSearching {
-                            VStack(spacing: 4) {
-                                if !suggestions.isEmpty {
-                                    SearchSuggestions(suggestions: suggestions, margin: Self.bandMargin, accept: search.accept)
-                                        .transition(.opacity)
-                                }
-                                SearchField(search: search, isFilled: isBand, close: closeSearch)
-                                    .frame(height: isBand ? SearchField.height : Self.height)
-                                    .padding(.horizontal, isBand ? Self.bandMargin : 0)
-                            }
-                            .padding(.bottom, isBand ? Self.bandEdge + Self.bandUnder : 0)
-                            .transition(Self.relay)
+                            SearchField(search: search, isFilled: isBand, close: closeSearch)
+                                .frame(height: isBand ? SearchField.height : Self.height)
+                                .padding(.horizontal, isBand ? Self.bandMargin : 0)
+                                .padding(.bottom, isBand ? Self.bandEdge + Self.bandUnder : 0)
+                                .transition(Self.relay)
                         } else {
                             // At its full width whatever the glass's,
                             // which closes over it as it folds.
@@ -128,7 +119,6 @@ struct Dock: View {
                 // panel goes under it, and makes room itself.
                 .offset(y: -(isChatting ? Self.panelInset : isBand ? keyboard - Self.bandUnder : Self.inset))
                 .animation(motion, value: isBand)
-                .animation(motion, value: suggestions)
             }
             .frame(width: proxy.size.width, height: screen, alignment: .bottom)
             .offset(y: -insets.top)

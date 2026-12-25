@@ -4,8 +4,8 @@ import VaultKit
 /// Search the whole vault: titles, text and properties, on a page of its
 /// own over the one it was opened from. One plain list: the notes changed
 /// last until something is typed, then the bases whose name matches and the
-/// notes, best first. The field, its filters and what it suggests are in
-/// the bar's place (`Dock`).
+/// notes, best first. The field and its filters are in the bar's place
+/// (`Dock`).
 struct SearchTab: View {
     let search: SearchQuery
     @Environment(MobileModel.self) private var model
@@ -282,7 +282,7 @@ enum SearchFilter: Hashable {
     case base(id: String, name: String, icon: String?)
     case tag(String)
 
-    /// Over its notes, and on what suggests it.
+    /// Over its notes.
     var title: String {
         switch self {
         case .base(_, let name, _): String(localized: "In \(name)")
@@ -361,35 +361,6 @@ final class SearchQuery {
         }
     }
 
-    /// The bases and the tags whose name starts as the word being typed,
-    /// to search in them alone: a "#" asks for tags, an "in:" for bases.
-    func suggestions(among bases: [SidebarNode], icon: (SidebarNode) -> String?) -> [SearchFilter] {
-        guard filter == nil, scope != .bases, var word = typed.map(String.init) else { return [] }
-        let isTag = word.hasPrefix("#"), isBase = word.lowercased().hasPrefix("in:")
-        if isTag { word.removeFirst() }
-        if isBase { word.removeFirst(3) }
-        func matches(_ name: String) -> Bool {
-            word.isEmpty || name.range(of: word, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil
-        }
-        let places = isTag ? [] : bases.filter { $0.isBase && matches($0.name) }
-            .prefix(isBase ? 8 : 2).map { SearchFilter.base(id: $0.id, name: $0.name, icon: icon($0)) }
-        let names = isBase ? [] : tags.filter { matches($0.name) }
-            .prefix(isTag ? 8 : 4).map { SearchFilter.tag($0.name) }
-        return places + names
-    }
-
-    /// Keeps to one of them, in place of the word that named it.
-    func accept(_ suggestion: SearchFilter) {
-        if let typed { text.removeLast(typed.count) }
-        filter = suggestion
-    }
-
-    /// The word being typed.
-    private var typed: Substring? {
-        guard let last = text.last, !last.isWhitespace else { return nil }
-        return text.split(whereSeparator: \.isWhitespace).last
-    }
-
     func clear() {
         text = ""
         filter = nil
@@ -419,6 +390,8 @@ struct SearchField: View {
             TextField("Search", text: $search.text)
                 .focused($isFocused)
                 .submitLabel(.search)
+                // As Safari's: no empty row for the words it would suggest.
+                .keyboardType(.webSearch)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .frame(minWidth: 70)
@@ -524,45 +497,5 @@ extension SearchScope {
         case .notes: WallKind.notes.symbol
         case .bases: "square.stack"
         }
-    }
-}
-
-/// Over the field as a word is typed: the bases and the tags it could name,
-/// each a capsule that keeps the search to it.
-struct SearchSuggestions: View {
-    let suggestions: [SearchFilter]
-    /// At both ends of the row, which scrolls to the screen's edges.
-    let margin: CGFloat
-    let accept: (SearchFilter) -> Void
-
-    static let height: CGFloat = Theme.buttonSize
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(suggestions, id: \.self) { suggestion in
-                    Button { accept(suggestion) } label: {
-                        HStack(spacing: 6) {
-                            if case .base(_, _, let icon) = suggestion {
-                                IconGlyph(icon: IconChoice(icon) ?? .baseDefault)
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
-                            Text(suggestion.title)
-                                .lineLimit(1)
-                        }
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 14)
-                        .frame(height: 36)
-                        .background(Theme.fill, in: .capsule)
-                        .frame(height: Self.height)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-        .contentMargins(.horizontal, margin, for: .scrollContent)
-        .frame(height: Self.height)
-        .dynamicTypeSize(...Theme.controlTypeLimit)
     }
 }
