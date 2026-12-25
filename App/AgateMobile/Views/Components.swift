@@ -111,32 +111,37 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
     @ViewBuilder let tab: (ID, CapsuleTab) -> Tab
     @ViewBuilder let accessory: Accessory
     @Namespace private var namespace
+    /// All the tabs side by side: the glass is no wider.
+    @State private var natural: CGFloat = .infinity
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        HStack(spacing: 0) {
-                            ForEach(items) { item in
-                                tab(item.id, CapsuleTab(
-                                    title: item.title, icon: item.icon, isSelected: item.id == selection, namespace: namespace
-                                ) {
-                                    // The spring the Mac's views move on.
-                                    withAnimation(Theme.motion) { pick(item.id) }
-                                })
-                                .id(item.id)
-                            }
-                        }
-                        .padding(4)
-                        .glassEffect(.regular, in: .capsule)
-                        accessory
+                HStack(spacing: 0) {
+                    ForEach(items) { item in
+                        tab(item.id, CapsuleTab(
+                            title: item.title, icon: item.icon, isSelected: item.id == selection, namespace: namespace
+                        ) {
+                            // The spring the Mac's views move on.
+                            withAnimation(Theme.motion) { pick(item.id) }
+                        })
+                        .id(item.id)
                     }
+                    accessory
                 }
-                .padding(.horizontal, inset)
-                .padding(.vertical, 4)
+                .padding(4)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { natural = $0 }
             }
-            .scrollClipDisabled()
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .frame(maxWidth: natural)
+            // Narrowed, it keeps the open tab in sight.
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { _ in proxy.scrollTo(selection) }
+            // The tabs scroll within the glass, which keeps its place.
+            .clipShape(.capsule)
+            .glassEffect(.regular, in: .capsule)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, inset)
+            .padding(.vertical, 4)
             .onChange(of: selection) { _, id in
                 withAnimation(Theme.motion) { proxy.scrollTo(id) }
             }

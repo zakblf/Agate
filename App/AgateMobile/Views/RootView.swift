@@ -166,9 +166,11 @@ private struct MainTabs: View {
                 model.tab = .home
             }
         }
-        // Nothing blurs or whitens a page at the screen's edges: what floats
-        // over it is on glass.
-        .scrollEdgeEffectHidden(true, for: .all)
+        // As it scrolls, a page blurs under the clock and the buttons at the
+        // top; nothing blurs or whitens it at the bottom, where the bar is on
+        // glass.
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(true, for: .bottom)
         .animation(Theme.motion, value: isSearch)
         .animation(Theme.quick, value: pages.activeID)
         .background { ScrollWatch(fold: model.dockFold, isOn: !isCovered) }

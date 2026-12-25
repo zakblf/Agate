@@ -605,11 +605,15 @@ struct ChecklistLayout: View {
                 ForEach(model.groups(of: node, view: view, by: groupBy, includeEmptyOptions: false)) { group in
                     let shown = self.ordered(group.items)
                     if !shown.isEmpty {
-                        Section {
-                            rows(shown)
-                        } header: {
-                            GroupHeader(value: group.value, field: ViewEngine.field(groupBy, in: config), count: shown.count)
-                        }
+                        // A line as the others, not a section's header: it
+                        // would stay where the tabs were once they rise.
+                        GroupHeader(value: group.value, field: ViewEngine.field(groupBy, in: config), count: shown.count)
+                            .padding(.top, 12)
+                            .padding(.bottom, 2)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 0, leading: Theme.margin, bottom: 0, trailing: Theme.margin))
+                        rows(shown)
                     }
                 }
             } else {

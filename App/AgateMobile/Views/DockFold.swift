@@ -51,9 +51,9 @@ enum DockItem: String, CaseIterable {
 @Observable
 final class DockFold {
     private(set) var isFolded = false
-    /// Whether the page last scrolled is at its top, or so near it that
-    /// nothing has reached the bar over it.
-    private(set) var isAtTop = true
+    /// How far the page last scrolled has left its top, from 0 to 1 over the
+    /// first `riseWay`: a base's views rise by as much.
+    private(set) var rise: CGFloat = 0
     @ObservationIgnored private weak var scroll: UIScrollView?
     @ObservationIgnored private var observation: NSKeyValueObservation?
     /// Where the scroll last turned back: it takes a little way from there
@@ -67,8 +67,9 @@ final class DockFold {
     private static let way: CGFloat = 24
     /// Not before the page has left its top.
     private static let start: CGFloat = 60
-    /// How far a page goes before what is on it is under the bar's names.
+    /// A page that goes less far than this does not scroll, for the bars.
     private static let reach: CGFloat = 32
+    private static let riseWay: CGFloat = 56
     /// The bars' own motion, during which the page's place says nothing.
     private static let settling = Duration.milliseconds(500)
 
@@ -89,7 +90,7 @@ final class DockFold {
                 scroll = found
                 turn = isFolded ? -.infinity : .infinity
                 top = Self.span(of: found).top
-                noteTop(at: found.contentOffset.y - top)
+                noteRise(at: found.contentOffset.y - top, of: Self.span(of: found).length)
                 observation = found.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
                     MainActor.assumeIsolated { self?.moved(scroll) }
                 }
@@ -103,7 +104,7 @@ final class DockFold {
         let span = Self.span(of: scroll)
         // Within the page, a bounce past its ends left out.
         let y = min(max(scroll.contentOffset.y - span.top, 0), span.length)
-        noteTop(at: y)
+        noteRise(at: y, of: span.length)
         // Recent's title leaves as the bar folds, which moves the page as far
         // as a finger would: read as one, it opened the bar, whose title came
         // back and folded it again, without end.
@@ -125,9 +126,18 @@ final class DockFold {
         turn = y
     }
 
-    /// Said once as it changes, not at each step of the scroll.
-    private func noteTop(at y: CGFloat) {
-        if isAtTop != (y < Self.reach) { isAtTop.toggle() }
+    /// Said only as it changes: past the first points, a scroll tells nothing.
+    private func noteRise(at y: CGFloat, of length: CGFloat) {
+        let new = min(max(y / min(Self.riseWay, max(length, 1)), 0), 1)
+        if new != rise { rise = new }
+    }
+
+    /// A page let go between the two goes on to the nearest.
+    func settleRise() {
+        guard let scroll, rise > 0, rise < 1, !scroll.isTracking, !scroll.isDecelerating else { return }
+        let span = Self.span(of: scroll)
+        let y = rise < 0.5 ? 0 : min(Self.riseWay, span.length)
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: span.top + y), animated: true)
     }
 
     private func set(_ isFolded: Bool) {
