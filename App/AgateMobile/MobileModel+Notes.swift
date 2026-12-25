@@ -97,7 +97,9 @@ extension MobileModel {
         let properties = view.map { ViewEngine.newItemProperties(for: $0, config: config) } ?? []
         let title = unusedTitle(config.newNoteTitle(templateID: templateID), in: node)
         if let path = await createNote(in: node, title: title, properties: properties, templateID: templateID) {
-            newNotePath = path
+            var document: NoteDocument?
+            if let store { document = try? await session?.openDocument(at: store.url(forRelativePath: path)) }
+            madeNote = (path, document)
             open(.note(path))
         }
     }
@@ -154,6 +156,8 @@ extension MobileModel {
             await session?.refresh(file: created)
             Task {
                 if content(of: node)?.isLoaded != true { await loadItems(node) }
+                // Home is drawn anew: not while the note's page slides in.
+                try? await Task.sleep(for: .milliseconds(700))
                 await session?.refreshRecent()
             }
             return store.relativePath(of: created)

@@ -209,6 +209,13 @@ struct NoteScreen: View {
                 .accessibilityLabel("More")
             }
         }
+        // One already read shows from the page's first frame, which slides in
+        // whole rather than with a spinner.
+        .onAppear {
+            guard case .loading = content, !isEncrypted, let store = model.store,
+                  let document = model.session?.readyDocument(at: store.url(forRelativePath: itemPath)) else { return }
+            content = .note(document)
+        }
         // Again when its key comes or goes, or a conversion moves it.
         .task(id: "\(itemPath)|\(model.keyring.ids.sorted())") {
             await load()
@@ -394,8 +401,8 @@ private struct NoteEditor: View {
             }
         }
         .onAppear {
-            isNew = model.newNotePath == path
-            model.newNotePath = nil
+            isNew = model.madeNote?.path == path
+            model.madeNote = nil
             // Untitled until it is given one: the field is left empty.
             title = isNew && document.title.hasPrefix(L10n.untitled) ? "" : document.title
         }

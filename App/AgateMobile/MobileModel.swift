@@ -87,8 +87,9 @@ final class MobileModel {
     var pages = PageTabs(path: SnapshotMode.path)
     /// The bases and notes renamed or moved since the vault opened.
     var moves: [(old: String, new: String)] = []
-    /// The note just made, whose page opens with the keyboard on its title.
-    @ObservationIgnored var newNotePath: String?
+    /// The note just made, whose page opens with the keyboard on its title:
+    /// already read, so it slides in whole.
+    @ObservationIgnored var madeNote: (path: String, document: NoteDocument?)?
     /// The title being typed on a note's page and not its name yet: the
     /// page's menu is used without the field losing the keyboard.
     @ObservationIgnored var typedTitle: (url: URL, title: String)?
