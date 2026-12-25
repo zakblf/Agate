@@ -84,7 +84,7 @@ final class DockFold {
     fileprivate func follow(from view: UIView?) {
         var view = view
         while let current = view {
-            if let found = current as? UIScrollView, Self.span(of: found).length > Self.start + Self.way {
+            if let found = current as? UIScrollView, Self.span(of: found).length > Self.reach {
                 guard found !== scroll else { return }
                 scroll = found
                 turn = isFolded ? -.infinity : .infinity
@@ -116,8 +116,9 @@ final class DockFold {
         if isFolded {
             guard turn - y > Self.way || y < 1 else { return }
         } else {
-            // By a finger only: writing scrolls the page too.
-            guard y - turn > Self.way, y > Self.start, scroll.isTracking || scroll.isDecelerating,
+            // By a finger only: writing scrolls the page too. A page that
+            // barely scrolls keeps the bar as it is.
+            guard y - turn > Self.way, y > Self.start, span.length > Self.start + Self.way, scroll.isTracking || scroll.isDecelerating,
                   !UIAccessibility.isVoiceOverRunning else { return }
         }
         set(!isFolded)
