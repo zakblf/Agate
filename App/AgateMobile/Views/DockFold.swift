@@ -56,10 +56,16 @@ final class DockFold {
     /// Where the scroll last turned back: it takes a little way from there
     /// to fold the bar, or to open it.
     @ObservationIgnored private var turn = CGFloat.infinity
+    /// The space the bars over the page take, and when the bar last folded
+    /// or opened.
+    @ObservationIgnored private var top: CGFloat = 0
+    @ObservationIgnored private var changed = ContinuousClock.now
 
     private static let way: CGFloat = 24
     /// Not before the page has left its top.
     private static let start: CGFloat = 60
+    /// The bars' own motion, during which the page's place says nothing.
+    private static let settling = Duration.milliseconds(500)
 
     /// Another page, or something over it: the bar opens, until a finger
     /// scrolls again.
@@ -77,6 +83,7 @@ final class DockFold {
                 guard found !== scroll else { return }
                 scroll = found
                 turn = isFolded ? -.infinity : .infinity
+                top = Self.span(of: found).top
                 observation = found.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
                     MainActor.assumeIsolated { self?.moved(scroll) }
                 }
@@ -90,6 +97,14 @@ final class DockFold {
         let span = Self.span(of: scroll)
         // Within the page, a bounce past its ends left out.
         let y = min(max(scroll.contentOffset.y - span.top, 0), span.length)
+        // Recent's title leaves as the bar folds, which moves the page as far
+        // as a finger would: read as one, it opened the bar, whose title came
+        // back and folded it again, without end.
+        guard isFolded && y < 1 || span.top == top && .now - changed > Self.settling else {
+            top = span.top
+            turn = y
+            return
+        }
         turn = isFolded ? max(turn, y) : min(turn, y)
         if isFolded {
             guard turn - y > Self.way || y < 1 else { return }
@@ -104,6 +119,7 @@ final class DockFold {
 
     private func set(_ isFolded: Bool) {
         guard self.isFolded != isFolded else { return }
+        changed = .now
         withAnimation(Theme.motion) { self.isFolded = isFolded }
     }
 

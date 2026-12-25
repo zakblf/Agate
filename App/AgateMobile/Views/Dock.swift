@@ -6,7 +6,8 @@ import VaultKit
 /// what opens: it grows into the chat's panel, and narrows to the search
 /// field, whose ✕ parts from it. Our own rather than the system's, whose
 /// glass can do neither. While AI is off, the others share it. As a page
-/// scrolls down, it folds to the one button picked in Settings and the +.
+/// scrolls down, it folds to the one button picked in Settings and the +,
+/// both a little smaller.
 struct Dock: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.colorScheme) private var scheme
@@ -24,15 +25,16 @@ struct Dock: View {
     @Namespace private var shapes
 
     /// The bar's height, less than the system's tab bar, which has names
-    /// under its symbols; and its distance to the screen's edges, where its
-    /// round ends follow the corners.
-    private static let height: CGFloat = 48
+    /// under its symbols, and folded; and its distance to the screen's edges,
+    /// where its round ends follow the corners.
+    fileprivate static let height: CGFloat = 56
+    private static let foldedHeight: CGFloat = 48
     private static let inset: CGFloat = 26
     private static let spacing: CGFloat = 8
     /// Around the buttons, in the glass.
     private static let edge: CGFloat = 4
     /// What a page leaves it at the bottom.
-    static let room: CGFloat = 42
+    static let room: CGFloat = 50
     /// What the results leave the search row, and what it suggests.
     static func searchRoom(suggests: Bool) -> CGFloat {
         Theme.buttonSize + 8 + (suggests ? SearchSuggestions.height + 4 : 0)
@@ -44,6 +46,7 @@ struct Dock: View {
     var body: some View {
         let isChatting = model.showsChat
         let isFolded = model.dockFold.isFolded && !isChatting && model.tab == .home
+        let barHeight = isFolded ? Self.foldedHeight : Self.height
         let suggestions = isSearching ? search.suggestions(among: model.allBases, icon: model.baseIcon) : []
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
@@ -53,7 +56,7 @@ struct Dock: View {
             let half = (screen * 0.53).rounded()
             let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
             let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
-                : isSearching ? Theme.buttonSize : Self.height
+                : isSearching ? Theme.buttonSize : barHeight
             let glass = RoundedRectangle(cornerRadius: isChatting ? Self.panelRadius : height / 2, style: .continuous)
             // The whole screen: past the safe area, a taller panel would move
             // up by what it lacks there.
@@ -95,13 +98,13 @@ struct Dock: View {
                         .contentShape(glass)
                         .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
                         // Folded, a disc as the +, which keeps its place.
-                        .padding(.trailing, isFolded ? proxy.size.width - (Self.inset + Self.height) * 2 - Self.spacing : 0)
+                        .padding(.trailing, isFolded ? proxy.size.width - (Self.inset + Self.foldedHeight) * 2 - Self.spacing : 0)
                         if isSearching {
                             RoundButton(systemImage: "xmark", label: String(localized: "Close Search"), action: closeSearch)
                             .geometryGroup()
                             .transition(Self.keys)
                         } else if !isChatting {
-                            NewButton(size: Self.height)
+                            NewButton(size: barHeight)
                                 .geometryGroup()
                                 .transition(Self.keys)
                         }
@@ -201,10 +204,12 @@ struct Dock: View {
                 let isAway = isFolded && item != kept
                 button(item, isFolded: isFolded)
                     .frame(width: slot)
-                    .scaleEffect(isAway ? 0.5 : 1)
+                    .scaleEffect(isAway ? 0.5 : isFolded ? Self.foldedHeight / Self.height : 1)
                     .opacity(isAway ? 0 : 1)
                     .animation(isFolded ? Theme.quick : Theme.quick.delay(Double(abs(index - keptIndex)) * 0.03), value: isFolded)
-                    .offset(x: isFolded ? Self.height / 2 - Self.edge - slot * (CGFloat(index) + 0.5) : 0)
+                    .offset(
+                        x: isFolded ? Self.foldedHeight / 2 - Self.edge - slot * (CGFloat(index) + 0.5) : 0,
+                        y: isFolded ? (Self.height - Self.foldedHeight) / 2 : 0)
                     .animation(motion, value: isFolded)
                     .allowsHitTesting(!isAway)
                     .accessibilityHidden(isAway)
@@ -222,7 +227,7 @@ struct Dock: View {
         let isOn = self.isOn(item)
         return Button { pick(item) } label: {
             Image(systemName: isOn ? item.litSymbol : item.symbol)
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: 22, weight: .medium))
                 // The magnifier goes to the head of the field, the sparkles
                 // to the stone.
                 .matchedGeometryEffect(id: item.symbol, in: shapes, properties: .position)
@@ -334,8 +339,9 @@ private struct NewButton: View {
 
     private var glass: some View {
         Image(systemName: "plus")
-            .font(.system(size: 21, weight: .medium))
+            .font(.system(size: 24, weight: .medium))
             .foregroundStyle(Theme.onAccent)
+            .scaleEffect(size / Dock.height)
             .frame(width: size, height: size)
             .glassEffect(.regular.tint(Theme.accent).interactive(), in: .circle)
             .contentShape(.circle)

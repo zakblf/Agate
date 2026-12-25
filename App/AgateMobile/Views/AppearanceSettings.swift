@@ -40,13 +40,21 @@ struct AppearanceSections: View {
         Section {
             Button { picksIcon = true } label: {
                 LabeledContent {
-                    Image(model.appIcon.icon(for: model.accent).pebbleImageName)
-                        .resizable()
-                        .aspectRatio(1, contentMode: .fit)
-                        .frame(width: 28)
-                        .clipShape(.rect(cornerRadius: 7, style: .continuous))
+                    // As a line that leads to a page.
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.tertiaryText)
                 } label: {
-                    Label("App Icon", systemImage: "app")
+                    Label {
+                        Text("App Icon")
+                    } icon: {
+                        // The one on the Home Screen now.
+                        Image(model.appIcon.icon(for: model.accent).pebbleImageName)
+                            .resizable()
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(width: 26)
+                            .clipShape(.rect(cornerRadius: 6, style: .continuous))
+                    }
                 }
                 .contentShape(.rect)
             }
@@ -88,9 +96,8 @@ extension View {
     }
 }
 
-/// The app's icons in a sheet over Settings, large and side by side, each
-/// with its reflection: the one on the Home Screen is outlined, a tap puts
-/// another there at once.
+/// The app's icons in a sheet over Settings, large and side by side: the one
+/// on the Home Screen is outlined, a tap puts another there at once.
 private struct AppIconSheet: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -135,25 +142,18 @@ private struct AppIconSheet: View {
         }
         // A sheet does not get the app's toggle style.
         .toggleStyle(.accentSwitch)
-        .presentationDetents([.height(300)])
+        .presentationDetents([.height(280)])
     }
 
     private func icon(_ option: AppIconOption, isShown: Bool) -> some View {
         Button {
             model.appIcon = .pebble(option)
         } label: {
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {
                 picture(option)
                     .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
                     .padding(4)
                     .choiceOutline(isShown, cornerRadius: Self.corner + 4)
-                // On a polished shelf.
-                picture(option)
-                    .scaleEffect(y: -1)
-                    .frame(height: 30, alignment: .top)
-                    .clipped()
-                    .mask { LinearGradient(colors: [.black.opacity(0.28), .clear], startPoint: .top, endPoint: .bottom) }
-                    .accessibilityHidden(true)
                 Text(option.title)
                     .font(Theme.small)
                     .foregroundStyle(isShown ? Color.primary : Theme.secondaryText)

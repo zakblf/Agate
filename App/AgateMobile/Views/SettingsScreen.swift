@@ -365,8 +365,9 @@ private struct VaultIconPage: View {
     }
 }
 
-/// One vault's page: its icon and its name on top, what it holds and where
-/// it stands with iCloud when it is open, then Close and Forget.
+/// One vault's page, a line for each thing: its name, then when it is open
+/// its icon, what it holds and where it stands with iCloud; Close and Forget
+/// last.
 private struct VaultPage: View {
     @Environment(MobileModel.self) private var model
     let vault: SavedVault
@@ -379,31 +380,16 @@ private struct VaultPage: View {
 
     var body: some View {
         Form {
-            // As Apple's Reminders shows a list: its icon over its name,
-            // which is typed in place.
             Section {
-                VStack(spacing: 16) {
-                    IconGlyph(icon: vault.iconChoice)
-                        .font(.system(size: 36))
-                        .foregroundStyle(Color.primary)
-                        .frame(width: 84, height: 84)
-                        .background(Theme.fill, in: .circle)
-                        .accessibilityHidden(true)
+                LabeledContent {
+                    // Typed in place.
                     TextField("Name", text: $name, prompt: Text(vault.folderName))
-                        .font(.title3.weight(.semibold))
-                        .multilineTextAlignment(.center)
+                        .multilineTextAlignment(.trailing)
                         .submitLabel(.done)
                         .onSubmit { model.renameVault(vault.id, to: name) }
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 48)
-                        .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
+                } label: {
+                    Label("Name", systemImage: "textformat")
                 }
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-            }
-            .listRowBackground(Theme.card)
-
-            Section {
                 if isOpen {
                     NavigationLink(value: VaultIconRoute()) {
                         LabeledContent {
@@ -439,12 +425,12 @@ private struct VaultPage: View {
 
             Section {
                 if isOpen {
-                    Button("Close Vault", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    Button("Close Vault", role: .destructive) {
                         model.closeToWelcome()
                         close()
                     }
                 }
-                Button("Forget This Vault…", systemImage: "minus.circle", role: .destructive) { isForgetting = true }
+                Button("Forget This Vault…", role: .destructive) { isForgetting = true }
                     .alert("Forget “\(vault.name)”?", isPresented: $isForgetting) {
                         Button("Cancel", role: .cancel) {}
                         Button("Forget Vault", role: .destructive) {
