@@ -6,21 +6,28 @@ import VaultKit
 /// its id, a collection by its name.
 enum BasePrompt: Hashable {
     case newBase
-    case newCollection
+    /// With a base to put in it.
+    case newCollection(with: String? = nil)
     case rename(String)
     case renameCollection(String)
     case icon(String)
     case trash(String)
+    case renameView(String, base: String)
+    case deleteView(String, base: String)
 
     var asksName: Bool {
         switch self {
-        case .newBase, .newCollection, .rename, .renameCollection: true
-        case .icon, .trash: false
+        case .newBase, .newCollection, .rename, .renameCollection, .renameView: true
+        case .icon, .trash, .deleteView: false
         }
     }
 
     var asksToTrash: Bool {
         if case .trash = self { true } else { false }
+    }
+
+    var asksToDeleteView: Bool {
+        if case .deleteView = self { true } else { false }
     }
 }
 

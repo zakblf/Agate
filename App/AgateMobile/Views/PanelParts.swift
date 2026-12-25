@@ -1,10 +1,9 @@
 import SwiftUI
 import VaultKit
 
-// The lines of the Options panel: the Mac's, sized for a finger.
+// The lines of the pages of Options: the Mac's panel's, sized for a finger.
 
 enum PanelLook {
-    static let width: CGFloat = 330
     static let lineHeight = GlassRows.rowHeight
     static let font = GlassRows.font
     static let radius = GlassRows.radius
@@ -140,39 +139,6 @@ struct PanelActionLine: View {
     }
 }
 
-struct PanelToggleLine: View {
-    let symbol: String
-    let title: String
-    @Binding var isOn: Bool
-
-    var body: some View {
-        PanelLine(symbol: symbol, title: title) {
-            Toggle(title, isOn: $isOn)
-                .labelsHidden()
-        }
-        .padding(.horizontal, PanelLook.inset)
-        .accessibilityElement(children: .ignore)
-        .accessibilityRepresentation { Toggle(title, isOn: $isOn) }
-    }
-}
-
-/// A line whose choices are side by side on its right.
-struct PanelPickerLine<Value: Hashable>: View {
-    let symbol: String
-    let title: String
-    let options: [Value]
-    @Binding var selection: Value
-    let name: (Value) -> String
-
-    var body: some View {
-        PanelLine(symbol: symbol, title: title) {
-            CapsulePicker(options, selection: $selection, title: name)
-                .fixedSize()
-        }
-        .padding(.horizontal, PanelLook.inset)
-    }
-}
-
 /// A choice among others, checked on the right when it is the one made,
 /// with what it looks like under it if need be.
 struct PanelCheckLine: View {
@@ -216,87 +182,6 @@ struct PanelCheckLine: View {
         }
         .buttonStyle(PanelButtonStyle())
         .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-/// The page's top: back on the left, then its name.
-struct PanelBackHeader: View {
-    let title: String
-    let goBack: () -> Void
-
-    var body: some View {
-        Button(action: goBack) {
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.left")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.secondaryText)
-                Text(title)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color.primary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, PanelLook.textInset)
-            .frame(height: PanelLook.lineHeight)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, PanelLook.inset)
-        .accessibilityLabel("Back")
-        .accessibilityValue(title)
-    }
-}
-
-/// A view's or a base's icon and name on a line, without a box: the icon
-/// opens the icons, the name is typed in where it is.
-struct PanelNameLine<Icon: View>: View {
-    let name: String
-    let placeholder: String
-    /// Given a new name only.
-    let save: (String) -> Void
-    let openIcons: () -> Void
-    @ViewBuilder let icon: Icon
-    @State private var typed = ""
-    /// The name given last, before the base or the view has it.
-    @State private var saved = ""
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Button(action: openIcons) {
-                icon
-                    .frame(width: PanelLook.symbolWidth, height: PanelLook.lineHeight)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Icon")
-            TextField(placeholder, text: $typed)
-                .fontWeight(.semibold)
-                .submitLabel(.done)
-                .focused($isFocused)
-                .onSubmit(commit)
-        }
-        .padding(.horizontal, PanelLook.inset + PanelLook.textInset)
-        .frame(minHeight: PanelLook.lineHeight)
-        .onChange(of: name, initial: true) { _, name in
-            saved = name
-            if !isFocused { typed = name }
-        }
-        .onChange(of: isFocused) { _, isFocused in
-            if !isFocused { commit() }
-        }
-        .onDisappear(perform: commit)
-    }
-
-    private func commit() {
-        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            typed = saved
-            return
-        }
-        guard trimmed != saved else { return }
-        saved = trimmed
-        save(trimmed)
     }
 }
 
@@ -387,38 +272,6 @@ struct PanelHint: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 6)
             .panelMargins()
-    }
-}
-
-/// A choice drawn small on the page's color, its name under it: outlined
-/// in the accent once chosen.
-struct PanelTile<Preview: View>: View {
-    let title: String
-    let isOn: Bool
-    let pick: () -> Void
-    @ViewBuilder let preview: Preview
-
-    var body: some View {
-        Button(action: pick) {
-            VStack(spacing: 6) {
-                preview
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 58)
-                    .background(Theme.page, in: .rect(cornerRadius: Theme.smallRadius, style: .continuous))
-                Text(title)
-                    .font(Theme.small.weight(.medium))
-                    .foregroundStyle(isOn ? Color.primary : Theme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .padding(6)
-            .cardBackground()
-            .choiceOutline(isOn)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

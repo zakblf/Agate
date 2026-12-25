@@ -304,7 +304,7 @@ private struct NewButton: View {
                 }
             } else {
                 Menu {
-                    Button("New Collection", systemImage: "rectangle.stack.badge.plus") { model.basePrompt = .newCollection }
+                    Button("New Collection", systemImage: "rectangle.stack.badge.plus") { model.basePrompt = .newCollection() }
                     Button("New Base", systemImage: "square.stack") { model.basePrompt = .newBase }
                     // It says where the note goes; its page can change it.
                     if let base = model.newNoteBase {

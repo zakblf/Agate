@@ -153,10 +153,10 @@ enum Theme {
 
     // MARK: Motion
 
-    // The Mac's four motions, the same numbers: `slide` for what slides in
-    // from the side, `motion` for what moves in place, `settle` for what
-    // comes back to rest, `quick` for a check or a press. No other curve or
-    // duration in a view; with Reduce Motion, nothing slides or moves.
+    // Three of the Mac's motions, the same numbers: `motion` for what moves
+    // in place, `settle` for what comes back to rest, `quick` for a check or
+    // a press. No other curve or duration in a view; with Reduce Motion,
+    // nothing moves.
 
     /// What moves in place, as on the Mac: Home's spring, soft, gliding
     /// without bouncing. Also drawn by UIKit (`slideText`).
@@ -167,11 +167,6 @@ enum Theme {
     /// For small, quick changes like a check or a press.
     static let quick = Animation.easeOut(duration: quickDuration)
     static let quickDuration: Double = 0.14
-    /// What slides in from the side, as on the Mac: fast, then slowing to
-    /// rest.
-    static let slide = Animation.timingCurve(0.27, 0.75, 0.22, 1, duration: 0.22)
-    /// How far a page of the Options panel comes in from, as on the Mac.
-    static let slideDistance: CGFloat = 46
     /// How much a card gives under a press (`PressableStyle`).
     static let pressScale: CGFloat = 0.97
 }

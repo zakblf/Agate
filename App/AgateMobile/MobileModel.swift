@@ -79,7 +79,7 @@ final class MobileModel {
     /// The chat's panel.
     var showsChat = false
     /// The Options panel, under its button.
-    let options = OptionsPanel()
+    let options = OptionsSheet()
     /// The bar, folded as a page scrolls down.
     let dockFold = DockFold()
     /// The tab in front, and where it is: the page the chat is about.

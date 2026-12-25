@@ -25,17 +25,21 @@ enum BaseDrag: Equatable {
     }
 }
 
-/// Favorite, Rename, Icon, its category, Lock Base or Remove
-/// Lock, and Move to Trash once confirmed, for a base's context menu and
-/// its page's "…" menu.
+/// Favorite, Rename, Icon, its collection, Lock Base or Remove Lock, and
+/// Move to Trash once confirmed, for a base's context menu and the Options
+/// of its page.
 struct BaseActionButtons: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
+    /// On its page only, where it is open already.
+    var addFiles: (() -> Void)?
 
     var body: some View {
         let favoriteTitle: String = model.isFavorite(node) ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites")
-        Button("Open in New Tab", systemImage: "plus.square.on.square") { model.openInNewTab(.base(node.id)) }
-        Divider()
+        if addFiles == nil {
+            Button("Open in New Tab", systemImage: "plus.square.on.square") { model.openInNewTab(.base(node.id)) }
+            Divider()
+        }
         Button(favoriteTitle, systemImage: model.isFavorite(node) ? "star.slash" : "star") {
             Task { await model.toggleFavorite(node) }
         }
@@ -45,6 +49,9 @@ struct BaseActionButtons: View {
             Button("Icon…", systemImage: "face.smiling") { model.basePrompt = .icon(node.id) }
         }
         CategoryPicker(node: node)
+        if let addFiles, node.kind == .base {
+            Button("Add Files…", systemImage: "doc.badge.plus", action: addFiles)
+        }
         switch node.kind {
         case .base:
             Button("Lock Base", systemImage: "lock") {
@@ -79,6 +86,7 @@ private struct CategoryPicker: View {
     var body: some View {
         let current = model.category(of: node)
         Menu {
+            Button("New Collection…", systemImage: "plus") { model.basePrompt = .newCollection(with: node.id) }
             Picker("Collection", selection: Binding(
                 get: { current },
                 set: { category in Task { await model.setCategory(category, of: node) } }
@@ -88,15 +96,17 @@ private struct CategoryPicker: View {
                     Text(name).tag(String?.some(name))
                 }
             }
+            .pickerStyle(.inline)
+            .labelsHidden()
         } label: {
-            Label("Collection", systemImage: "rectangle.stack")
+            MenuLine(title: String(localized: "Collection"), value: current, symbol: "rectangle.stack")
         }
     }
 }
 
 /// What the menus of the bases and the bar's + ask over the app: a name
 /// for something new or renamed, a base's icon, or whether to move it to
-/// the Trash.
+/// the Trash, or to delete a view.
 struct BasePrompts: ViewModifier {
     @Environment(MobileModel.self) private var model
     @State private var name = ""
@@ -112,6 +122,9 @@ struct BasePrompts: ViewModifier {
                 icon: {
                     if case .rename(let id) = asked, let node = model.node(id: id) {
                         BaseIcon(icon: model.baseIcon(node), size: 17)
+                    }
+                    if case .renameView(let id, let base) = asked, let view = findView(id, of: base) {
+                        IconGlyph(icon: view.iconChoice)
                     }
                 }
             ) {
@@ -143,12 +156,22 @@ struct BasePrompts: ViewModifier {
             } message: {
                 Text("The base and its notes go to the Trash of iCloud Drive.")
             }
+            .alert(deleteViewTitle, isPresented: isAsking(\.asksToDeleteView)) {
+                Button("Delete View", role: .destructive) {
+                    guard case .deleteView(let id, let base) = model.basePrompt, let node = model.node(id: base) else { return }
+                    Task { await model.deleteView(id, of: node) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Its notes stay in the base.")
+            }
             .onChange(of: model.basePrompt) { _, prompt in
                 guard let prompt else { return }
                 asked = prompt
                 name = switch prompt {
                 case .rename(let id): model.node(id: id).map(model.displayName) ?? ""
                 case .renameCollection(let name): name
+                case .renameView(let id, let base): findView(id, of: base)?.name ?? ""
                 default: ""
                 }
             }
@@ -160,6 +183,7 @@ struct BasePrompts: ViewModifier {
         case .newBase: (String(localized: "New Base"), base, String(localized: "Create"))
         case .newCollection: (String(localized: "New Collection"), collection, String(localized: "Create"))
         case .renameCollection: (String(localized: "Rename Collection"), collection, String(localized: "Rename"))
+        case .renameView: (String(localized: "Rename View"), String(localized: "View Name"), String(localized: "Rename"))
         default: (String(localized: "Rename Base"), base, String(localized: "Rename"))
         }
     }
@@ -167,10 +191,16 @@ struct BasePrompts: ViewModifier {
     private func answer(_ prompt: BasePrompt, _ name: String) async {
         switch prompt {
         case .newBase: await model.createBase(named: name)
-        case .newCollection: await model.createCategory(named: name)
+        case .newCollection(let base):
+            await model.createCategory(named: name)
+            let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let base, let node = model.node(id: base), model.categoryNames.contains(name) {
+                await model.setCategory(name, of: node)
+            }
         case .renameCollection(let old): await model.renameCategory(old, to: name)
         case .rename(let id): if let node = model.node(id: id) { await model.renameBase(node, to: name) }
-        case .icon, .trash: break
+        case .renameView(let id, let base): if let node = model.node(id: base) { await model.renameView(id, of: node, to: name) }
+        case .icon, .trash, .deleteView: break
         }
     }
 
@@ -179,6 +209,17 @@ struct BasePrompts: ViewModifier {
             return String(localized: "Move to the Trash?")
         }
         return String(localized: "Move “\(model.displayName(node))” to the Trash?")
+    }
+
+    private var deleteViewTitle: String {
+        guard case .deleteView(let id, let base) = model.basePrompt ?? asked, let view = findView(id, of: base) else {
+            return String(localized: "Delete the view?")
+        }
+        return String(localized: "Delete the view “\(view.name)”?")
+    }
+
+    private func findView(_ id: String, of base: String) -> ViewConfig? {
+        model.node(id: base).flatMap(model.config(of:))?.views.first { $0.id == id }
     }
 
     private func isAsking(_ kind: KeyPath<BasePrompt, Bool>) -> Binding<Bool> {

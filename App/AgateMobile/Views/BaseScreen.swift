@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import VaultKit
 
 /// A base: its name and Options in the navigation bar, its views as tabs on
@@ -10,6 +11,7 @@ struct BaseScreen: View {
     let baseID: String
     @State private var pageWidth: CGFloat = 402
     @State private var asksWebImages = false
+    @State private var addsFiles = false
 
     var body: some View {
         Group {
@@ -36,6 +38,19 @@ struct BaseScreen: View {
             Button("Not Now", role: .cancel) {}
         } message: {
             Text("The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can change this at any time in Settings.")
+        }
+        // PDFs and images kept in the base beside its notes, as the Mac's
+        // drop from the Finder.
+        .fileImporter(
+            isPresented: $addsFiles,
+            allowedContentTypes: [.pdf, .image, .plainText] + [UTType(filenameExtension: "md")].compactMap(\.self),
+            allowsMultipleSelection: true
+        ) { result in
+            guard let node = model.node(id: baseID) else { return }
+            switch result {
+            case .success(let urls): Task { await model.addFiles(urls, to: node) }
+            case .failure(let error): model.show(error)
+            }
         }
         // Trashed, or locked under another name: back to where it was
         // opened from rather than a missing base.
@@ -65,7 +80,7 @@ struct BaseScreen: View {
                 BaseViewContent(node: node, view: view, newNote: {
                     Task { await model.newNote(in: node) }
                 }, editFields: {
-                    model.options.open(.base(baseID), at: [.root, .baseFields])
+                    model.options.open(baseID, at: .baseFields)
                 })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .scrollEdgeEffectStyle(.soft, for: .top)
@@ -118,16 +133,13 @@ struct BaseScreen: View {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    model.options.open(.base(baseID))
+                Menu {
+                    BaseOptionButtons(node: node) { addsFiles = true }
                 } label: {
                     Image(systemName: "slider.horizontal.3")
-                        .becomesOptions()
                 }
                 .accessibilityLabel("Options")
             }
-            // Its glass goes with it.
-            .sharedBackgroundVisibility(model.options.replacesButton ? .hidden : .automatic)
         }
     }
 
@@ -152,14 +164,17 @@ private struct ViewTabs: View {
             items: views.map { TabItem(id: $0.id, title: $0.name, icon: $0.iconChoice) },
             selection: selected, pick: { model.selectView($0, in: node) }
         ) { id, tab in
-            tab.modifier(ViewTabHold(node: node, viewID: id))
-        } accessory: {
-            Menu {
-                ForEach(ViewType.layouts, id: \.self) { type in
-                    Button(type.defaultName, systemImage: type.symbol) {
-                        Task { await model.addView(type, to: node) }
+            // Held, its options, as a right click on the Mac.
+            tab
+                .contentShape(.contextMenuPreview, .capsule)
+                .contextMenu {
+                    if let view = views.first(where: { $0.id == id }) {
+                        ViewOptionButtons(node: node, view: view)
                     }
                 }
+        } accessory: {
+            Menu {
+                NewViewButtons(node: node)
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 15, weight: .medium))
@@ -170,32 +185,6 @@ private struct ViewTabs: View {
             }
             .accessibilityLabel("New View")
         }
-    }
-}
-
-/// Holding a view's tab opens the view's options right under it, as a
-/// right click on the Mac.
-private struct ViewTabHold: ViewModifier {
-    @Environment(MobileModel.self) private var model
-    let node: SidebarNode
-    let viewID: String
-    @State private var place = CGRect.zero
-    @State private var held = 0
-
-    func body(content: Content) -> some View {
-        content
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place = $0 }
-            .gesture(HoldGesture {
-                held += 1
-                open()
-            })
-            .sensoryFeedback(.impact, trigger: held)
-            .accessibilityAction(named: "View Options", open)
-    }
-
-    private func open() {
-        withAnimation(Theme.motion) { model.selectView(viewID, in: node) }
-        model.options.open(.base(node.id), at: [.view], under: place)
     }
 }
 

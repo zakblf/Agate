@@ -26,8 +26,8 @@ enum ScriptedRun {
 /// `table-checkboxes`, `empty` (Cryptocurrency, once the script has
 /// emptied its folder), `note` (Dune), `note-edit` (Dune, its last line
 /// written in, the keyboard up), `note-checkbox` (a reminder),
-/// `options` over Reads and its pages, as `options-fields` or
-/// `options-view`, `options-home`, `settings`, `icon` (Reads'
+/// the pages of Options over Reads, as `options-fields` or `options-sort`
+/// (their menus open under a finger only), `settings`, `icon` (Reads'
 /// icon), `lock`, `import` (an import's report), `conflict` (the banner),
 /// `welcome`, and the chat over Reads: `chat` (empty), `chat-none` (no
 /// model), `chat-answer`, `chat-mention`, `chat-shortcuts`, `chat-models`,
@@ -58,28 +58,19 @@ enum SnapshotMode {
 
     private static let current: Scene? = screen.map(scene(named:))
 
-    /// The page of Options each screen opens, and those before it.
-    private static let optionsPages: [String: [OptionsPage]] = {
-        let view: [OptionsPage] = [.root, .views, .view]
-        return [
-            "options": [.root],
-            "options-views": [.root, .views],
-            "options-newview": [.root, .views, .newView],
-            "options-view": view,
-            "options-layout": view + [.layout],
-            "options-fields": view + [.fields],
-            "options-sort": view + [.sort],
-            "options-sortrule": view + [.sort, .sortRule(0)],
-            "options-filter": view + [.filter],
-            "options-group": view + [.choice(.columns)],
-            "options-basefields": [.root, .baseFields],
-            "options-field": [.root, .baseFields, .field("status")],
-            "options-type": [.root, .baseFields, .field("status"), .fieldType("status")],
-            "options-templates": [.root, .template],
-            "options-collection": [.root, .category],
-            "options-icon": [.root, .icon],
-        ]
-    }()
+    /// The pages of Options each screen opens, the last one shown.
+    private static let optionsPages: [String: [OptionsPage]] = [
+        "options-views": [.views],
+        "options-fields": [.fields],
+        "options-sort": [.sort],
+        "options-sortrule": [.sort, .sortRule(0)],
+        "options-filter": [.filter],
+        "options-basefields": [.baseFields],
+        "options-field": [.baseFields, .field("status")],
+        "options-type": [.baseFields, .field("status"), .fieldType("status")],
+        "options-templates": [.templates],
+        "options-icon": [.viewIcon],
+    ]
 
     private static func scene(named name: String) -> Scene {
         switch name {
@@ -135,10 +126,10 @@ enum SnapshotMode {
         if let view = current?.view, let node = model.node(id: view.base) {
             model.selectView(view.id, in: node)
         }
-        if let pages = current?.options { model.options.open(.base("Reads"), at: pages) }
+        if let pages = current?.options, let first = pages.first {
+            model.options.open("Reads", at: first, then: Array(pages.dropFirst()))
+        }
         switch screen {
-        case "options-home":
-            model.options.open(.home)
         case "tabs":
             for route in [Route.base("Reads"), .note("Reads/Dune.md"), .note("Reminders/Pay the electricity bill.md")] {
                 try? await Task.sleep(for: .seconds(1.5))

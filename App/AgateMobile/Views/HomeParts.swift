@@ -1,9 +1,9 @@
 import SwiftUI
 import VaultKit
 
-// Home's recent notes, in a row on Home and on a wall of their own, and its
-// options. The wall's layout, the cards and the settings are shared with
-// the Mac (App/Shared); here, the iPhone's pictures and taps.
+// Home's recent notes, in a row on Home and on a wall of their own. The
+// wall's layout, the cards and the settings are shared with the Mac
+// (App/Shared); here, the iPhone's pictures and taps.
 
 extension MobileModel {
     /// The open vault's Home settings.
@@ -318,39 +318,5 @@ private struct HomeWallCard: View {
                 BaseIcon(icon: model.baseIcon(node), size: 10)
             }
         }
-    }
-}
-
-// MARK: Options
-
-/// Home's options, in the panel under their button: the folders' columns,
-/// how the recent notes are sorted, whether they show, and what their cards
-/// say. Kept for each vault, applied at once.
-struct HomeOptions: View {
-    @Environment(MobileModel.self) private var model
-
-    var body: some View {
-        PanelPickerLine(symbol: "square.grid.3x2", title: String(localized: "Columns"), options: [2, 3],
-                        selection: binding(\.folderColumns)) { "\($0)" }
-        PanelPickerLine(symbol: "arrow.up.arrow.down", title: String(localized: "Sort By"), options: HomePrefs.Sort.allCases,
-                        selection: binding(\.sort)) { $0.title }
-        PanelToggleLine(symbol: "clock", title: String(localized: "Show Recent"), isOn: binding(\.showsRecent))
-        PanelDivider()
-        PanelSection(title: String(localized: "Cards Show"))
-            .padding(.top, -10)
-        PanelToggleLine(symbol: "textformat", title: String(localized: "Title"), isOn: binding(\.showsTitle))
-        PanelToggleLine(symbol: "square.stack", title: String(localized: "Base"), isOn: binding(\.showsBase))
-        PanelToggleLine(symbol: "calendar", title: String(localized: "Date"), isOn: binding(\.showsDate))
-        PanelToggleLine(symbol: "text.alignleft", title: String(localized: "Excerpt"), isOn: binding(\.showsExcerpt))
-    }
-
-    private func binding<Value>(_ path: WritableKeyPath<HomePrefs, Value>) -> Binding<Value> {
-        Binding(
-            get: { model.homePrefs[keyPath: path] },
-            set: { value in
-                var prefs = model.homePrefs
-                prefs[keyPath: path] = value
-                withAnimation(Theme.motion) { model.homePrefs = prefs }
-            })
     }
 }

@@ -51,7 +51,7 @@ struct RootView: View {
         .overlay(alignment: .top) {
             ConflictBanner()
         }
-        .overlay { OptionsPanelHost() }
+        .optionsSheet()
         .modifier(ToastOverlay())
         .modifier(ErrorAlert())
         .modifier(BasePrompts())
@@ -112,7 +112,7 @@ private struct MainTabs: View {
     var body: some View {
         let pages = model.pages
         let isSearch = model.tab == .search, isTabs = model.tab == .tabs
-        let isCovered = isSearch || isTabs || model.showsChat || model.options.isOpen
+        let isCovered = isSearch || isTabs || model.showsChat
         let room = keyboard > 0 ? 0 : Dock.room
         let pageRoom = isCovered || isPageStill ? Dock.room : room
         ZStack {

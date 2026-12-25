@@ -89,11 +89,7 @@ private struct HomePage: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
-                    RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) {
-                        model.options.open(.home)
-                    }
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.options.homeButton = $0 }
-                    .becomesOptions()
+                    HomeOptionsMenu()
                     VaultSwitcher()
                 }
                 .padding(.trailing, Theme.barMargin)

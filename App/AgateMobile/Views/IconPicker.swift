@@ -8,45 +8,32 @@ import VaultKit
 struct IconPicker: View {
     let current: String?
     let choose: (String) -> Void
-    /// On the glass of Options, which shows through.
-    let isInPanel: Bool
     @State private var isEmoji: Bool
     @State private var query = ""
 
-    init(current: String?, isInPanel: Bool = false, choose: @escaping (String) -> Void) {
+    init(current: String?, choose: @escaping (String) -> Void) {
         self.current = current
         self.choose = choose
-        self.isInPanel = isInPanel
         _isEmoji = State(initialValue: IconChoice(current)?.isEmoji ?? false)
     }
 
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
 
     var body: some View {
-        if isInPanel {
-            // Flat, they would not hide icons that went under them.
-            VStack(spacing: 0) {
-                top
-                icons
-                bottom
+        icons
+            .safeAreaInset(edge: .top, spacing: 0) {
+                TabStrip(
+                    [TabItem(id: false, title: String(localized: "Symbols")), TabItem(id: true, title: String(localized: "Emoji"))],
+                    selection: $isEmoji
+                )
+                .padding(.vertical, 6)
             }
-        } else {
-            icons
-                .safeAreaInset(edge: .top, spacing: 0) { top }
-                .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
-                .background(Theme.page)
-        }
-    }
-
-    private var top: some View {
-        kinds
-            .padding(.vertical, 6)
-    }
-
-    private var bottom: some View {
-        field
-            .padding(.horizontal, Theme.margin)
-            .padding(.vertical, 8)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                field
+                    .padding(.horizontal, Theme.margin)
+                    .padding(.vertical, 8)
+            }
+            .background(Theme.page)
     }
 
     private var icons: some View {
@@ -60,19 +47,6 @@ struct IconPicker: View {
         // From the top of the other kind.
         .id(isEmoji)
         .scrollDismissesKeyboard(.immediately)
-    }
-
-    /// Flat on the glass of a panel, which has no glass over it.
-    @ViewBuilder
-    private var kinds: some View {
-        let names = [(false, String(localized: "Symbols")), (true, String(localized: "Emoji"))]
-        if isInPanel {
-            CapsulePicker(names.map(\.0), selection: $isEmoji) { $0 ? names[1].1 : names[0].1 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Theme.margin)
-        } else {
-            TabStrip(names.map { TabItem(id: $0.0, title: $0.1) }, selection: $isEmoji)
-        }
     }
 
     private var field: some View {
@@ -101,19 +75,7 @@ struct IconPicker: View {
         .padding(.trailing, query.isEmpty ? 14 : 0)
         .frame(height: Theme.buttonSize)
         .dynamicTypeSize(...Theme.controlTypeLimit)
-        .modifier(FieldGround(isFlat: isInPanel))
-    }
-
-    private struct FieldGround: ViewModifier {
-        let isFlat: Bool
-
-        func body(content: Content) -> some View {
-            if isFlat {
-                content.background(Theme.fill, in: .capsule)
-            } else {
-                content.glassEffect(.regular.interactive(), in: .capsule)
-            }
-        }
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 
     @ViewBuilder
@@ -229,12 +191,11 @@ struct IconPicker: View {
 struct BaseIconPicker: View {
     @Environment(MobileModel.self) private var model
     let baseID: String
-    var isInPanel = false
 
     var body: some View {
         if let node = model.node(id: baseID) {
             let config = model.config(of: node)
-            IconPicker(current: config?.icon, isInPanel: isInPanel) { icon in
+            IconPicker(current: config?.icon) { icon in
                 Task { await model.setIcon(icon, for: node) }
             }
         }
