@@ -25,51 +25,29 @@ enum BaseDrag: Equatable {
     }
 }
 
-/// Favorite, Rename, Icon, its collection, Lock Base or Remove Lock, and
-/// Move to Trash once confirmed, for a base's context menu and the Options
-/// of its page.
+/// Open in New Tab, Favorite, Rename, Icon, its collection, Lock Base or
+/// Remove Lock, and Move to Trash once confirmed: a base's menu, held on
+/// Home. Its Options have the same lines.
 struct BaseActionButtons: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
-    /// On its page only, where it is open already.
-    var addFiles: (() -> Void)?
 
     var body: some View {
-        let favoriteTitle: String = model.isFavorite(node) ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites")
-        if addFiles == nil {
-            Button("Open in New Tab", systemImage: "plus.square.on.square") { model.openInNewTab(.base(node.id)) }
-            Divider()
-        }
-        Button(favoriteTitle, systemImage: model.isFavorite(node) ? "star.slash" : "star") {
-            Task { await model.toggleFavorite(node) }
-        }
+        Button("Open in New Tab", systemImage: "plus.square.on.square") { model.openInNewTab(.base(node.id)) }
+        Divider()
+        FavoriteButton(node: node)
         if model.canOpen(node) {
             Button("Rename Base…", systemImage: "pencil") { model.basePrompt = .rename(node.id) }
             Button("Icon…", systemImage: "face.smiling") { model.basePrompt = .icon(node.id) }
         }
-        CategoryPicker(node: node)
-        if let addFiles, node.kind == .base {
-            Button("Add Files…", systemImage: "doc.badge.plus", action: addFiles)
+        Menu {
+            CollectionChoices(node: node)
+        } label: {
+            Text("Collection")
+            if let current = model.category(of: node) { Text(current) }
+            Image(systemName: "rectangle.stack")
         }
-        switch node.kind {
-        case .base:
-            Button("Lock Base", systemImage: "lock") {
-                Task { await model.lock(node) }
-            }
-        case .lockedBase:
-            if model.canOpen(node) {
-                Button("Lock Base Now", systemImage: "lock") { model.relock(node) }
-            } else {
-                Button("Unlock", systemImage: "lock.open") {
-                    Task { await model.unlock(node) }
-                }
-            }
-            Button("Remove Lock", systemImage: "lock.open") {
-                Task { await model.removeLock(from: node) }
-            }
-        case .category:
-            EmptyView()
-        }
+        LockButtons(node: node)
         Divider()
         Button("Move to Trash…", systemImage: "trash", role: .destructive) {
             model.basePrompt = .trash(node.id)
@@ -77,37 +55,84 @@ struct BaseActionButtons: View {
     }
 }
 
-/// The category of a base, picked in a submenu.
-private struct CategoryPicker: View {
+struct FavoriteButton: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
 
     var body: some View {
-        let current = model.category(of: node)
-        Menu {
-            Button("New Collection…", systemImage: "plus") { model.basePrompt = .newCollection(with: node.id) }
-            Picker("Collection", selection: Binding(
-                get: { current },
-                set: { category in Task { await model.setCategory(category, of: node) } }
-            )) {
-                Text("None").tag(String?.none)
-                ForEach(model.categoryNames, id: \.self) { name in
-                    Text(name).tag(String?.some(name))
+        let isFavorite = model.isFavorite(node)
+        let title: String = isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites")
+        Button(title, systemImage: isFavorite ? "star.slash" : "star") {
+            Task { await model.toggleFavorite(node) }
+        }
+    }
+}
+
+/// Lock Base, or what a locked one has: opening or closing it for now, and
+/// Remove Lock. From Options, once they are closed, as each may ask for
+/// something.
+struct LockButtons: View {
+    @Environment(MobileModel.self) private var model
+    let node: SidebarNode
+
+    var body: some View {
+        switch node.kind {
+        case .base:
+            Button("Lock Base", systemImage: "lock") {
+                run { await model.lock(node) }
+            }
+        case .lockedBase:
+            if model.canOpen(node) {
+                Button("Lock Base Now", systemImage: "lock") {
+                    run { model.relock(node) }
+                }
+            } else {
+                Button("Unlock", systemImage: "lock.open") {
+                    run { await model.unlock(node) }
                 }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } label: {
-            MenuLine(title: String(localized: "Collection"), value: current, symbol: "rectangle.stack")
+            Button("Remove Lock", systemImage: "lock.open") {
+                run { await model.removeLock(from: node) }
+            }
+        case .category:
+            EmptyView()
         }
+    }
+
+    private func run(_ action: @escaping @MainActor () async -> Void) {
+        model.options.close { Task { await action() } }
+    }
+}
+
+/// The collections a base can be in, the one it is in checked, after one
+/// to make.
+struct CollectionChoices: View {
+    @Environment(MobileModel.self) private var model
+    let node: SidebarNode
+
+    var body: some View {
+        Button("New Collection…", systemImage: "plus") { model.basePrompt = .newCollection(with: node.id) }
+        Picker("Collection", selection: Binding(
+            get: { model.category(of: node) },
+            set: { category in Task { await model.setCategory(category, of: node) } }
+        )) {
+            Text("None").tag(String?.none)
+            ForEach(model.categoryNames, id: \.self) { name in
+                Text(name).tag(String?.some(name))
+            }
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
     }
 }
 
 /// What the menus of the bases and the bar's + ask over the app: a name
 /// for something new or renamed, a base's icon, or whether to move it to
-/// the Trash, or to delete a view.
+/// the Trash, or to delete a view. Once on the app, and once on the sheet
+/// of Options, which is what they show over while it is open.
 struct BasePrompts: ViewModifier {
     @Environment(MobileModel.self) private var model
+    var isOverOptions = false
     @State private var name = ""
     /// The last thing asked, whose words stay while the capsule fades.
     @State private var asked: BasePrompt?
@@ -132,8 +157,8 @@ struct BasePrompts: ViewModifier {
                 Task { await answer(prompt, name) }
             }
             .sheet(item: Binding(
-                get: { if case .icon(let id) = model.basePrompt { IconSheet(baseID: id) } else { nil } },
-                set: { if $0 == nil { model.basePrompt = nil } })) { sheet in
+                get: { if isActive, case .icon(let id) = model.basePrompt { IconSheet(baseID: id) } else { nil } },
+                set: { if $0 == nil, isActive { model.basePrompt = nil } })) { sheet in
                 NavigationStack {
                     BaseIconPicker(baseID: sheet.baseID)
                         .navigationTitle("Icon")
@@ -221,10 +246,12 @@ struct BasePrompts: ViewModifier {
         model.node(id: base).flatMap(model.config(of:))?.views.first { $0.id == id }
     }
 
+    private var isActive: Bool { isOverOptions == (model.options.subject != nil) }
+
     private func isAsking(_ kind: KeyPath<BasePrompt, Bool>) -> Binding<Bool> {
         Binding(
-            get: { model.basePrompt?[keyPath: kind] ?? false },
-            set: { if !$0, model.basePrompt?[keyPath: kind] == true { model.basePrompt = nil } })
+            get: { isActive && (model.basePrompt?[keyPath: kind] ?? false) },
+            set: { if !$0, isActive, model.basePrompt?[keyPath: kind] == true { model.basePrompt = nil } })
     }
 
     private struct IconSheet: Identifiable {

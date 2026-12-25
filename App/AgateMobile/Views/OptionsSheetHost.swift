@@ -14,7 +14,7 @@ private struct OptionsSheetHost: ViewModifier {
 
     func body(content: Content) -> some View {
         @Bindable var options = model.options
-        content.sheet(item: $options.subject) { subject in
+        content.sheet(item: $options.subject, onDismiss: options.closed) { subject in
             NavigationStack(path: $options.path) {
                 OptionsPageView(baseID: subject.id, page: subject.first)
                     .toolbar {
@@ -26,12 +26,14 @@ private struct OptionsSheetHost: ViewModifier {
             }
             // A sheet does not get the app's toggle style.
             .toggleStyle(.accentSwitch)
+            .modifier(ErrorAlert())
+            .modifier(BasePrompts(isOverOptions: true))
             .presentationDetents([.medium, .large])
         }
     }
 }
 
-/// One page: its name on top, and its lines.
+/// One page, its name on top.
 private struct OptionsPageView: View {
     @Environment(MobileModel.self) private var model
     let baseID: String
@@ -39,24 +41,14 @@ private struct OptionsPageView: View {
 
     var body: some View {
         Group {
-            if let node = model.node(id: baseID), model.canOpen(node) {
-                Group {
-                    if page == .viewIcon {
-                        ViewIconPage(node: node, view: model.currentView(of: node))
-                    } else {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 0) {
-                                OptionsPageContent(node: node, page: page)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, PanelLook.inset)
-                        }
-                        .scrollDismissesKeyboard(.interactively)
-                        .font(PanelLook.font)
-                        .dynamicTypeSize(...Theme.cardTypeLimit)
+            // A base behind a padlock has its first page only.
+            if let node = model.node(id: baseID), page == .base || model.canOpen(node) {
+                OptionsPageContent(node: node, page: page)
+                    .navigationTitle(title(in: node))
+                    .onAppear {
+                        // The pages after a view's are about the view open.
+                        if case .view(let id) = page { model.selectView(id, in: node) }
                     }
-                }
-                .navigationTitle(title(in: node))
             } else {
                 // Moved, deleted or locked meanwhile.
                 Color.clear
@@ -64,16 +56,16 @@ private struct OptionsPageView: View {
             }
         }
         .environment(\.optionsPage, page)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.page)
         .navigationBarTitleDisplayMode(.inline)
     }
 
     private func title(in node: SidebarNode) -> String {
         let config = model.config(of: node)
         return switch page {
+        case .base: String(localized: "Options")
+        case .baseIcon, .viewIcon: String(localized: "Icon")
+        case .view(let id): config?.views.first { $0.id == id }?.name ?? String(localized: "View")
         case .views: String(localized: "Views")
-        case .viewIcon: String(localized: "Icon")
         case .fields: String(localized: "Visible Fields")
         case .filter: String(localized: "Filter")
         case .filterRule: String(localized: "Filter By")
@@ -83,13 +75,13 @@ private struct OptionsPageView: View {
         case .baseFields: String(localized: "Fields")
         case .field(let id): config?.field(id)?.name ?? String(localized: "Field")
         case .fieldType: String(localized: "Type")
-        case .templates: String(localized: "Templates")
+        case .templates: String(localized: "Note Templates")
         case .templateEditor(let id): config?.templates.first { $0.id == id }?.name ?? String(localized: "Template")
         }
     }
 }
 
-/// A page's lines, about the base and its open view as they are.
+/// A page, about the base and its open view as they are.
 private struct OptionsPageContent: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
@@ -99,9 +91,17 @@ private struct OptionsPageContent: View {
         let view = model.currentView(of: node)
         let config = model.config(of: node)
         switch page {
+        case .base: BasePage(node: node)
+        case .baseIcon: BaseIconPicker(baseID: node.id)
         case .views: ViewsPage(node: node)
-        // It fills the sheet, and scrolls on its own.
-        case .viewIcon: EmptyView()
+        case .view(let id):
+            // An older base lists no views and shows the default list.
+            if let view = (config?.views ?? []).first(where: { $0.id == id }) ?? (view.id == id ? view : nil) {
+                ViewPage(node: node, view: view)
+            } else {
+                PageGone()
+            }
+        case .viewIcon: ViewIconPage(node: node, view: view)
         case .fields: FieldsPage(node: node, view: view)
         case .filter: FilterPage(node: node, view: view)
         case .filterRule(let index): FilterRulePage(node: node, view: view, index: index)
@@ -113,20 +113,20 @@ private struct OptionsPageContent: View {
             if let field = config?.field(id) {
                 FieldPage(node: node, field: field)
             } else {
-                PanelGone()
+                PageGone()
             }
         case .fieldType(let id):
             if let field = config?.field(id) {
                 FieldTypePage(node: node, field: field)
             } else {
-                PanelGone()
+                PageGone()
             }
         case .templates: TemplatesPage(node: node)
         case .templateEditor(let id):
             if config?.templates.contains(where: { $0.id == id }) == true {
                 TemplateEditorPage(node: node, id: id)
             } else {
-                PanelGone()
+                PageGone()
             }
         }
     }
@@ -138,7 +138,7 @@ extension EnvironmentValues {
 
 /// What a page was about was removed meanwhile, here or elsewhere: back to
 /// the page before, unless it is on its way there.
-struct PanelGone: View {
+struct PageGone: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.optionsPage) private var page
 

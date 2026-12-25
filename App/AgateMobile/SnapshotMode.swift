@@ -60,7 +60,9 @@ enum SnapshotMode {
 
     /// The pages of Options each screen opens, the last one shown.
     private static let optionsPages: [String: [OptionsPage]] = [
-        "options-views": [.views],
+        "options": [.base],
+        "options-views": [.base, .views],
+        "options-view": [.base, .view("cards")],
         "options-fields": [.fields],
         "options-sort": [.sort],
         "options-sortrule": [.sort, .sortRule(0)],

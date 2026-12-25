@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import VaultKit
 
 /// A base: its name and Options in the navigation bar, its views as tabs on
@@ -11,7 +10,6 @@ struct BaseScreen: View {
     let baseID: String
     @State private var pageWidth: CGFloat = 402
     @State private var asksWebImages = false
-    @State private var addsFiles = false
 
     var body: some View {
         Group {
@@ -38,19 +36,6 @@ struct BaseScreen: View {
             Button("Not Now", role: .cancel) {}
         } message: {
             Text("The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can change this at any time in Settings.")
-        }
-        // PDFs and images kept in the base beside its notes, as the Mac's
-        // drop from the Finder.
-        .fileImporter(
-            isPresented: $addsFiles,
-            allowedContentTypes: [.pdf, .image, .plainText] + [UTType(filenameExtension: "md")].compactMap(\.self),
-            allowsMultipleSelection: true
-        ) { result in
-            guard let node = model.node(id: baseID) else { return }
-            switch result {
-            case .success(let urls): Task { await model.addFiles(urls, to: node) }
-            case .failure(let error): model.show(error)
-            }
         }
         // Trashed, or locked under another name: back to where it was
         // opened from rather than a missing base.
@@ -123,12 +108,7 @@ struct BaseScreen: View {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    BaseOptionButtons(node: node) { addsFiles = true }
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                }
-                .accessibilityLabel("Options")
+                Button("Options", systemImage: "slider.horizontal.3") { model.options.open(baseID) }
             }
         }
     }
@@ -159,7 +139,7 @@ private struct ViewTabs: View {
                 .contentShape(.contextMenuPreview, .capsule)
                 .contextMenu {
                     if let view = views.first(where: { $0.id == id }) {
-                        ViewOptionButtons(node: node, view: view)
+                        ViewButtons(node: node, view: view)
                     }
                 }
         } accessory: {

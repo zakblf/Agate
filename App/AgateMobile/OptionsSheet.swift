@@ -1,10 +1,15 @@
 import SwiftUI
 import VaultKit
 
-/// A page of Options too rich for a menu: a value to type, lines to move.
+/// A page of a base's Options.
 enum OptionsPage: Hashable {
-    /// The base's views, to move them.
+    /// The first: the base itself, and what leads to the others.
+    case base
+    case baseIcon
+    /// The base's views, to open one's options or move them.
     case views
+    /// One view, by id.
+    case view(String)
     /// The open view's icon.
     case viewIcon
     /// The fields the view shows, to move them.
@@ -44,14 +49,30 @@ final class OptionsSheet {
     /// which the view does not keep.
     private var draft: FilterDraft?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var afterClose: (() -> Void)?
 
-    func open(_ base: String, at first: OptionsPage, then path: [OptionsPage] = []) {
+    func open(_ base: String, at first: OptionsPage = .base, then path: [OptionsPage] = []) {
         draft = nil
         self.path = path
         subject = Subject(id: base, first: first)
     }
 
     func close() { subject = nil }
+
+    /// Closes it, then does what may ask something over the app, once
+    /// nothing is over it; at once when it is closed.
+    func close(then action: @escaping () -> Void) {
+        guard subject != nil else { return action() }
+        afterClose = action
+        close()
+    }
+
+    /// The sheet is gone, closed or swiped down.
+    func closed() {
+        let action = afterClose
+        afterClose = nil
+        action?()
+    }
 
     func push(_ page: OptionsPage) { path.append(page) }
 

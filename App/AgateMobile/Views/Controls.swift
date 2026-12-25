@@ -84,13 +84,16 @@ struct CloseButton: View {
 /// Icons and titles in the text's color, for the rows of a sheet, as in the
 /// menus: the accent is kept for what is chosen or on.
 struct RowLabelStyle: LabelStyle {
+    /// Red on a line that takes something away, as its words.
+    var iconColor = Color.primary
+
     func makeBody(configuration: Configuration) -> some View {
         Label {
             configuration.title
         } icon: {
             configuration.icon
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(iconColor)
         }
     }
 }
@@ -250,18 +253,21 @@ struct CapsulePicker<Value: Hashable>: View {
     let spokenTitle: (Value) -> String
     /// Each option's symbol, shown in place of its title, as on the Mac.
     var symbol: ((Value) -> String)?
+    /// Across the whole width, each symbol over its title.
+    let isWide: Bool
     let title: (Value) -> String
     @Namespace private var namespace
 
     init(
         _ options: [Value], selection: Binding<Value>,
         spokenTitle: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
-        title: @escaping (Value) -> String
+        isWide: Bool = false, title: @escaping (Value) -> String
     ) {
         self.options = options
         _selection = selection
         self.spokenTitle = spokenTitle ?? title
         self.symbol = symbol
+        self.isWide = isWide
         self.title = title
     }
 
@@ -273,7 +279,15 @@ struct CapsulePicker<Value: Hashable>: View {
                     withAnimation(Theme.motion) { selection = option }
                 } label: {
                     Group {
-                        if let symbol {
+                        if let symbol, isWide {
+                            VStack(spacing: 4) {
+                                Image(systemName: symbol(option))
+                                    .font(.body)
+                                Text(title(option))
+                                    .font(.caption.weight(.medium))
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                        } else if let symbol {
                             // 44 points wide with its padding, as a symbol is narrow.
                             Image(systemName: symbol(option))
                                 .frame(minWidth: 24)

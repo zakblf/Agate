@@ -1,0 +1,79 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import VaultKit
+
+/// A base's options, the sheet's first page: the view it shows, then its
+/// views, fields and templates, then the base itself.
+struct BasePage: View {
+    @Environment(MobileModel.self) private var model
+    let node: SidebarNode
+    @State private var addsFiles = false
+
+    var body: some View {
+        // One behind a padlock can only be put away, unlocked or thrown
+        // away.
+        let isOpen = model.canOpen(node)
+        OptionsForm {
+            if isOpen {
+                let config = model.config(of: node)
+                let current = model.currentView(of: node)
+                OptionsSection {
+                    PageLine(title: current.name, value: String(localized: "Current View"), page: .view(current.id)) {
+                        IconGlyph(icon: current.iconChoice)
+                    }
+                }
+                OptionsSection {
+                    PageLine(String(localized: "Views"), symbol: "square.stack", value: count(max(config?.views.count ?? 0, 1)), page: .views)
+                    PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
+                    PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .templates)
+                }
+            }
+            OptionsSection {
+                FavoriteButton(node: node)
+                    .foregroundStyle(Color.primary)
+                if isOpen {
+                    ActionLine(String(localized: "Rename Base…"), symbol: "pencil") { model.basePrompt = .rename(node.id) }
+                    NavigationLink(value: OptionsPage.baseIcon) {
+                        LabeledContent {
+                            BaseIcon(icon: model.baseIcon(node), size: 17)
+                        } label: {
+                            Label("Icon", systemImage: "face.smiling")
+                        }
+                    }
+                }
+                MenuLine(
+                    title: String(localized: "Collection"), symbol: "rectangle.stack",
+                    value: model.category(of: node) ?? String(localized: "None")
+                ) {
+                    CollectionChoices(node: node)
+                }
+                if node.kind == .base {
+                    ActionLine(String(localized: "Add Files…"), symbol: "doc.badge.plus") { addsFiles = true }
+                        // PDFs and images kept in the base beside its
+                        // notes, as the Mac's drop from the Finder.
+                        .fileImporter(
+                            isPresented: $addsFiles,
+                            allowedContentTypes: [.pdf, .image, .plainText] + [UTType(filenameExtension: "md")].compactMap(\.self),
+                            allowsMultipleSelection: true,
+                            onCompletion: add)
+                }
+                LockButtons(node: node)
+                    .foregroundStyle(Color.primary)
+            }
+            OptionsSection {
+                DeleteLine(String(localized: "Move to Trash…")) { model.basePrompt = .trash(node.id) }
+            }
+        }
+    }
+
+    private func count(_ number: Int?) -> String { (number ?? 0).formatted() }
+
+    private func add(_ result: Result<[URL], any Error>) {
+        switch result {
+        case .success(let urls):
+            model.options.close()
+            Task { await model.addFiles(urls, to: node) }
+        case .failure(let error): model.show(error)
+        }
+    }
+}

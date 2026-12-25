@@ -2,8 +2,7 @@ import SwiftUI
 import VaultKit
 
 // What the Options panels of the Mac and the iPhone share: the layouts
-// drawn small, the words of a choice, the filters being edited, and
-// moving a line to another place.
+// drawn small, the words of a choice, and the filters being edited.
 
 /// A layout in miniature, in fine gray lines: lines with their box, a
 /// grid of cards with their covers, or a table with its header; what
@@ -127,42 +126,5 @@ extension FilterRule {
         guard !value.isEmpty else { return "\(op.label) …" }
         guard field.type == .checkbox else { return "\(op.label) \(value)" }
         return op.label + " " + (value == "true" ? String(localized: "Checked") : String(localized: "Unchecked"))
-    }
-}
-
-// MARK: Reordering
-
-/// Reordering for the Options rows, the views' and the fields', as the
-/// sidebar moves a base: the dragged row is lifted and follows the
-/// pointer or the finger, the others slide aside on `Theme.motion`, and
-/// the gap left where it will land takes the light accent
-/// (`Theme.accentFill`), as every place a drag will land does.
-struct PanelReorder {
-    private(set) var id: String?
-    private(set) var order: [String] = []
-    private(set) var offset: CGFloat = 0
-    private var startIndex: Int?
-    private var index: Int?
-
-    var didMove: Bool { startIndex != index }
-
-    mutating func begin(_ id: String, in order: [String]) {
-        guard let index = order.firstIndex(of: id) else { return }
-        self.id = id
-        self.order = order
-        self.startIndex = index
-        self.index = index
-    }
-
-    mutating func update(translation: CGFloat, step: CGFloat) {
-        guard let index, let startIndex else { return }
-        let target = min(max(startIndex + Int((translation / step).rounded()), 0), order.count - 1)
-        if target != index {
-            withAnimation(Theme.motion) {
-                order.insert(order.remove(at: index), at: target)
-                self.index = target
-            }
-        }
-        offset = translation - CGFloat(target - startIndex) * step
     }
 }

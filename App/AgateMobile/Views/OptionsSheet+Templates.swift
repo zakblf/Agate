@@ -12,29 +12,30 @@ struct TemplatesPage: View {
 
     var body: some View {
         let templates = model.config(of: node)?.templates ?? []
-        PanelHint(text: templates.isEmpty
-            ? String(localized: "New notes in \(model.displayName(node)) start empty. A template gives them properties and text to start from.")
-            : String(localized: "+ starts new notes from the starred template. Hold it to pick another."))
-        ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
-            Button {
-                model.options.push(.templateEditor(template.id))
-            } label: {
-                TemplateLine(template: template, isDefault: index == 0)
-            }
-            .buttonStyle(PanelButtonStyle())
-            .contextMenu {
-                if index > 0 {
-                    Button("Use by Default", systemImage: "star") {
-                        Task { await model.makeDefaultTemplate(template.id, in: node) }
+        OptionsForm {
+            OptionsSection(hint: templates.isEmpty
+                ? String(localized: "New notes in \(model.displayName(node)) start empty. A template gives them properties and text to start from.")
+                : String(localized: "+ starts new notes from the starred template. Hold it to pick another.")
+            ) {
+                ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
+                    NavigationLink(value: OptionsPage.templateEditor(template.id)) {
+                        TemplateLine(template: template, isDefault: index == 0)
+                    }
+                    .contextMenu {
+                        if index > 0 {
+                            Button("Use by Default", systemImage: "star") {
+                                Task { await model.makeDefaultTemplate(template.id, in: node) }
+                            }
+                        }
+                        Button("Delete Template", systemImage: "trash", role: .destructive) { deleting = template }
                     }
                 }
-                Button("Delete Template", systemImage: "trash", role: .destructive) { deleting = template }
-            }
-        }
-        PanelActionLine(symbol: "plus", title: String(localized: "New Template")) {
-            Task {
-                let id = await model.addTemplate(to: node)
-                model.options.push(.templateEditor(id))
+                ActionLine(String(localized: "New Template"), symbol: "plus") {
+                    Task {
+                        let id = await model.addTemplate(to: node)
+                        model.options.push(.templateEditor(id))
+                    }
+                }
             }
         }
         .confirmsDeleting($deleting) { template in
@@ -50,14 +51,10 @@ private struct TemplateLine: View {
     let isDefault: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "doc.text")
-                .foregroundStyle(Theme.secondaryText)
-                .frame(width: PanelLook.symbolWidth)
+        Label {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(template.name)
-                        .foregroundStyle(Color.primary)
                     if isDefault {
                         Image(systemName: "star.fill")
                             .font(.caption2.weight(.bold))
@@ -70,13 +67,9 @@ private struct TemplateLine: View {
                     .foregroundStyle(Theme.secondaryText)
             }
             .lineLimit(1)
-            Spacer(minLength: 8)
-            PanelValue()
+        } icon: {
+            Image(systemName: "doc.text")
         }
-        .padding(.horizontal, PanelLook.textInset)
-        .padding(.vertical, 7)
-        .frame(maxWidth: .infinity, minHeight: PanelLook.lineHeight, alignment: .leading)
-        .contentShape(.rect)
     }
 
     /// The values it sets, then its first lines, on one line.
@@ -131,30 +124,33 @@ struct TemplateEditorPage: View {
 
     var body: some View {
         let fields = model.config(of: node)?.fields ?? []
-        VStack(alignment: .leading, spacing: 0) {
+        OptionsForm {
             names
             if !fields.isEmpty {
-                PanelSection(title: String(localized: "Properties"))
-                ForEach(fields) { field in
-                    PanelLine(symbol: field.type.symbol, title: field.name) {
-                        TemplateValue(field: field, value: Binding {
-                            note.frontmatter[field.id]
-                        } set: { value in
-                            note.frontmatter[field.id] = value
-                            save()
-                        })
+                OptionsSection(title: String(localized: "Properties")) {
+                    ForEach(fields) { field in
+                        LabeledContent {
+                            TemplateValue(field: field, value: Binding {
+                                note.frontmatter[field.id]
+                            } set: { value in
+                                note.frontmatter[field.id] = value
+                                save()
+                            })
+                        } label: {
+                            Label(field.name, systemImage: field.type.symbol)
+                        }
                     }
-                    .padding(.horizontal, PanelLook.inset)
                 }
             }
             textEditor
-            PanelDivider()
-            if model.config(of: node)?.templates.first?.id != id {
-                PanelActionLine(symbol: "star", title: String(localized: "Use by Default")) {
-                    Task { await model.makeDefaultTemplate(id, in: node) }
+            OptionsSection {
+                if model.config(of: node)?.templates.first?.id != id {
+                    ActionLine(String(localized: "Use by Default"), symbol: "star") {
+                        Task { await model.makeDefaultTemplate(id, in: node) }
+                    }
                 }
+                DeleteLine(String(localized: "Delete Template")) { deleting = template }
             }
-            PanelActionLine(symbol: "trash", title: String(localized: "Delete Template"), isDestructive: true) { deleting = template }
         }
         .confirmsDeleting($deleting) { _ in
             saveTask?.cancel()
@@ -176,63 +172,64 @@ struct TemplateEditorPage: View {
     }
 
     /// Its name, and what new notes made from it are called.
-    @ViewBuilder
     private var names: some View {
-        PanelLine(symbol: "doc.text", title: String(localized: "Name")) {
-            TextField("Template Name", text: $name)
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(Theme.secondaryText)
-                .focused($focused, equals: .name)
-                .submitLabel(.done)
-                .onSubmit(saveName)
-        }
-        .padding(.horizontal, PanelLook.inset)
-        PanelLine(symbol: "textformat", title: String(localized: "Note Title")) {
-            TextField("Untitled", text: $title)
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(Theme.secondaryText)
-                .focused($focused, equals: .title)
-                .submitLabel(.done)
-                .onSubmit(saveTitle)
-            Menu {
-                Button("Date") { appendToTitle(NoteTemplate.dateToken) }
-                Button("Time") { appendToTitle(NoteTemplate.timeToken) }
+        OptionsSection {
+            LabeledContent {
+                TextField("Template Name", text: $name)
+                    .multilineTextAlignment(.trailing)
+                    .focused($focused, equals: .name)
+                    .submitLabel(.done)
+                    .onSubmit(saveName)
             } label: {
-                Image(systemName: "plus.circle")
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(minHeight: PanelLook.lineHeight)
-                    .contentShape(.rect)
+                Label("Name", systemImage: "doc.text")
             }
-            .accessibilityLabel("Add the day or the time")
+            LabeledContent {
+                HStack(spacing: 8) {
+                    TextField("Untitled", text: $title)
+                        .multilineTextAlignment(.trailing)
+                        .focused($focused, equals: .title)
+                        .submitLabel(.done)
+                        .onSubmit(saveTitle)
+                    Menu {
+                        Button("Date") { appendToTitle(NoteTemplate.dateToken) }
+                        Button("Time") { appendToTitle(NoteTemplate.timeToken) }
+                    } label: {
+                        Image(systemName: "plus.circle")
+                            .foregroundStyle(Theme.secondaryText)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Add the day or the time")
+                }
+            } label: {
+                Label("Note Title", systemImage: "textformat")
+            }
         }
-        .padding(.horizontal, PanelLook.inset)
     }
 
-    @ViewBuilder
     private var textEditor: some View {
-        HStack {
-            PanelSection(title: String(localized: "Text"))
-            Spacer()
-            Menu {
-                Button("Title") { insert(NoteTemplate.titleToken) }
-                Button("Date") { insert(NoteTemplate.dateToken) }
-                Button("Time") { insert(NoteTemplate.timeToken) }
-            } label: {
-                Label("Insert", systemImage: "plus")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.secondaryText)
-                    .panelMargins()
-                    .padding(.top, 6)
-                    .contentShape(.rect)
+        Section {
+            TextEditor(text: $text, selection: $selection)
+                .scrollContentBackground(.hidden)
+                .frame(height: 180)
+        } header: {
+            HStack {
+                Text("Text")
+                Spacer()
+                Menu {
+                    Button("Title") { insert(NoteTemplate.titleToken) }
+                    Button("Date") { insert(NoteTemplate.dateToken) }
+                    Button("Time") { insert(NoteTemplate.timeToken) }
+                } label: {
+                    Label("Insert", systemImage: "plus")
+                        .labelStyle(.titleAndIcon)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .contentShape(.rect)
+                }
             }
         }
-        TextEditor(text: $text, selection: $selection)
-            .scrollContentBackground(.hidden)
-            .frame(height: 150)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
-            .padding(.horizontal, PanelLook.textInset)
+        .listRowBackground(Theme.card)
     }
 
     private func load() {
@@ -365,17 +362,9 @@ private struct TemplateValue: View {
         Menu {
             items()
         } label: {
-            HStack(spacing: 5) {
-                Text(shown ?? String(localized: "Empty"))
-                    .foregroundStyle(shown == nil ? Theme.tertiaryText : Theme.secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Theme.tertiaryText)
-            }
-            .frame(minHeight: PanelLook.lineHeight)
-            .contentShape(.rect)
+            MenuValue(value: shown ?? String(localized: "Empty"))
+                .contentShape(.rect)
         }
+        .buttonStyle(.borderless)
     }
 }

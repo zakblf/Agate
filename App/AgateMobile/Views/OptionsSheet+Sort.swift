@@ -14,27 +14,29 @@ struct SortPage: View {
         let config = model.config(of: node)
         let rules = view.sort ?? []
         let unused = ViewEngine.allFields(config).filter { field in !rules.contains { $0.field == field.id } }
-        if rules.isEmpty {
-            PanelHint(text: String(localized: "Notes show the most recently changed first."))
-        }
-        ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
-            let field = ViewEngine.field(rule.field, in: config)
-            PanelPageLine(symbol: field.type.symbol, title: field.name, value: rule.dir.label, page: .sortRule(index))
-        }
-        PanelDivider()
-        PanelActionLine(symbol: "plus", title: rules.isEmpty ? String(localized: "Sort By") : String(localized: "Then Sort By")) {
-            guard let field = unused.first else { return }
-            let index = rules.count
-            Task {
-                await model.updateView(view.id, of: node) { $0.sort = ($0.sort ?? []) + [SortRule(field: field.id, dir: .asc)] }
+        OptionsForm {
+            OptionsSection(hint: rules.isEmpty ? String(localized: "Notes show the most recently changed first.") : nil) {
+                ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
+                    let field = ViewEngine.field(rule.field, in: config)
+                    PageLine(field.name, symbol: field.type.symbol, value: rule.dir.label, page: .sortRule(index))
+                }
+                if let field = unused.first {
+                    ActionLine(rules.isEmpty ? String(localized: "Sort By") : String(localized: "Then Sort By"), symbol: "plus") {
+                        let index = rules.count
+                        Task {
+                            await model.updateView(view.id, of: node) { $0.sort = ($0.sort ?? []) + [SortRule(field: field.id, dir: .asc)] }
+                        }
+                        // Once the rule is there, a turn later.
+                        Task { model.options.push(.sortRule(index)) }
+                    }
+                }
             }
-            // Once the rule is there, a turn later.
-            Task { model.options.push(.sortRule(index)) }
-        }
-        .disabled(unused.isEmpty)
-        if !rules.isEmpty {
-            PanelActionLine(symbol: "xmark", title: String(localized: "Clear Sort")) {
-                Task { await model.updateView(view.id, of: node) { $0.sort = nil } }
+            if !rules.isEmpty {
+                OptionsSection {
+                    ActionLine(String(localized: "Clear Sort"), symbol: "xmark") {
+                        Task { await model.updateView(view.id, of: node) { $0.sort = nil } }
+                    }
+                }
             }
         }
     }
@@ -54,28 +56,35 @@ struct SortRulePage: View {
             let rule = rules[index]
             // A field another rule sorts on is not offered again.
             let others = Set(rules.enumerated().filter { $0.offset != index }.map(\.element.field))
-            PanelSection(title: String(localized: "Order"))
-            ForEach([SortRule.Direction.asc, .desc], id: \.self) { dir in
-                PanelCheckLine(title: dir.label, isOn: rule.dir == dir) { edit { $0.dir = dir } }
-            }
-            PanelSection(title: String(localized: "Field"))
-            ForEach(ViewEngine.allFields(model.config(of: node)).filter { !others.contains($0.id) }) { field in
-                PanelCheckLine(title: field.name, symbol: field.type.symbol, isOn: rule.field == field.id) { edit { $0.field = field.id } }
-            }
-            PanelDivider()
-            PanelActionLine(symbol: "trash", title: String(localized: "Remove This Sort"), isDestructive: true) {
-                let index = index
-                model.options.back()
-                Task {
-                    await model.updateView(view.id, of: node) { view in
-                        guard var sort = view.sort, index < sort.count else { return }
-                        sort.remove(at: index)
-                        view.sort = sort.isEmpty ? nil : sort
+            OptionsForm {
+                OptionsSection(title: String(localized: "Order")) {
+                    ForEach([SortRule.Direction.asc, .desc], id: \.self) { dir in
+                        CheckLine(title: dir.label, isOn: rule.dir == dir) { edit { $0.dir = dir } }
+                    }
+                }
+                OptionsSection(title: String(localized: "Field")) {
+                    ForEach(ViewEngine.allFields(model.config(of: node)).filter { !others.contains($0.id) }) { field in
+                        CheckLine(title: field.name, symbol: field.type.symbol, isOn: rule.field == field.id) {
+                            edit { $0.field = field.id }
+                        }
+                    }
+                }
+                OptionsSection {
+                    DeleteLine(String(localized: "Remove This Sort")) {
+                        let index = index
+                        model.options.back()
+                        Task {
+                            await model.updateView(view.id, of: node) { view in
+                                guard var sort = view.sort, index < sort.count else { return }
+                                sort.remove(at: index)
+                                view.sort = sort.isEmpty ? nil : sort
+                            }
+                        }
                     }
                 }
             }
         } else {
-            PanelGone()
+            PageGone()
         }
     }
 
@@ -111,24 +120,28 @@ struct FilterPage: View {
 
     var body: some View {
         let rules = model.options.filterRules(of: view)
-        if rules.isEmpty {
-            PanelHint(text: String(localized: "No filters: \(view.name) shows every note of \(model.displayName(node))."))
-        }
-        ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
-            let field = ViewEngine.field(rule.field, in: model.config(of: node))
-            PanelPageLine(symbol: field.type.symbol, title: field.name, value: rule.summary(on: field), page: .filterRule(index))
-        }
-        PanelDivider()
-        PanelActionLine(symbol: "plus", title: String(localized: "Add Filter")) {
-            let field = firstField
-            model.options.editFilters(of: view, in: node, model: model) { $0.append(.new(for: field)) }
-            model.options.push(.filterRule(rules.count))
-        }
-        if !rules.isEmpty {
-            PanelActionLine(symbol: "xmark", title: String(localized: "Clear All")) {
-                model.options.editFilters(of: view, in: node, model: model) { $0.removeAll() }
+        OptionsForm {
+            OptionsSection(hint: rules.isEmpty
+                ? String(localized: "No filters: \(view.name) shows every note of \(model.displayName(node)).")
+                : String(localized: "New notes made in this view get the “is” values.")
+            ) {
+                ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
+                    let field = ViewEngine.field(rule.field, in: model.config(of: node))
+                    PageLine(field.name, symbol: field.type.symbol, value: rule.summary(on: field), page: .filterRule(index))
+                }
+                ActionLine(String(localized: "Add Filter"), symbol: "plus") {
+                    let field = firstField
+                    model.options.editFilters(of: view, in: node, model: model) { $0.append(.new(for: field)) }
+                    model.options.push(.filterRule(rules.count))
+                }
             }
-            PanelHint(text: String(localized: "New notes made in this view get the “is” values."))
+            if !rules.isEmpty {
+                OptionsSection {
+                    ActionLine(String(localized: "Clear All"), symbol: "xmark") {
+                        model.options.editFilters(of: view, in: node, model: model) { $0.removeAll() }
+                    }
+                }
+            }
         }
     }
 }
@@ -146,23 +159,28 @@ struct FilterRulePage: View {
         if index < rules.count {
             let rule = rules[index]
             let field = ViewEngine.field(rule.field, in: model.config(of: node))
-            PanelPageLine(symbol: field.type.symbol, title: String(localized: "Field"), value: field.name, page: .filterField(index))
-            PanelSection(title: String(localized: "Condition"))
-            ForEach(FilterRule.Operator.available(for: field.type), id: \.self) { op in
-                PanelCheckLine(title: op.label, isOn: rule.op == op) { edit { $0.op = op } }
-            }
-            if rule.op.needsValue {
-                PanelSection(title: String(localized: "Value"))
-                valueEditor(rule, field)
-            }
-            PanelDivider()
-            PanelActionLine(symbol: "trash", title: String(localized: "Remove Filter"), isDestructive: true) {
-                let index = index
-                model.options.back()
-                model.options.editFilters(of: view, in: node, model: model) { if index < $0.count { $0.remove(at: index) } }
+            OptionsForm {
+                OptionsSection {
+                    PageLine(String(localized: "Field"), symbol: field.type.symbol, value: field.name, page: .filterField(index))
+                }
+                OptionsSection(title: String(localized: "Condition")) {
+                    ForEach(FilterRule.Operator.available(for: field.type), id: \.self) { op in
+                        CheckLine(title: op.label, isOn: rule.op == op) { edit { $0.op = op } }
+                    }
+                }
+                if rule.op.needsValue {
+                    OptionsSection(title: String(localized: "Value")) { valueEditor(rule, field) }
+                }
+                OptionsSection {
+                    DeleteLine(String(localized: "Remove Filter")) {
+                        let index = index
+                        model.options.back()
+                        model.options.editFilters(of: view, in: node, model: model) { if index < $0.count { $0.remove(at: index) } }
+                    }
+                }
             }
         } else {
-            PanelGone()
+            PageGone()
         }
     }
 
@@ -172,27 +190,23 @@ struct FilterRulePage: View {
         switch field.type {
         case .select where !options.isEmpty, .multiSelect where !options.isEmpty:
             ForEach(options, id: \.self) { option in
-                PanelCheckLine(title: option, isOn: rule.value == option) { edit { $0.value = option } }
+                CheckLine(title: option, isOn: rule.value == option) { edit { $0.value = option } }
             }
         case .checkbox:
-            PanelCheckLine(title: String(localized: "Checked"), isOn: rule.value == "true") { edit { $0.value = "true" } }
-            PanelCheckLine(title: String(localized: "Unchecked"), isOn: rule.value == "false") { edit { $0.value = "false" } }
+            CheckLine(title: String(localized: "Checked"), isOn: rule.value == "true") { edit { $0.value = "true" } }
+            CheckLine(title: String(localized: "Unchecked"), isOn: rule.value == "false") { edit { $0.value = "false" } }
         case .date:
-            PanelLine(symbol: "calendar", title: String(localized: "Value")) {
-                DatePicker(String(localized: "Value"), selection: Binding {
-                    DateParsing.parse(rule.value ?? "") ?? Date()
-                } set: { date in
-                    edit { $0.value = DateParsing.dayString(date) }
-                }, displayedComponents: .date)
-                .labelsHidden()
-                .tint(Theme.accent)
+            DatePicker(selection: Binding {
+                DateParsing.parse(rule.value ?? "") ?? Date()
+            } set: { date in
+                edit { $0.value = DateParsing.dayString(date) }
+            }, displayedComponents: .date) {
+                Label("Value", systemImage: "calendar")
             }
-            .padding(.horizontal, PanelLook.inset)
+            .accentTint()
         default:
             TextField("Value", text: Binding { rule.value ?? "" } set: { text in edit { $0.value = text } })
-                .textFieldStyle(.gray)
                 .submitLabel(.done)
-                .padding(.horizontal, PanelLook.textInset)
         }
     }
 
@@ -216,18 +230,22 @@ struct FilterFieldPage: View {
         let rules = model.options.filterRules(of: view)
         if index < rules.count {
             let current = rules[index].field
-            ForEach(ViewEngine.allFields(model.config(of: node))) { field in
-                PanelCheckLine(title: field.name, symbol: field.type.symbol, isOn: field.id == current) {
-                    if field.id != current {
-                        model.options.editFilters(of: view, in: node, model: model) { rules in
-                            if index < rules.count { rules[index] = .new(for: field) }
+            OptionsForm {
+                OptionsSection {
+                    ForEach(ViewEngine.allFields(model.config(of: node))) { field in
+                        CheckLine(title: field.name, symbol: field.type.symbol, isOn: field.id == current) {
+                            if field.id != current {
+                                model.options.editFilters(of: view, in: node, model: model) { rules in
+                                    if index < rules.count { rules[index] = .new(for: field) }
+                                }
+                            }
+                            model.options.back()
                         }
                     }
-                    model.options.back()
                 }
             }
         } else {
-            PanelGone()
+            PageGone()
         }
     }
 }
