@@ -45,16 +45,7 @@ struct AppearanceSections: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.tertiaryText)
                 } label: {
-                    Label {
-                        Text("App Icon")
-                    } icon: {
-                        // The one on the Home Screen now.
-                        Image(model.appIcon.icon(for: model.accent).pebbleImageName)
-                            .resizable()
-                            .aspectRatio(1, contentMode: .fit)
-                            .frame(width: 26)
-                            .clipShape(.rect(cornerRadius: 6, style: .continuous))
-                    }
+                    Label("App Icon", systemImage: "app")
                 }
                 .contentShape(.rect)
             }
