@@ -300,6 +300,7 @@ struct FieldEditor: View {
                     get: { date },
                     set: { onChange(.text(DateParsing.dayString($0))) }), displayedComponents: .date)
                     .labelsHidden()
+                    .accentTint()
                 Button {
                     onChange(nil)
                 } label: {

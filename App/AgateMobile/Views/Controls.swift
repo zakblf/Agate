@@ -81,19 +81,16 @@ struct CloseButton: View {
     }
 }
 
-/// Icons gray and titles in the text's color, for the rows of a sheet: a
-/// row is an action, the accent is kept for choices.
+/// Icons and titles in the text's color, for the rows of a sheet, as in the
+/// menus: the accent is kept for what is chosen or on.
 struct RowLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         Label {
             configuration.title
         } icon: {
-            // Gray, not the window's tint, which a form's rows give their
-            // icons otherwise.
             configuration.icon
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Theme.secondaryText)
-                .tint(Theme.secondaryText)
+                .foregroundStyle(Color.primary)
         }
     }
 }

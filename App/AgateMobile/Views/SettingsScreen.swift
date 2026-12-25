@@ -177,7 +177,6 @@ struct SettingsScreen: View {
                         }
                     } icon: {
                         IconGlyph(icon: vault.iconChoice)
-                            .foregroundStyle(isOpen ? Theme.accent : Theme.secondaryText)
                     }
                 }
                 .accessibilityAddTraits(isOpen ? .isSelected : [])

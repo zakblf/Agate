@@ -136,7 +136,7 @@ private struct MainTabs: View {
                     .opacity(isSearch ? 1 : 0)
                     .transition(.opacity.animation(Theme.quick))
                 SearchTab(search: search)
-                    .overDock(keyboard > 0 ? Dock.bandHeight + keyboard : Dock.room)
+                    .overDock(keyboard > 0 ? Dock.lift + Dock.room + keyboard : Dock.room)
                     .ignoresSafeArea(.keyboard, edges: .bottom)
                     .geometryGroup()
                     .opacity(isSearch ? 1 : 0)
@@ -166,6 +166,9 @@ private struct MainTabs: View {
                 model.tab = .home
             }
         }
+        // Nothing blurs or whitens a page at the screen's edges: what floats
+        // over it is on glass.
+        .scrollEdgeEffectHidden(true, for: .all)
         .animation(Theme.motion, value: isSearch)
         .animation(Theme.quick, value: pages.activeID)
         .background { ScrollWatch(fold: model.dockFold, isOn: !isCovered) }

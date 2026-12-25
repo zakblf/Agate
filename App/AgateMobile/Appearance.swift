@@ -25,10 +25,10 @@ extension AppAppearance {
     }
 }
 
-/// What the iPhone does with the accent color: the windows' tint, so
-/// what the system draws takes it (alerts, menus, the text's links and caret) in place of iOS's blue. The bars'
-/// glass buttons draw their symbols in the text's color (`RoundIcon`),
-/// so they stay neutral.
+/// What the iPhone does with the accent color: a note's links and caret and
+/// the switches take it. The windows' own tint is the text's color, in place
+/// of iOS's blue, so an icon is never in the accent by accident: only what
+/// is chosen, on, or the main action asks for it (`Theme.accent`).
 extension AccentChoice {
     /// What SwiftUI draws in place of the accent color.
     var tint: Color {
@@ -44,12 +44,13 @@ extension AccentChoice {
         UISwitch.appearance().onTintColor = switchTintColor
         func restyleEditors(_ view: UIView) {
             if let editor = view as? PastingTextView {
+                editor.tintColor = color
                 MarkdownStyler.style(editor)
             }
             for subview in view.subviews { restyleEditors(subview) }
         }
         for window in AppAppearance.windows {
-            window.tintColor = color
+            window.tintColor = .label
             restyleEditors(window)
         }
     }

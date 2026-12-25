@@ -74,16 +74,13 @@ struct BaseScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             if model.canOpen(node) {
                 // The tabs float over the view, which scrolls under them,
-                // with nothing behind, as the tab bar at the bottom: only
-                // the navigation bar blurs what passes under it, and fades
-                // softly at its edge.
+                // with nothing behind, as the bar at the bottom.
                 BaseViewContent(node: node, view: view, newNote: {
                     Task { await model.newNote(in: node) }
                 }, editFields: {
                     model.options.open(baseID, at: .baseFields)
                 })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .scrollEdgeEffectStyle(.soft, for: .top)
                 .safeAreaInset(edge: .top, spacing: 8) {
                     ViewTabs(node: node, selected: view.id)
                         .padding(.top, 6)
@@ -98,20 +95,13 @@ struct BaseScreen: View {
         .toolbar {
             // On the left, right after Back.
             ToolbarItem(placement: .topBarLeading) {
-                HStack(spacing: 6) {
-                    BaseIcon(icon: model.baseIcon(node), size: 15)
-                    Text(model.displayName(node))
-                        .font(.headline)
-                        .lineLimit(1)
+                BarTitle(width: titleWidth(offersWebImages: offersWebImages)) {
+                    HStack(spacing: 6) {
+                        BaseIcon(icon: model.baseIcon(node), size: 15)
+                        Text(model.displayName(node))
+                    }
                 }
-                // The bar gives a leading item hardly any width of its own:
-                // it takes the room left between Back and the buttons on
-                // the right, and truncates past it.
-                .frame(width: titleWidth(offersWebImages: offersWebImages), alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
             }
-            .sharedBackgroundVisibility(.hidden)
             // The view's covers are on the web and this iPhone does not
             // load them: a picture with an orange mark, before Options,
             // offers to turn them on.
@@ -143,11 +133,11 @@ struct BaseScreen: View {
         }
     }
 
-    /// The page's width less the margins, Back, and the buttons on the
-    /// right with their glass.
+    /// The page's width less the margins, Back, the buttons on the right with
+    /// their glass, and the name's own.
     private func titleWidth(offersWebImages: Bool) -> CGFloat {
         let trailing: CGFloat = 52 + (offersWebImages ? 64 : 0)
-        return max(60, pageWidth - Theme.margin * 2 - 52 - 12 - trailing - 12)
+        return pageWidth - Theme.margin * 2 - 52 - 12 - trailing - 12 - 36
     }
 }
 

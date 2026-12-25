@@ -4,8 +4,8 @@ import VaultKit
 /// The bar over every page: Home, the tabs, Chat and Search on one glass, their
 /// symbols alone, and beside it the + that makes something new. The glass is
 /// what opens: it grows into the chat's panel, and widens into the search
-/// field, then into a band on the keyboard that holds it. Our own rather
-/// than the system's, whose glass can do neither. While AI is off, the
+/// field, which the keyboard lifts. Our own rather than the system's, whose
+/// glass can do neither. While AI is off, the
 /// others share it. As a page scrolls down, it folds to the one button
 /// picked in Settings and the +, both a little smaller.
 struct Dock: View {
@@ -35,13 +35,8 @@ struct Dock: View {
     private static let edge: CGFloat = 4
     /// What a page leaves it at the bottom.
     static let room: CGFloat = 50
-    /// The band of the search field, on the keyboard: what the results
-    /// leave it. Its corners are the keyboard's, which it goes under.
-    static let bandHeight: CGFloat = SearchField.height + bandEdge * 2
-    private static let bandEdge: CGFloat = 10
-    private static let bandMargin: CGFloat = 12
-    private static let bandRadius: CGFloat = 32
-    private static let bandUnder: CGFloat = 40
+    /// Between the search field and the keyboard.
+    static let lift: CGFloat = 8
     /// The panel, as a sheet of iOS at half its height.
     static let panelInset: CGFloat = 8
     private static let panelRadius: CGFloat = 40
@@ -54,20 +49,23 @@ struct Dock: View {
             let insets = proxy.safeAreaInsets
             let screen = proxy.size.height + insets.top + insets.bottom
             let keyboard = insets.bottom > 100 ? insets.bottom : 0
-            // On the keyboard as one types; in the bar's place as one looks
-            // through the results.
-            let isBand = isSearching && keyboard > 0
             let page = screen - insets.top - Self.panelInset * 2
             let half = (screen * 0.53).rounded()
             let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
             let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
-                : isBand ? Self.bandHeight + Self.bandUnder : barHeight
-            let glass = RoundedRectangle(
-                cornerRadius: isChatting ? Self.panelRadius : isBand ? Self.bandRadius : height / 2, style: .continuous)
+                : barHeight
+            let glass = RoundedRectangle(cornerRadius: isChatting ? Self.panelRadius : height / 2, style: .continuous)
             // The whole screen: past the safe area, a taller panel would move
             // up by what it lacks there.
             ZStack(alignment: .bottom) {
-                behind(isChatting: isChatting, keyboard: isBand ? keyboard : 0)
+                // The page darkens behind the panel, which a tap there closes.
+                if isChatting {
+                    Color.black.opacity(scheme == .dark ? 0.4 : 0.2)
+                        .contentShape(.rect)
+                        .onTapGesture { model.showsChat = false }
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
                 HStack(alignment: .bottom, spacing: Self.spacing) {
                     ZStack(alignment: .bottom) {
                         if isChatting {
@@ -77,10 +75,8 @@ struct Dock: View {
                             .frame(height: height)
                             .transition(Self.relay)
                         } else if isSearching {
-                            SearchField(search: search, isFilled: isBand, close: closeSearch)
-                                .frame(height: isBand ? SearchField.height : Self.height)
-                                .padding(.horizontal, isBand ? Self.bandMargin : 0)
-                                .padding(.bottom, isBand ? Self.bandEdge + Self.bandUnder : 0)
+                            SearchField(search: search, close: closeSearch)
+                                .frame(height: Self.height)
                                 .transition(Self.relay)
                         } else {
                             // At its full width whatever the glass's,
@@ -99,10 +95,7 @@ struct Dock: View {
                     .frame(maxWidth: .infinity)
                     .clipShape(glass)
                     .contentShape(glass)
-                    // The band hides the results, which pass behind it.
-                    .glassEffect(
-                        isBand ? .regular.tint(Theme.page.opacity(0.85)) : isChatting ? .regular : .regular.interactive(),
-                        in: glass)
+                    .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
                     // Folded, a disc as the +, which keeps its place.
                     .padding(.trailing, isFolded ? proxy.size.width - (Self.inset + Self.foldedHeight) * 2 - Self.spacing : 0)
                     if !isSearching, !isChatting {
@@ -114,11 +107,10 @@ struct Dock: View {
                 // As one: what comes and goes rides over the keyboard too.
                 .frame(height: screen, alignment: .bottom)
                 .geometryGroup()
-                .padding(.horizontal, isChatting ? Self.panelInset : isBand ? 0 : Self.inset)
+                .padding(.horizontal, isChatting ? Self.panelInset : Self.inset)
                 // The keyboard covers the bar and lifts the search field; the
                 // panel goes under it, and makes room itself.
-                .offset(y: -(isChatting ? Self.panelInset : isBand ? keyboard - Self.bandUnder : Self.inset))
-                .animation(motion, value: isBand)
+                .offset(y: -(isChatting ? Self.panelInset : isSearching && keyboard > 0 ? keyboard + Self.lift : Self.inset))
             }
             .frame(width: proxy.size.width, height: screen, alignment: .bottom)
             .offset(y: -insets.top)
@@ -152,30 +144,6 @@ struct Dock: View {
     private static let atOnce = AnyTransition.opacity.animation(.easeOut(duration: 0.06))
 
     private var motion: Animation { reduceMotion ? Theme.quick : Theme.motion }
-
-    /// The page fades under the bar, stops at the search field's band,
-    /// and darkens behind the panel, which a tap there closes.
-    @ViewBuilder
-    private func behind(isChatting: Bool, keyboard: CGFloat) -> some View {
-        // Almost gone behind the bar.
-        LinearGradient(
-            stops: [.init(color: Theme.page.opacity(0), location: 0), .init(color: Theme.page.opacity(0.85), location: 0.5),
-                    .init(color: Theme.page.opacity(0.95), location: 1)],
-            startPoint: .top, endPoint: .bottom)
-            .frame(height: (Self.height + Self.inset) * 1.5)
-            .opacity(keyboard > 0 ? 0 : 1)
-            .background(alignment: .bottom) {
-                Theme.page.opacity(0.95).frame(height: keyboard)
-            }
-            .allowsHitTesting(false)
-        if isChatting {
-            Color.black.opacity(scheme == .dark ? 0.4 : 0.2)
-                .contentShape(.rect)
-                .onTapGesture { model.showsChat = false }
-                .accessibilityHidden(true)
-                .transition(.opacity)
-        }
-    }
 
     /// The panel let go: back in the bar, half the screen or a page,
     /// whichever is nearest to where it was going.

@@ -42,51 +42,90 @@ struct MenuPicker<Value: Hashable>: View {
 
 // MARK: Home
 
-/// Home's options: the folders' columns, how the recent notes are sorted,
-/// whether they show, and what their cards say. Kept for each vault,
-/// applied at once, the menu open until a tap beside it.
+/// Home's options, under the name of the part of the page each is about:
+/// the recent notes, then the bases. Kept for each vault, applied at once,
+/// the menu open until a tap beside it.
 struct HomeOptionsMenu: View {
     @Environment(MobileModel.self) private var model
 
     var body: some View {
         Menu {
-            Group {
-                Section {
-                    MenuPicker(
-                        title: String(localized: "Columns"), symbol: "square.grid.3x2", values: [2, 3],
-                        selection: binding(\.folderColumns)) { "\($0)" }
-                    MenuPicker(
-                        title: String(localized: "Sort By"), symbol: "arrow.up.arrow.down", values: HomePrefs.Sort.allCases,
-                        selection: binding(\.sort)) { $0.title }
-                    toggle("Show Recent", "clock", \.showsRecent)
-                }
-                Section("Cards Show") {
-                    toggle("Title", "textformat", \.showsTitle)
-                    toggle("Base", "square.stack", \.showsBase)
-                    toggle("Date", "calendar", \.showsDate)
-                    toggle("Excerpt", "text.alignleft", \.showsExcerpt)
+            Section("Recent") {
+                PrefToggle(title: "Show on Home", symbol: "eye", path: \.showsRecent)
+                if model.homePrefs.showsRecent {
+                    RecentSortPicker()
+                    Menu("Cards Show", systemImage: "text.below.photo") { RecentCardToggles() }
                 }
             }
-            .toggleStyle(.automatic)
+            Section("Bases") {
+                MenuPicker(
+                    title: String(localized: "Columns"), symbol: "square.grid.3x2", values: [2, 3],
+                    selection: model.homePref(\.folderColumns)) { "\($0)" }
+            }
         } label: {
             RoundIcon(systemImage: "slider.horizontal.3")
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Options")
     }
+}
 
-    private func toggle(_ title: LocalizedStringKey, _ symbol: String, _ path: WritableKeyPath<HomePrefs, Bool>) -> some View {
-        Toggle(isOn: binding(path)) { Label(title, systemImage: symbol) }
+/// Recent's own page has the same, without what is about Home.
+struct RecentOptionsMenu: View {
+    var body: some View {
+        Menu {
+            RecentSortPicker()
+            Section("Cards Show") { RecentCardToggles() }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .accessibilityLabel("Options")
+    }
+}
+
+private struct RecentSortPicker: View {
+    @Environment(MobileModel.self) private var model
+
+    var body: some View {
+        MenuPicker(
+            title: String(localized: "Sort By"), symbol: "arrow.up.arrow.down", values: HomePrefs.Sort.allCases,
+            selection: model.homePref(\.sort)) { $0.title }
+    }
+}
+
+/// What the cards of the recent notes say.
+private struct RecentCardToggles: View {
+    var body: some View {
+        PrefToggle(title: "Title", symbol: "textformat", path: \.showsTitle)
+        PrefToggle(title: "Base", symbol: "square.stack", path: \.showsBase)
+        PrefToggle(title: "Date", symbol: "calendar", path: \.showsDate)
+        PrefToggle(title: "Excerpt", symbol: "text.alignleft", path: \.showsExcerpt)
+    }
+}
+
+private struct PrefToggle: View {
+    @Environment(MobileModel.self) private var model
+    let title: LocalizedStringKey
+    let symbol: String
+    let path: WritableKeyPath<HomePrefs, Bool>
+
+    var body: some View {
+        Toggle(isOn: model.homePref(path)) { Label(title, systemImage: symbol) }
+            // The app's own is not one a menu can draw.
+            .toggleStyle(.automatic)
             .menuActionDismissBehavior(.disabled)
     }
+}
 
-    private func binding<Value>(_ path: WritableKeyPath<HomePrefs, Value>) -> Binding<Value> {
+extension MobileModel {
+    /// One of Home's options, changed in place.
+    fileprivate func homePref<Value>(_ path: WritableKeyPath<HomePrefs, Value>) -> Binding<Value> {
         Binding(
-            get: { model.homePrefs[keyPath: path] },
+            get: { self.homePrefs[keyPath: path] },
             set: { value in
-                var prefs = model.homePrefs
+                var prefs = self.homePrefs
                 prefs[keyPath: path] = value
-                withAnimation(Theme.motion) { model.homePrefs = prefs }
+                withAnimation(Theme.motion) { self.homePrefs = prefs }
             })
     }
 }

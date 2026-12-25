@@ -381,7 +381,7 @@ private struct NoteEditor: View {
     /// The title's width in the bar: the page less Back on the left and
     /// the buttons on the right, each about 44 points in their glass.
     private var titleWidth: CGFloat {
-        pageWidth - Theme.margin * 2 - 52 - 12 - (52 + CGFloat(trailingButtons - 1) * 44) - 12
+        pageWidth - Theme.margin * 2 - 52 - 12 - (52 + CGFloat(trailingButtons - 1) * 44) - 12 - 36
     }
 
     var body: some View {
@@ -421,8 +421,7 @@ private struct NoteEditor: View {
                     },
                     completeLink: { model.linkCompletions(for: $0) }
                 )
-                // The text scrolls under the bar, which blurs it softly, as
-                // in a base: the title in the bar has nothing behind it.
+                // The text scrolls under the bar, as in a base.
                 .ignoresSafeArea(.container, edges: .top)
             }
         }
@@ -430,15 +429,12 @@ private struct NoteEditor: View {
         .toolbar {
             // On the left, right after Back, as a base's name is.
             ToolbarItem(placement: .topBarLeading) {
-                Text(document.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .frame(width: max(60, titleWidth), alignment: .leading)
+                BarTitle(width: titleWidth) { Text(document.title) }
                     .opacity(isTitleHidden ? 1 : 0)
                     .offset(y: isTitleHidden ? 0 : 8)
                     .accessibilityHidden(!isTitleHidden)
             }
-            .sharedBackgroundVisibility(.hidden)
+            .sharedBackgroundVisibility(isTitleHidden ? .visible : .hidden)
         }
         .onAppear {
             isNew = model.newNotePath == path

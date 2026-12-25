@@ -25,7 +25,6 @@ struct RecentScreen: View {
             .padding(.bottom, 24)
         }
         .refreshable { await model.reloadEverything() }
-        .scrollEdgeEffectStyle(.soft, for: .top)
         .safeAreaBar(edge: .top, spacing: 8) {
             TabStrip(
                 WallKind.allCases.map { TabItem(id: $0, title: $0.title, icon: .symbol($0.symbol)) },
@@ -38,15 +37,12 @@ struct RecentScreen: View {
         .toolbar {
             // On the left, right after Back, as a base's name.
             ToolbarItem(placement: .topBarLeading) {
-                Text("Recent")
-                    .font(.headline)
-                    .fixedSize()
+                BarTitle(width: 200) { Text("Recent") }
                     // Gone before the bar carries it over the tabs.
                     .opacity(isScrolledDown ? 0 : 1)
                     .animation(isScrolledDown ? .easeOut(duration: 0.06) : Theme.quick, value: isScrolledDown)
-                    .accessibilityAddTraits(.isHeader)
             }
-            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) { RecentOptionsMenu() }
         }
         .toolbarVisibility(isScrolledDown ? .hidden : .visible, for: .navigationBar)
         .background(BackSwipe())

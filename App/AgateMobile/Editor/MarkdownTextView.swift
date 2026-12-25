@@ -40,14 +40,16 @@ struct MarkdownTextView<Header: View>: UIViewRepresentable {
         view.backgroundColor = .clear
         view.font = MarkdownStyler.bodyFont
         view.textColor = .label
-        // The caret and the selection take the window's tint, the accent,
-        // and follow it when it changes (`tintColorDidChange`).
+        // The caret and the selection take the accent, and follow it when it
+        // changes (`AccentChoice.apply`).
+        view.tintColor = AccentChoice.current.color
         view.autocapitalizationType = .sentences
         view.smartDashesType = .no
         view.smartQuotesType = .no
         view.alwaysBounceVertical = true
         view.keyboardDismissMode = .interactive
-        view.topEdgeEffect.style = .soft
+        view.topEdgeEffect.isHidden = true
+        view.bottomEdgeEffect.isHidden = true
         view.textContainerInset = UIEdgeInsets(top: 12, left: 16, bottom: 120, right: 16)
         view.textContainer.lineFragmentPadding = 0
         view.adjustsFontForContentSizeCategory = true
