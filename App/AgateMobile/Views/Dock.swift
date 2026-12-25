@@ -4,8 +4,8 @@ import VaultKit
 /// The bar over every page: Home, the tabs, Chat and Search on one glass, their
 /// symbols alone, and beside it the + that makes something new. The glass is
 /// what opens: it grows into the chat's panel, and widens into the search
-/// field, which the keyboard lifts. Our own rather than the system's, whose
-/// glass can do neither. While AI is off, the
+/// field, then into a band on the keyboard that holds it. Our own rather
+/// than the system's, whose glass can do neither. While AI is off, the
 /// others share it. As a page scrolls down, it folds to the one button
 /// picked in Settings and the +, both a little smaller.
 struct Dock: View {
@@ -35,8 +35,13 @@ struct Dock: View {
     private static let edge: CGFloat = 4
     /// What a page leaves it at the bottom.
     static let room: CGFloat = 50
-    /// Between the search field and the keyboard.
-    static let lift: CGFloat = 8
+    /// The search field's band, on the keyboard: what the results leave it.
+    /// It goes on under the keyboard, behind its round corners.
+    static let bandHeight: CGFloat = SearchField.height + bandEdge * 2
+    private static let bandEdge: CGFloat = 10
+    private static let bandMargin: CGFloat = 12
+    private static let bandRadius: CGFloat = 32
+    private static let bandUnder: CGFloat = 40
     /// The panel, as a sheet of iOS at half its height.
     static let panelInset: CGFloat = 8
     private static let panelRadius: CGFloat = 40
@@ -49,12 +54,16 @@ struct Dock: View {
             let insets = proxy.safeAreaInsets
             let screen = proxy.size.height + insets.top + insets.bottom
             let keyboard = insets.bottom > 100 ? insets.bottom : 0
+            // On the keyboard as one types; in the bar's place as one looks
+            // through the results.
+            let isBand = isSearching && keyboard > 0
             let page = screen - insets.top - Self.panelInset * 2
             let half = (screen * 0.53).rounded()
             let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
             let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
-                : barHeight
-            let glass = RoundedRectangle(cornerRadius: isChatting ? Self.panelRadius : height / 2, style: .continuous)
+                : isBand ? Self.bandHeight + Self.bandUnder : barHeight
+            let glass = RoundedRectangle(
+                cornerRadius: isChatting ? Self.panelRadius : isBand ? Self.bandRadius : height / 2, style: .continuous)
             // The whole screen: past the safe area, a taller panel would move
             // up by what it lacks there.
             ZStack(alignment: .bottom) {
@@ -75,8 +84,10 @@ struct Dock: View {
                             .frame(height: height)
                             .transition(Self.relay)
                         } else if isSearching {
-                            SearchField(search: search, close: closeSearch)
-                                .frame(height: Self.height)
+                            SearchField(search: search, isFilled: isBand, close: closeSearch)
+                                .frame(height: isBand ? SearchField.height : Self.height)
+                                .padding(.horizontal, isBand ? Self.bandMargin : 0)
+                                .padding(.bottom, isBand ? Self.bandEdge + Self.bandUnder : 0)
                                 .transition(Self.relay)
                         } else {
                             // At its full width whatever the glass's,
@@ -95,7 +106,7 @@ struct Dock: View {
                     .frame(maxWidth: .infinity)
                     .clipShape(glass)
                     .contentShape(glass)
-                    .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
+                    .glassEffect(isChatting || isBand ? .regular : .regular.interactive(), in: glass)
                     // Folded, a disc as the +, which keeps its place.
                     .padding(.trailing, isFolded ? proxy.size.width - (Self.inset + Self.foldedHeight) * 2 - Self.spacing : 0)
                     if !isSearching, !isChatting {
@@ -107,10 +118,11 @@ struct Dock: View {
                 // As one: what comes and goes rides over the keyboard too.
                 .frame(height: screen, alignment: .bottom)
                 .geometryGroup()
-                .padding(.horizontal, isChatting ? Self.panelInset : Self.inset)
+                .padding(.horizontal, isChatting ? Self.panelInset : isBand ? 0 : Self.inset)
                 // The keyboard covers the bar and lifts the search field; the
                 // panel goes under it, and makes room itself.
-                .offset(y: -(isChatting ? Self.panelInset : isSearching && keyboard > 0 ? keyboard + Self.lift : Self.inset))
+                .offset(y: -(isChatting ? Self.panelInset : isBand ? keyboard - Self.bandUnder : Self.inset))
+                .animation(motion, value: isBand)
             }
             .frame(width: proxy.size.width, height: screen, alignment: .bottom)
             .offset(y: -insets.top)

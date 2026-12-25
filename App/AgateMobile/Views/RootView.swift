@@ -136,7 +136,7 @@ private struct MainTabs: View {
                     .opacity(isSearch ? 1 : 0)
                     .transition(.opacity.animation(Theme.quick))
                 SearchTab(search: search)
-                    .overDock(keyboard > 0 ? Dock.lift + Dock.room + keyboard : Dock.room)
+                    .overDock(keyboard > 0 ? Dock.bandHeight + keyboard : Dock.room)
                     .ignoresSafeArea(.keyboard, edges: .bottom)
                     .geometryGroup()
                     .opacity(isSearch ? 1 : 0)

@@ -373,8 +373,13 @@ final class SearchQuery {
 struct SearchField: View {
     @Environment(MobileModel.self) private var model
     @Bindable var search: SearchQuery
+    /// A field of its own on the band; in the bar's place, the glass is it.
+    let isFilled: Bool
     let close: () -> Void
     @FocusState private var isFocused: Bool
+
+    /// On the band.
+    static let height: CGFloat = 48
 
     var body: some View {
         HStack(spacing: 8) {
@@ -406,6 +411,7 @@ struct SearchField: View {
         .padding(.leading, 20)
         .padding(.trailing, 4)
         .frame(maxHeight: .infinity)
+        .background(isFilled ? Theme.fill : .clear, in: .capsule)
         // It stops growing, as the system's search field does.
         .dynamicTypeSize(...Theme.controlTypeLimit)
         .contentShape(.capsule)
