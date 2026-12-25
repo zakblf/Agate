@@ -111,11 +111,6 @@ struct BasePrompts: ViewModifier {
     @State private var name = ""
     /// The last thing asked, whose words stay while the capsule fades.
     @State private var asked: BasePrompt?
-    /// The one an alert asks, once the menu it comes from has closed: a
-    /// menu of the navigation bar drops an alert shown while it does.
-    @State private var alerted: BasePrompt?
-
-    private static let menuCloses = Duration.milliseconds(350)
 
     func body(content: Content) -> some View {
         let words = words
@@ -151,7 +146,7 @@ struct BasePrompts: ViewModifier {
                 }
                 .presentationDetents([.medium, .large])
             }
-            .alert(trashTitle, isPresented: isAlerting(\.asksToTrash)) {
+            .alert(trashTitle, isPresented: isAsking(\.asksToTrash)) {
                 Button("Move to Trash", role: .destructive) {
                     guard case .trash(let id) = asked, let node = model.node(id: id) else { return }
                     Task { await model.trash(node) }
@@ -160,7 +155,7 @@ struct BasePrompts: ViewModifier {
             } message: {
                 Text("The base and its notes go to the Trash of iCloud Drive.")
             }
-            .alert(deleteViewTitle, isPresented: isAlerting(\.asksToDeleteView)) {
+            .alert(deleteViewTitle, isPresented: isAsking(\.asksToDeleteView)) {
                 Button("Delete View", role: .destructive) {
                     guard case .deleteView(let id, let base) = asked, let node = model.node(id: base) else { return }
                     Task { await model.deleteView(id, of: node) }
@@ -168,11 +163,6 @@ struct BasePrompts: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Its notes stay in the base.")
-            }
-            .task(id: model.basePrompt) {
-                guard let prompt = model.basePrompt, prompt.asksToTrash || prompt.asksToDeleteView else { return }
-                try? await Task.sleep(for: Self.menuCloses)
-                if !Task.isCancelled { alerted = prompt }
             }
             .onChange(of: model.basePrompt) { _, prompt in
                 guard let prompt else { return }
@@ -235,16 +225,6 @@ struct BasePrompts: ViewModifier {
         Binding(
             get: { model.basePrompt?[keyPath: kind] ?? false },
             set: { if !$0, model.basePrompt?[keyPath: kind] == true { model.basePrompt = nil } })
-    }
-
-    private func isAlerting(_ kind: KeyPath<BasePrompt, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { alerted?[keyPath: kind] ?? false },
-            set: { isShown in
-                guard !isShown, alerted?[keyPath: kind] == true else { return }
-                alerted = nil
-                model.basePrompt = nil
-            })
     }
 
     private struct IconSheet: Identifiable {
