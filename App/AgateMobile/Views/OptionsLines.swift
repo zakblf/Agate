@@ -12,6 +12,9 @@ struct OptionsForm<Content: View>: View {
         Form { content }
             .pageBackground()
             .labelStyle(.row)
+            // Closer than in Settings: more of it shows at half height.
+            .listSectionSpacing(16)
+            .contentMargins(.top, 8, for: .scrollContent)
     }
 }
 
@@ -22,14 +25,20 @@ struct OptionsSection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        Section {
-            content
-        } header: {
-            if let title { Text(title) }
-        } footer: {
-            if let hint { Text(hint) }
+        // An empty title would still take its room.
+        Group {
+            if let title {
+                Section { content } header: { Text(title) } footer: { footer }
+            } else {
+                Section { content } footer: { footer }
+            }
         }
         .listRowBackground(Theme.card)
+    }
+
+    @ViewBuilder
+    private var footer: some View {
+        if let hint { Text(hint) }
     }
 }
 
@@ -157,10 +166,11 @@ struct MenuValue: View {
             }
             Image(systemName: "chevron.up.chevron.down")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.tertiaryText)
+                .foregroundStyle(Color(.tertiaryLabel))
                 .accessibilityHidden(true)
         }
-        .foregroundStyle(Theme.secondaryText)
+        // As the values the system's lines show.
+        .foregroundStyle(Color.secondary)
     }
 }
 
