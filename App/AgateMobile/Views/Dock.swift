@@ -3,16 +3,16 @@ import VaultKit
 
 /// The bar over every page: Home, the tabs, Chat and Search on one glass, their
 /// symbols alone, and beside it the + that makes something new. The glass is
-/// what opens: it grows into the chat's panel, and narrows to the search
-/// field, whose ✕ parts from it. Our own rather than the system's, whose
-/// glass can do neither. While AI is off, the others share it. As a page
-/// scrolls down, it folds to the one button picked in Settings and the +,
-/// both a little smaller.
+/// what opens: it grows into the chat's panel, and widens into the search
+/// field, then into a band on the keyboard that holds it. Our own rather
+/// than the system's, whose glass can do neither. While AI is off, the
+/// others share it. As a page scrolls down, it folds to the one button
+/// picked in Settings and the +, both a little smaller.
 struct Dock: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The search row in the bar's place.
+    /// The search field in the bar's place.
     let isSearching: Bool
     let search: SearchQuery
     let pick: (DockItem) -> Void
@@ -35,10 +35,15 @@ struct Dock: View {
     private static let edge: CGFloat = 4
     /// What a page leaves it at the bottom.
     static let room: CGFloat = 50
-    /// What the results leave the search row, and what it suggests.
-    static func searchRoom(suggests: Bool) -> CGFloat {
-        Theme.buttonSize + 8 + (suggests ? SearchSuggestions.height + 4 : 0)
+    /// The band of the search field, on the keyboard: what the results
+    /// leave it. Its corners are the keyboard's, which it goes under.
+    static func bandHeight(suggests: Bool) -> CGFloat {
+        SearchField.height + bandEdge * 2 + (suggests ? SearchSuggestions.height + 4 : 0)
     }
+    private static let bandEdge: CGFloat = 10
+    private static let bandMargin: CGFloat = 12
+    private static let bandRadius: CGFloat = 32
+    private static let bandUnder: CGFloat = 40
     /// The panel, as a sheet of iOS at half its height.
     static let panelInset: CGFloat = 8
     private static let panelRadius: CGFloat = 40
@@ -47,76 +52,83 @@ struct Dock: View {
         let isChatting = model.showsChat
         let isFolded = model.dockFold.isFolded && !isChatting && model.tab == .home
         let barHeight = isFolded ? Self.foldedHeight : Self.height
-        let suggestions = isSearching ? search.suggestions(among: model.allBases, icon: model.baseIcon) : []
         GeometryReader { proxy in
             let insets = proxy.safeAreaInsets
             let screen = proxy.size.height + insets.top + insets.bottom
             let keyboard = insets.bottom > 100 ? insets.bottom : 0
+            // On the keyboard as one types; in the bar's place as one looks
+            // through the results.
+            let isBand = isSearching && keyboard > 0
+            let suggestions = isBand ? search.suggestions(among: model.allBases, icon: model.baseIcon) : []
             let page = screen - insets.top - Self.panelInset * 2
             let half = (screen * 0.53).rounded()
             let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
             let height = isChatting ? min(max(panel.height + pull, Self.height), page + Self.panelInset)
-                : isSearching ? Theme.buttonSize : barHeight
-            let glass = RoundedRectangle(cornerRadius: isChatting ? Self.panelRadius : height / 2, style: .continuous)
+                : isBand ? Self.bandHeight(suggests: !suggestions.isEmpty) + Self.bandUnder : barHeight
+            let glass = RoundedRectangle(
+                cornerRadius: isChatting ? Self.panelRadius : isBand ? Self.bandRadius : height / 2, style: .continuous)
             // The whole screen: past the safe area, a taller panel would move
             // up by what it lacks there.
             ZStack(alignment: .bottom) {
-                behind(isChatting: isChatting, keyboard: insets.bottom, suggests: !suggestions.isEmpty)
-                VStack(spacing: 4) {
-                    if !suggestions.isEmpty {
-                        SearchSuggestions(suggestions: suggestions, accept: search.accept)
-                            .transition(.opacity)
-                    }
-                    HStack(alignment: .bottom, spacing: Self.spacing) {
-                        ZStack(alignment: .bottom) {
-                            if isChatting {
-                                ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
-                                    release(at: $0, half: half, page: page)
-                                }
-                                .frame(height: height)
-                                .transition(Self.relay)
-                            } else if isSearching {
-                                SearchField(search: search, shapes: shapes)
-                                    .frame(height: Theme.buttonSize)
-                                    .transition(Self.relay)
-                            } else {
-                                // At its full width whatever the glass's,
-                                // which closes over it as it folds.
-                                tabs(isFolded: isFolded, width: proxy.size.width - Self.inset * 2 - Self.spacing - Self.height)
-                                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                                    .transition(Self.relay)
+                behind(isChatting: isChatting, keyboard: isBand ? keyboard : 0)
+                HStack(alignment: .bottom, spacing: Self.spacing) {
+                    ZStack(alignment: .bottom) {
+                        if isChatting {
+                            ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
+                                release(at: $0, half: half, page: page)
                             }
+                            .frame(height: height)
+                            .transition(Self.relay)
+                        } else if isSearching {
+                            VStack(spacing: 4) {
+                                if !suggestions.isEmpty {
+                                    SearchSuggestions(suggestions: suggestions, margin: Self.bandMargin, accept: search.accept)
+                                        .transition(.opacity)
+                                }
+                                SearchField(search: search, isFilled: isBand, close: closeSearch)
+                                    .frame(height: isBand ? SearchField.height : Self.height)
+                                    .padding(.horizontal, isBand ? Self.bandMargin : 0)
+                            }
+                            .padding(.bottom, isBand ? Self.bandEdge + Self.bandUnder : 0)
+                            .transition(Self.relay)
+                        } else {
+                            // At its full width whatever the glass's,
+                            // which closes over it as it folds.
+                            tabs(isFolded: isFolded, width: proxy.size.width - Self.inset * 2 - Self.spacing - Self.height)
+                                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                                .transition(Self.relay)
                         }
-                        // Glass places what comes and goes from its top,
-                        // which moves: from its bottom, all is at its place
-                        // at once, and the glass uncovers it.
-                        .frame(height: page + Self.panelInset, alignment: .bottom)
-                        .geometryGroup()
-                        .frame(height: height, alignment: .bottom)
-                        .frame(maxWidth: .infinity)
-                        .clipShape(glass)
-                        .contentShape(glass)
-                        .glassEffect(isChatting ? .regular : .regular.interactive(), in: glass)
-                        // Folded, a disc as the +, which keeps its place.
-                        .padding(.trailing, isFolded ? proxy.size.width - (Self.inset + Self.foldedHeight) * 2 - Self.spacing : 0)
-                        if isSearching {
-                            RoundButton(systemImage: "xmark", label: String(localized: "Close Search"), action: closeSearch)
+                    }
+                    // Glass places what comes and goes from its top,
+                    // which moves: from its bottom, all is at its place
+                    // at once, and the glass uncovers it.
+                    .frame(height: page + Self.panelInset, alignment: .bottom)
+                    .geometryGroup()
+                    .frame(height: height, alignment: .bottom)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(glass)
+                    .contentShape(glass)
+                    // The band hides the results, which pass behind it.
+                    .glassEffect(
+                        isBand ? .regular.tint(Theme.page.opacity(0.85)) : isChatting ? .regular : .regular.interactive(),
+                        in: glass)
+                    // Folded, a disc as the +, which keeps its place.
+                    .padding(.trailing, isFolded ? proxy.size.width - (Self.inset + Self.foldedHeight) * 2 - Self.spacing : 0)
+                    if !isSearching, !isChatting {
+                        NewButton(size: barHeight)
                             .geometryGroup()
                             .transition(Self.keys)
-                        } else if !isChatting {
-                            NewButton(size: barHeight)
-                                .geometryGroup()
-                                .transition(Self.keys)
-                        }
                     }
                 }
                 // As one: what comes and goes rides over the keyboard too.
                 .frame(height: screen, alignment: .bottom)
                 .geometryGroup()
-                .padding(.horizontal, isChatting ? Self.panelInset : isSearching ? Theme.margin : Self.inset)
-                // The keyboard covers the bar and lifts the search row; the
+                .padding(.horizontal, isChatting ? Self.panelInset : isBand ? 0 : Self.inset)
+                // The keyboard covers the bar and lifts the search field; the
                 // panel goes under it, and makes room itself.
-                .offset(y: -(isChatting ? Self.panelInset : isSearching ? insets.bottom + 8 : Self.inset))
+                .offset(y: -(isChatting ? Self.panelInset : isBand ? keyboard - Self.bandUnder : Self.inset))
+                .animation(motion, value: isBand)
+                .animation(motion, value: suggestions)
             }
             .frame(width: proxy.size.width, height: screen, alignment: .bottom)
             .offset(y: -insets.top)
@@ -124,7 +136,6 @@ struct Dock: View {
         .animation(motion, value: isSearching)
         .animation(motion, value: isChatting)
         .animation(motion, value: isFolded)
-        .animation(motion, value: suggestions)
         .animation(motion, value: AISettings.shared.isOn)
         // At once: what is written in only leaves once it has faded.
         .onChange(of: isSearching) { if !isSearching { UIApplication.hideKeyboard() } }
@@ -142,8 +153,8 @@ struct Dock: View {
         insertion: .opacity.animation(late),
         removal: .opacity.animation(Theme.quick))
 
-    /// What stands beside the glass, the search row's ✕ or the +: out of
-    /// it once it is there, and gone before it changes.
+    /// The + beside the glass: out of it once it is there, and gone before
+    /// it changes.
     private static let keys = AnyTransition.asymmetric(
         insertion: .offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity.animation(late)),
         removal: atOnce)
@@ -152,19 +163,19 @@ struct Dock: View {
 
     private var motion: Animation { reduceMotion ? Theme.quick : Theme.motion }
 
-    /// The page fades under the bar, or the results under the search row,
+    /// The page fades under the bar, stops at the search field's band,
     /// and darkens behind the panel, which a tap there closes.
     @ViewBuilder
-    private func behind(isChatting: Bool, keyboard: CGFloat, suggests: Bool) -> some View {
+    private func behind(isChatting: Bool, keyboard: CGFloat) -> some View {
         // Almost gone behind the bar.
         LinearGradient(
             stops: [.init(color: Theme.page.opacity(0), location: 0), .init(color: Theme.page.opacity(0.85), location: 0.5),
                     .init(color: Theme.page.opacity(0.95), location: 1)],
             startPoint: .top, endPoint: .bottom)
-            .frame(height: isSearching ? Self.searchRoom(suggests: suggests) * 1.4 : (Self.height + Self.inset) * 1.5)
-            .padding(.bottom, isSearching ? keyboard : 0)
+            .frame(height: (Self.height + Self.inset) * 1.5)
+            .opacity(keyboard > 0 ? 0 : 1)
             .background(alignment: .bottom) {
-                if isSearching { Theme.page.opacity(0.95).frame(height: keyboard) }
+                Theme.page.opacity(0.95).frame(height: keyboard)
             }
             .allowsHitTesting(false)
         if isChatting {
@@ -228,8 +239,7 @@ struct Dock: View {
         return Button { pick(item) } label: {
             Image(systemName: isOn ? item.litSymbol : item.symbol)
                 .font(.system(size: 22, weight: .medium))
-                // The magnifier goes to the head of the field, the sparkles
-                // to the stone.
+                // The sparkles go to the stone.
                 .matchedGeometryEffect(id: item.symbol, in: shapes, properties: .position)
                 .foregroundStyle(Color.primary)
                 // Flat: glass would keep them bright as they fade.

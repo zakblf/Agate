@@ -271,7 +271,7 @@ struct PrimaryCapsuleButtonStyle: ButtonStyle {
 
 /// A name asked over the page, as the Mac's floating windows: the page
 /// blurred behind, the name of what is asked small and gray, then, just
-/// above the keyboard as the search row, one glass capsule with the icon
+/// above the keyboard, one glass capsule with the icon
 /// of what is named, if any, the name typed in place and the round arrow
 /// in the accent, gray while the name is empty, and beside it the cross
 /// that closes it. A name to change arrives selected. In place of the

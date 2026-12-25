@@ -399,20 +399,19 @@ final class SearchQuery {
 // MARK: The field
 
 /// The field, on the glass the bar leaves it: the base or the tag searched,
-/// what is typed, then the filters.
+/// what is typed, then the filters and ✕, which empties it, then closes it.
 struct SearchField: View {
     @Environment(MobileModel.self) private var model
     @Bindable var search: SearchQuery
-    /// Where the bar's magnifier comes from.
-    let shapes: Namespace.ID
+    /// A field of its own on the band; in the bar's place, the glass is it.
+    let isFilled: Bool
+    let close: () -> Void
     @FocusState private var isFocused: Bool
+
+    static let height: CGFloat = 52
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(Theme.secondaryText)
-                .matchedGeometryEffect(id: "magnifyingglass", in: shapes, properties: .position)
-                .accessibilityHidden(true)
             if let filter = search.filter {
                 token(filter)
                     .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
@@ -424,28 +423,30 @@ struct SearchField: View {
                 .textInputAutocapitalization(.never)
                 .frame(minWidth: 70)
             HStack(spacing: 0) {
-                if !search.isEmpty {
-                    Button { search.clear() } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(Theme.tertiaryText)
-                            .frame(width: 32, height: Theme.buttonSize)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
-                }
                 filters
+                Button { search.isEmpty ? close() : search.clear() } label: {
+                    Image(systemName: search.isEmpty ? "xmark" : "xmark.circle.fill")
+                        .foregroundStyle(search.isEmpty ? Theme.secondaryText : Theme.tertiaryText)
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: Theme.buttonSize, height: Theme.buttonSize)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(search.isEmpty ? Text("Close Search") : Text("Clear"))
             }
         }
-        .padding(.leading, 14)
+        .padding(.leading, 20)
+        .padding(.trailing, 4)
         .frame(maxHeight: .infinity)
-        // Its width is what ✕ leaves: it stops growing, as the system's
-        // search field does.
+        .background(isFilled ? Theme.fill : .clear, in: .capsule)
+        // It stops growing, as the system's search field does.
         .dynamicTypeSize(...Theme.controlTypeLimit)
         .contentShape(.capsule)
         .onTapGesture { isFocused = true }
         .onAppear { isFocused = true }
+        .accessibilityAction(.escape, close)
         .animation(Theme.quick, value: search.filter)
+        .animation(Theme.quick, value: search.isEmpty)
     }
 
     /// The base or the tag searched: a tap takes it out.
@@ -527,40 +528,40 @@ extension SearchScope {
 }
 
 /// Over the field as a word is typed: the bases and the tags it could name,
-/// each a capsule of glass that keeps the search to it.
+/// each a capsule that keeps the search to it.
 struct SearchSuggestions: View {
     let suggestions: [SearchFilter]
+    /// At both ends of the row, which scrolls to the screen's edges.
+    let margin: CGFloat
     let accept: (SearchFilter) -> Void
 
     static let height: CGFloat = Theme.buttonSize
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    ForEach(suggestions, id: \.self) { suggestion in
-                        Button { accept(suggestion) } label: {
-                            HStack(spacing: 6) {
-                                if case .base(_, _, let icon) = suggestion {
-                                    IconGlyph(icon: IconChoice(icon) ?? .baseDefault)
-                                        .foregroundStyle(Theme.secondaryText)
-                                }
-                                Text(suggestion.title)
-                                    .lineLimit(1)
+            HStack(spacing: 8) {
+                ForEach(suggestions, id: \.self) { suggestion in
+                    Button { accept(suggestion) } label: {
+                        HStack(spacing: 6) {
+                            if case .base(_, _, let icon) = suggestion {
+                                IconGlyph(icon: IconChoice(icon) ?? .baseDefault)
+                                    .foregroundStyle(Theme.secondaryText)
                             }
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 14)
-                            .frame(height: 36)
-                            .glassEffect(.regular.interactive(), in: .capsule)
-                            .frame(height: Self.height)
-                            .contentShape(.rect)
+                            Text(suggestion.title)
+                                .lineLimit(1)
                         }
-                        .buttonStyle(.plain)
+                        .font(.subheadline.weight(.medium))
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(Theme.fill, in: .capsule)
+                        .frame(height: Self.height)
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
-        .scrollClipDisabled()
+        .contentMargins(.horizontal, margin, for: .scrollContent)
         .frame(height: Self.height)
         .dynamicTypeSize(...Theme.controlTypeLimit)
     }

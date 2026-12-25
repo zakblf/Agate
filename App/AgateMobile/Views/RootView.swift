@@ -129,7 +129,7 @@ private struct MainTabs: View {
                 .allowsHitTesting(!isCovered)
                 .accessibilityHidden(isCovered)
             if isSearch || keepsResults {
-                let suggests = !search.suggestions(among: model.allBases, icon: model.baseIcon).isEmpty
+                let suggests = keyboard > 0 && !search.suggestions(among: model.allBases, icon: model.baseIcon).isEmpty
                 // The page under is gone before the results show, so their
                 // words never cross.
                 Theme.page
@@ -137,7 +137,7 @@ private struct MainTabs: View {
                     .opacity(isSearch ? 1 : 0)
                     .transition(.opacity.animation(Theme.quick))
                 SearchTab(search: search)
-                    .overDock(Dock.searchRoom(suggests: suggests) + keyboard)
+                    .overDock(keyboard > 0 ? Dock.bandHeight(suggests: suggests) + keyboard : Dock.room)
                     .ignoresSafeArea(.keyboard, edges: .bottom)
                     .geometryGroup()
                     .opacity(isSearch ? 1 : 0)
