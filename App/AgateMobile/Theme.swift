@@ -193,7 +193,7 @@ private struct NameLines: ViewModifier {
 extension ViewType {
     var symbol: String {
         switch self {
-        case .list: "doc.on.doc"
+        case .list: "list.bullet"
         case .table: "tablecells"
         case .cards: "square.grid.2x2"
         }

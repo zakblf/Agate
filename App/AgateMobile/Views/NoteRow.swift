@@ -15,6 +15,8 @@ struct NoteRow: View {
     let isChecked: Bool
     /// Opens the note, from the values that scroll, which keep the taps.
     let open: () -> Void
+    /// The values of a compact row have left their start.
+    @State private var isScrolled = false
 
     var body: some View {
         switch size {
@@ -69,9 +71,12 @@ struct NoteRow: View {
                     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                     .scrollEdgeEffectHidden(true, for: .all)
                     .contentMargins(.trailing, Self.fade, for: .scrollContent)
-                    // The last value fades out, to say there are more.
+                    .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.x > 1 } action: { isScrolled = $1 }
+                    // The values fade out at an end that has more.
                     .mask {
                         HStack(spacing: 0) {
+                            LinearGradient(colors: [isScrolled ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: Self.fade)
                             Color.black
                             LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
                                 .frame(width: Self.fade)
@@ -84,7 +89,7 @@ struct NoteRow: View {
         .contentShape(.rect)
     }
 
-    private static let fade: CGFloat = 24
+    private static let fade: CGFloat = 32
 
     private func title(lines: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {

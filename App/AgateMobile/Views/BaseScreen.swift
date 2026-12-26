@@ -79,8 +79,10 @@ struct BaseScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .modifier(BoardRoom(top: top, isBoard: view.isBoard))
                 .background { BaseTopFollower(top: top, page: .base(baseID), isBoard: view.isBoard) }
-                // Another view starts at its top.
-                .onChange(of: view.id) { withAnimation(Theme.motion) { top.rise = 0 } }
+                // Another view starts at its top, the tabs where they are.
+                .onChange(of: "\(view.id)|\(view.type)|\(view.isBoard)") {
+                    Task { await model.dockFold.startOver(isBoard: view.isBoard) { model.topPage } }
+                }
                 .safeAreaInset(edge: .top, spacing: 8) {
                     ViewTabs(node: node, selected: view.id)
                         .padding(.top, BaseTop.gap)
@@ -180,7 +182,8 @@ private struct BaseTopFollower: View {
         Color.clear
             .onChange(of: rise) {
                 guard router.path.last == page else { return }
-                if !isBoard {
+                // All the way at once, it was not by a finger.
+                if !isBoard, abs(top.rise - rise) < 1 {
                     top.rise = rise
                 } else if rise == 0 || rise == 1 {
                     withAnimation(Theme.motion) { top.rise = rise }

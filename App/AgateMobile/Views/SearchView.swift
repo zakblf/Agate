@@ -131,8 +131,8 @@ struct SearchTab: View {
 
 // MARK: Results
 
-/// A note found: its title, then its base and its text, and its picture on
-/// the right when it has one.
+/// A note found: its picture when it has one, its title, then its base and
+/// its text.
 private struct SearchRow: View {
     @Environment(MobileModel.self) private var model
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
@@ -144,6 +144,12 @@ private struct SearchRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            if let cover {
+                CoverImage(url: cover, maxPixel: 200)
+                    .frame(width: 44, height: 44)
+                    .clipShape(.rect(cornerRadius: Theme.smallRadius, style: .continuous))
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(item.title.marking(words))
@@ -164,12 +170,6 @@ private struct SearchRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if let cover {
-                CoverImage(url: cover, maxPixel: 200)
-                    .frame(width: 44, height: 44)
-                    .clipShape(.rect(cornerRadius: Theme.smallRadius, style: .continuous))
-                    .accessibilityHidden(true)
-            }
         }
         .frame(minHeight: 60)
         .contentShape(.rect)

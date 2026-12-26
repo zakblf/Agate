@@ -26,6 +26,8 @@ struct CoverImage: View {
                 }
             }
             .clipped()
+            // Clipped, what goes past the frame would still take touches.
+            .contentShape(.rect)
             .task(id: "\(loadsWebImages)|\(url.absoluteString)") {
                 image = await CoverCache.shared.load(url, maxPixel: maxPixel)
             }

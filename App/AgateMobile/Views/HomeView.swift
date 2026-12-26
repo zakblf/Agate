@@ -66,8 +66,7 @@ private struct HomePage: View {
     @Environment(Router.self) private var router
     @State private var width: CGFloat = 402
     @State private var position = ScrollPosition(edge: .top)
-    /// The collection picked, by name; nil for every base.
-    @State private var collection: String?
+    @State private var filter = HomeFilter.all
 
     var body: some View {
         let prefs = model.homePrefs
@@ -82,7 +81,7 @@ private struct HomePage: View {
                         if showsRecent {
                             HomeRecentTitle()
                         } else {
-                            HomeBasesTitle(collection: collection)
+                            HomeBasesTitle(filter: filter)
                         }
                     }
                     .font(HomeLook.pageTitle)
@@ -103,7 +102,7 @@ private struct HomePage: View {
                     }
                     HomeBases(
                         columns: prefs.folderColumns, width: width - HomeLook.inset * 2, showsTitle: showsRecent,
-                        collection: $collection)
+                        filter: $filter)
                 }
                 .padding(.top, 10)
                 .padding(.bottom, 24)

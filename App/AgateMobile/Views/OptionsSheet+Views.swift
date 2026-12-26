@@ -38,13 +38,13 @@ struct ViewPage: View {
         let config = model.config(of: node)
         OptionsForm {
             Section {
-                CapsulePicker(
-                    ViewType.layouts,
+                SegmentPicker(
+                    options: ViewType.layouts,
                     selection: Binding(
                         get: { view.type },
                         set: { type in Task { await model.setLayout(type, of: view.id, in: node) } }),
-                    symbol: { $0.symbol }, isWide: true
-                ) { $0.defaultName }
+                    symbol: { $0.symbol }, title: { $0.defaultName })
+                    .dynamicTypeSize(...Theme.controlTypeLimit)
                     .listRowInsets(EdgeInsets())
             }
             .listRowBackground(Color.clear)

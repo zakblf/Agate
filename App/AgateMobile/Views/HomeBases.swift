@@ -1,13 +1,19 @@
 import SwiftUI
 import VaultKit
 
-/// Says how many bases there are, or how many the collection picked has.
+/// The bases Home shows: all of them, the favorites, or a collection's.
+enum HomeFilter: Hashable {
+    case all, favorites
+    case collection(String)
+}
+
+/// Says how many bases there are, or how many the tab picked has.
 struct HomeBasesTitle: View {
     @Environment(MobileModel.self) private var model
-    let collection: String?
+    let filter: HomeFilter
 
     var body: some View {
-        let count = model.homeBases(in: collection).count
+        let count = model.homeBases(filter).count
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text("Bases")
                 .accessibilityAddTraits(.isHeader)
@@ -24,9 +30,14 @@ struct HomeBasesTitle: View {
 }
 
 private extension MobileModel {
-    /// The bases of a collection, or all of them: the favorites first.
-    func homeBases(in collection: String?) -> [SidebarNode] {
-        guard let collection else { return favoriteBases + allBases.filter { !isFavorite($0) } }
+    /// The favorites first.
+    func homeBases(_ filter: HomeFilter) -> [SidebarNode] {
+        let collection: String
+        switch filter {
+        case .all: return favoriteBases + allBases.filter { !isFavorite($0) }
+        case .favorites: return favoriteBases
+        case .collection(let name): collection = name
+        }
         let own = sidebar.first { $0.kind == .category && $0.name == collection }?.children ?? []
         let ids = Set(own.map(\.id))
         return favoriteBases.filter { ids.contains($0.id) } + own.filter { !isFavorite($0) }
@@ -34,8 +45,8 @@ private extension MobileModel {
 }
 
 /// Every base on Home, as folders: the favorites first, with a star, then
-/// the others in their order. The collections are tabs above, each with its
-/// own.
+/// the others in their order. The favorites alone and the collections are
+/// tabs above, each with its own.
 struct HomeBases: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -43,20 +54,21 @@ struct HomeBases: View {
     let width: CGFloat
     /// Not when its title is the page's.
     let showsTitle: Bool
-    @Binding var collection: String?
+    @Binding var filter: HomeFilter
     @State private var dragged: BaseDrag?
 
     var body: some View {
-        let bases = model.homeBases(in: collection)
+        let bases = model.homeBases(filter)
         let names = model.categoryNames
+        let hasFavorites = !model.favoriteBases.isEmpty
         VStack(alignment: .leading, spacing: 0) {
             if showsTitle {
-                HomeBasesTitle(collection: collection)
+                HomeBasesTitle(filter: filter)
                     .font(HomeLook.title)
                     .padding(.bottom, 8)
             }
-            if !names.isEmpty {
-                filters(names)
+            if hasFavorites || !names.isEmpty {
+                filters(names, hasFavorites: hasFavorites)
             }
             if model.allBases.isEmpty {
                 // Not said while the vault is still being read.
@@ -81,21 +93,27 @@ struct HomeBases: View {
         }
         .animation(Theme.motion, value: bases.map(\.id))
         .onChange(of: names) { old, new in
-            guard let picked = collection, !new.contains(picked) else { return }
+            guard case .collection(let picked) = filter, !new.contains(picked) else { return }
             // Under its new name, if it only changed that.
-            collection = old.count == new.count ? new.first { !old.contains($0) } : nil
+            let renamed = old.count == new.count ? new.first { !old.contains($0) } : nil
+            filter = renamed.map(HomeFilter.collection) ?? .all
+        }
+        // Its last one is no longer a favorite: its tab goes.
+        .onChange(of: hasFavorites) {
+            if !hasFavorites, filter == .favorites { filter = .all }
         }
     }
 
     // MARK: Collections
 
-    private func filters(_ names: [String]) -> some View {
-        let all = TabItem<String?>(id: nil, title: String(localized: "All"))
+    private func filters(_ names: [String], hasFavorites: Bool) -> some View {
+        var items = [TabItem(id: HomeFilter.all, title: String(localized: "All"))]
+        if hasFavorites { items.append(TabItem(id: .favorites, title: String(localized: "Favorites"))) }
+        items += names.map { TabItem(id: .collection($0), title: $0) }
         return TabStrip(
-            items: [all] + names.map { TabItem<String?>(id: $0, title: $0) },
-            selection: collection, inset: HomeLook.inset, pick: { collection = $0 }
-        ) { name, tab in
-            if let name {
+            items: items, selection: filter, inset: HomeLook.inset, pick: { filter = $0 }
+        ) { id, tab in
+            if case .collection(let name) = id {
                 tab
                     .contentShape([.contextMenuPreview, .dragPreview], .capsule)
                     .modifier(CollectionDrag(name: name, dragged: $dragged))

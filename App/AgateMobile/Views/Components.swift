@@ -231,12 +231,15 @@ struct IconMenuLabel: View {
         Label {
             Text(title)
         } icon: {
-            if let picture { Image(uiImage: picture) }
+            if let picture = icon.menuPicture { Image(uiImage: picture) }
         }
     }
+}
 
-    private var picture: UIImage? {
-        switch icon {
+extension IconChoice {
+    /// In one of the system's menus.
+    @MainActor var menuPicture: UIImage? {
+        switch self {
         case .symbol(let name):
             return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body))
         case .emoji(let emoji):

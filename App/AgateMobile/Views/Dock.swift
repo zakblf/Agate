@@ -282,8 +282,8 @@ struct Dock: View {
 
 /// The + beside the bar: a note in the base shown, or in that of the note
 /// shown, from one of its templates or blank, in a menu when it has some;
-/// elsewhere, a menu of a collection, a base, or a note in the base used
-/// last, blank since it may go to another. Over the tabs, a new one.
+/// elsewhere, a menu of a collection, a base, or a blank note, in the base
+/// used last or in another. Over the tabs, a new one.
 private struct NewButton: View {
     @Environment(MobileModel.self) private var model
     let size: CGFloat
@@ -324,12 +324,7 @@ private struct NewButton: View {
                 menu(String(localized: "New"), [[
                     .init(title: String(localized: "New Collection"), image: "rectangle.stack.badge.plus") { model.basePrompt = .newCollection() },
                     .init(title: String(localized: "New Base"), image: "square.stack") { model.basePrompt = .newBase },
-                ] + (model.newNoteBase.map { base in
-                    // It says where the note goes; its page can change it.
-                    [.init(title: String(localized: "New Note in \(model.displayName(base))"), image: "square.and.pencil") {
-                        Task { await model.newNote(in: base, templateID: BaseConfig.blankTemplateID) }
-                    }]
-                } ?? [])])
+                ], newNotes])
             }
         }
         .buttonStyle(.plain)
@@ -345,6 +340,27 @@ private struct NewButton: View {
         case .note(let path): model.node(id: (model.movedPath(path) as NSString).deletingLastPathComponent)
         case .recent, nil: nil
         }
+    }
+
+    /// A note in the base used last, which its line names, nearest the
+    /// finger; and in any other, the favorites first.
+    private var newNotes: [GlassMenuButton.Item] {
+        guard let last = model.newNoteBase else { return [] }
+        let bases = model.favoriteBases + model.allBases.filter { !model.isFavorite($0) }
+        let others = bases.filter { $0.id != last.id && $0.isBase && model.canOpen($0) }
+        let new = { (base: SidebarNode) in
+            Task { await model.newNote(in: base, templateID: BaseConfig.blankTemplateID) }
+        }
+        var items: [GlassMenuButton.Item] = []
+        if !others.isEmpty {
+            items.append(.init(title: String(localized: "New Note In…"), image: "square.stack", items: others.map { base in
+                .init(
+                    title: model.displayName(base),
+                    picture: (IconChoice(model.baseIcon(base)) ?? .baseDefault).menuPicture) { _ = new(base) }
+            }))
+        }
+        items.append(.init(title: String(localized: "New Note in \(model.displayName(last))"), image: "square.and.pencil") { _ = new(last) })
+        return items
     }
 
     private var isLocked: Bool { base.map { !model.canOpen($0) } ?? false }
@@ -385,8 +401,32 @@ private struct NewButton: View {
 private struct GlassMenuButton: UIViewRepresentable {
     struct Item {
         let title: String
-        let image: String
-        let action: () -> Void
+        let picture: UIImage?
+        /// Those of the menu it opens, in place of an action.
+        var items: [Item] = []
+        var action: () -> Void = {}
+
+        init(title: String, picture: UIImage?, action: @escaping () -> Void) {
+            self.title = title
+            self.picture = picture
+            self.action = action
+        }
+
+        init(title: String, image: String, action: @escaping () -> Void) {
+            self.init(title: title, picture: UIImage(systemName: image), action: action)
+        }
+
+        init(title: String, image: String, items: [Item]) {
+            self.title = title
+            picture = UIImage(systemName: image)
+            self.items = items
+        }
+
+        @MainActor var element: UIMenuElement {
+            items.isEmpty
+                ? UIAction(title: title, image: picture) { _ in action() }
+                : UIMenu(title: title, image: picture, children: items.map { $0.element })
+        }
     }
 
     let size: CGFloat
@@ -414,9 +454,7 @@ private struct GlassMenuButton: UIViewRepresentable {
         button.onHide = onHide
         button.onPress = onPress
         button.menu = UIMenu(children: sections.filter { !$0.isEmpty }.map { items in
-            UIMenu(options: .displayInline, children: items.map { item in
-                UIAction(title: item.title, image: UIImage(systemName: item.image)) { _ in item.action() }
-            })
+            UIMenu(options: .displayInline, children: items.map { $0.element })
         })
     }
 

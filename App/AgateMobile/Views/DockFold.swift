@@ -81,22 +81,70 @@ final class DockFold {
         set(false)
     }
 
+    /// Another view has come in the place of the one scrolled: it starts at
+    /// its top, just under the views when they had risen, rather than bring
+    /// the name back and move the tab from under the finger. On a board,
+    /// whose columns scroll, and on a view too short to scroll, the name
+    /// comes back.
+    func startOver(isBoard: Bool, page: () -> UIView?) async {
+        let keepsRise = rise > 0.5 && !isBoard
+        observation = nil
+        scroll = nil
+        // Over a few frames, as it is laid out.
+        for _ in 0..<5 {
+            if let page = page() {
+                page.layoutIfNeeded()
+                if let found = Self.main(in: page) {
+                    guard !found.isTracking else { return }
+                    let span = Self.span(of: found)
+                    let y = keepsRise && span.length >= Self.riseWay ? Self.riseWay : 0
+                    found.setContentOffset(CGPoint(x: -found.adjustedContentInset.left, y: span.top + y), animated: false)
+                    follow(found)
+                    if y == 0 { set(false) }
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+            // A finger is on it since, or it has given way to another.
+            if Task.isCancelled || scroll?.isTracking == true { return }
+        }
+        // Nothing to scroll.
+        if scroll == nil {
+            rise = 0
+            set(false)
+        }
+    }
+
+    /// The page's scroll view: the last laid out, as tall as most of it.
+    private static func main(in page: UIView) -> UIScrollView? {
+        func search(_ view: UIView) -> UIScrollView? {
+            guard !view.isHidden, view.alpha > 0.01 else { return nil }
+            if let scroll = view as? UIScrollView, scroll.bounds.height > page.bounds.height * 0.6,
+               span(of: scroll).length > reach { return scroll }
+            return view.subviews.reversed().lazy.compactMap(search).first
+        }
+        return search(page)
+    }
+
     /// Follows the scroll view a finger is on, the nearest that goes down.
     fileprivate func follow(from view: UIView?) {
         var view = view
         while let current = view {
             if let found = current as? UIScrollView, Self.span(of: found).length > Self.reach {
-                guard found !== scroll else { return }
-                scroll = found
-                turn = isFolded ? -.infinity : .infinity
-                top = Self.span(of: found).top
-                noteRise(at: found.contentOffset.y - top, of: Self.span(of: found).length)
-                observation = found.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
-                    MainActor.assumeIsolated { self?.moved(scroll) }
-                }
+                follow(found)
                 return
             }
             view = current.superview
+        }
+    }
+
+    private func follow(_ found: UIScrollView) {
+        guard found !== scroll else { return }
+        scroll = found
+        turn = isFolded ? -.infinity : .infinity
+        top = Self.span(of: found).top
+        noteRise(at: found.contentOffset.y - top, of: Self.span(of: found).length)
+        observation = found.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
+            MainActor.assumeIsolated { self?.moved(scroll) }
         }
     }
 

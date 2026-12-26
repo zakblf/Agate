@@ -249,25 +249,12 @@ extension ToggleStyle where Self == AccentSwitchStyle {
 struct CapsulePicker<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
-    /// What VoiceOver reads for an option, when its title is not enough.
-    let spokenTitle: (Value) -> String
-    /// Each option's symbol, shown in place of its title, as on the Mac.
-    var symbol: ((Value) -> String)?
-    /// Across the whole width, each symbol over its title.
-    let isWide: Bool
     let title: (Value) -> String
     @Namespace private var namespace
 
-    init(
-        _ options: [Value], selection: Binding<Value>,
-        spokenTitle: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
-        isWide: Bool = false, title: @escaping (Value) -> String
-    ) {
+    init(_ options: [Value], selection: Binding<Value>, title: @escaping (Value) -> String) {
         self.options = options
         _selection = selection
-        self.spokenTitle = spokenTitle ?? title
-        self.symbol = symbol
-        self.isWide = isWide
         self.title = title
     }
 
@@ -278,39 +265,22 @@ struct CapsulePicker<Value: Hashable>: View {
                 Button {
                     withAnimation(Theme.motion) { selection = option }
                 } label: {
-                    Group {
-                        if let symbol, isWide {
-                            VStack(spacing: 4) {
-                                Image(systemName: symbol(option))
-                                    .font(.body)
-                                Text(title(option))
-                                    .font(.caption.weight(.medium))
+                    Text(title(option))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isOn ? Color.primary : Theme.secondaryText)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: Theme.pillHeight - 4)
+                        .background {
+                            if isOn {
+                                ChosenCapsule()
+                                    .matchedGeometryEffect(id: "chosen", in: namespace)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                        } else if let symbol {
-                            // 44 points wide with its padding, as a symbol is narrow.
-                            Image(systemName: symbol(option))
-                                .frame(minWidth: 24)
-                        } else {
-                            Text(title(option))
-                                .monospacedDigit()
-                                .lineLimit(1)
                         }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isOn ? Color.primary : Theme.secondaryText)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: Theme.pillHeight - 4)
-                    .background {
-                        if isOn {
-                            ChosenCapsule()
-                                .matchedGeometryEffect(id: "chosen", in: namespace)
-                        }
-                    }
-                    .contentShape(.capsule)
+                        .contentShape(.capsule)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(spokenTitle(option))
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
@@ -319,102 +289,3 @@ struct CapsulePicker<Value: Hashable>: View {
     }
 }
 
-// MARK: Values
-
-/// A Select or Multi-select value or a tag, as on the Mac: a soft fill of
-/// its color, the text in a deeper shade of it.
-struct TagChip: View {
-    @Environment(\.colorScheme) private var scheme
-    let tag: String
-    let color: Color
-
-    var body: some View {
-        let dark = scheme == .dark
-        Text(tag)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(Self.ink(color, dark: dark))
-            .lineLimit(1)
-            .padding(.horizontal, 8)
-            .frame(minHeight: 22)
-            .background(color.opacity(dark ? 0.22 : 0.16), in: .capsule)
-    }
-
-    /// The color blended toward black in light mode, toward white in dark
-    /// mode, so it reads on its own tint.
-    static func ink(_ color: Color, dark: Bool) -> Color {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
-        let fraction: CGFloat = dark ? 0.45 : 0.42
-        let target: CGFloat = dark ? 1 : 0
-        func mix(_ value: CGFloat) -> CGFloat { value + (target - value) * fraction }
-        return Color(red: mix(red), green: mix(green), blue: mix(blue))
-    }
-}
-
-/// After a note's title, what sets it apart, as on the Mac: a small "PDF"
-/// on a PDF, its extension on an image ("PNG", "JPG"), a padlock on a
-/// locked note. Notes have none.
-struct KindMark: View {
-    let item: BaseItem
-
-    var body: some View {
-        if item.isLocked {
-            Image(systemName: item.isClosed ? "lock.fill" : "lock.open")
-                .font(.caption2)
-                .foregroundStyle(Theme.secondaryText)
-                .accessibilityLabel("Locked")
-        } else if let badge = item.fileBadge {
-            Text(verbatim: badge)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 1)
-                .background(Theme.fill, in: .capsule)
-        }
-    }
-}
-
-struct StarsView: View {
-    let value: Int
-    let max: Int
-    /// At the default text size; the stars grow with the text.
-    var size: CGFloat = 12
-    var onSet: ((Int?) -> Void)?
-    @ScaledMetric private var scale: CGFloat = 1
-
-    var body: some View {
-        HStack(spacing: onSet == nil ? 2 : 6) {
-            ForEach(1...Swift.max(1, max), id: \.self) { star in
-                Image(systemName: "star.fill")
-                    .font(.system(size: size * scale))
-                    .foregroundStyle(star <= value ? Theme.star : Theme.emptyStar)
-                    .contentShape(.rect)
-                    .onTapGesture {
-                        onSet?(star == value ? nil : star)
-                    }
-            }
-        }
-    }
-}
-
-/// A base's mark: the emoji or the Apple symbol chosen for it, a symbol in
-/// gray as a vault's, or a database until one is chosen, as on the Mac.
-struct BaseIcon: View {
-    /// The icon's text in `base.json`.
-    var icon: String?
-    var size: CGFloat = 15
-
-    var body: some View {
-        switch IconChoice(icon) ?? .baseDefault {
-        case .emoji(let emoji):
-            Text(emoji)
-                .font(.system(size: size))
-                .fixedSize()
-        case .symbol(let name):
-            Image(systemName: name)
-                .font(.system(size: size * 0.95))
-                .foregroundStyle(Theme.secondaryText)
-                .fixedSize()
-        }
-    }
-}

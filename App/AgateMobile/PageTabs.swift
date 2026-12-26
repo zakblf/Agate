@@ -206,12 +206,17 @@ extension MobileModel {
     }
 
     /// The page in front.
-    private var pageView: UIView? {
+    private var pageView: UIView? { fromNavigation { $0.view } }
+
+    /// The last page open in it, without those under it.
+    var topPage: UIView? { fromNavigation { $0.topViewController?.view } }
+
+    private func fromNavigation(_ view: (UINavigationController) -> UIView?) -> UIView? {
         func navigation(in controller: UIViewController) -> UINavigationController? {
             controller as? UINavigationController ?? controller.children.lazy.compactMap(navigation).first
         }
         guard let root = AppAppearance.windows.first(where: \.isKeyWindow)?.rootViewController,
-              let view = navigation(in: root)?.view, view.bounds.width > 0 else { return nil }
+              let view = navigation(in: root).flatMap(view), view.bounds.width > 0 else { return nil }
         return view
     }
 
