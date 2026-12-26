@@ -2983,46 +2983,6 @@
         }
       }
     },
-    "A web link stays a link. A file from this Mac is copied into the base, so your iPhone sees it too." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Weblink bleibt ein Link. Eine Datei von diesem Mac wird in die Base kopiert, damit dein iPhone sie auch sieht."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un enlace web sigue siendo un enlace. Un archivo de este Mac se copia en la base, para que tu iPhone también lo vea."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un lien web reste un lien. Un fichier de ce Mac est copié dans la base, pour que votre iPhone le voie aussi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Webリンクはリンクのままです。このMacのファイルはベースにコピーされるので、iPhoneでも見られます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um link da web continua sendo um link. Um arquivo deste Mac é copiado para a base, para que o seu iPhone também o veja."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "网页链接仍然是链接。来自这台Mac的文件会被拷贝到数据库中，这样你的iPhone也能看到。"
-          }
-        }
-      }
-    },
     "Aa" : {
       "localizations" : {
         "de" : {

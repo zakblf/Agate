@@ -7,8 +7,8 @@ import VaultKit
 // title on one of fifteen shapes. Its icon and name under it.
 
 /// Every base, as folders by name, a star on the favorites. The favorites
-/// alone and the collections are tabs above, each in its own order, or a
-/// menu, as Options says and when the tabs are wider than the page.
+/// alone and the collections, each in its own order, are picked beside the
+/// title: on a bar, or in a menu, as Options says.
 struct HomeBases: View {
     @Environment(AppModel.self) private var model
     let folderWidth: CGFloat
@@ -19,29 +19,30 @@ struct HomeBases: View {
         let names = model.categoryNames
         let hasFavorites = !model.favoriteBases.isEmpty
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text("Bases")
-                    .font(Theme.title)
-                    .accessibilityAddTraits(.isHeader)
-                Text("\(bases.count)")
-                    .font(Theme.body.monospacedDigit())
-                    .foregroundStyle(Theme.secondaryText)
-                    .contentTransition(.numericText())
-            }
-            if hasFavorites || !names.isEmpty {
-                let tabs = tabs(names, hasFavorites: hasFavorites)
-                Group {
-                    if model.homePrefs.collectionTabs == .menu {
-                        menu(tabs)
-                    } else {
-                        ViewThatFits(in: .horizontal) {
-                            CapsulePicker(tabs, selection: $filter, menu: menu(of:)) { $0.title }
+            HStack(spacing: 16) {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text("Bases")
+                        .font(Theme.title)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("\(bases.count)")
+                        .font(Theme.body.monospacedDigit())
+                        .foregroundStyle(Theme.secondaryText)
+                        .contentTransition(.numericText())
+                }
+                .fixedSize()
+                if hasFavorites || !names.isEmpty {
+                    let tabs = tabs(names, hasFavorites: hasFavorites)
+                    Group {
+                        if model.homePrefs.collectionTabs == .menu {
                             menu(tabs)
+                        } else {
+                            CollectionBar(tabs: tabs, filter: $filter)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .padding(.top, 10)
             }
+            .frame(minHeight: CollectionBar.height)
             if model.homeBases(.all).isEmpty {
                 // Not said while the vault is still being read.
                 if !model.isIndexing {
@@ -63,7 +64,7 @@ struct HomeBases: View {
                             .transition(.opacity)
                     }
                 }
-                .padding(.top, 20)
+                .padding(.top, 16)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,15 +94,131 @@ struct HomeBases: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
-            menu(of: filter)
+            if case .collection(let name) = filter { CategoryMenu(name: name) }
         }
         .accessibilityLabel("Collections")
         .accessibilityValue(filter.title)
     }
+}
 
-    /// A collection's tab has its menu, as its title in the sidebar.
-    private func menu(of filter: HomeFilter) -> CategoryMenu? {
-        if case .collection(let name) = filter { CategoryMenu(name: name) } else { nil }
+/// The collections on the same bar of glass as a base's views: the chosen
+/// one on a lighter capsule that slides to the next. Those that don't fit
+/// leave from the end, but the chosen one, for a menu after the others.
+private struct CollectionBar: View {
+    @Environment(AppModel.self) private var model
+    let tabs: [HomeFilter]
+    @Binding var filter: HomeFilter
+    /// The width there is, once laid out.
+    @State private var room: CGFloat?
+    @Namespace private var namespace
+
+    private static let inset = TabsToolbarView.inset
+    private static let gap = ViewsToolbarView.gap
+    static let height = TabsToolbarView.tabHeight + inset * 2
+
+    var body: some View {
+        // Takes the row's room, whatever the bar takes of it.
+        Color.clear
+            .frame(height: Self.height)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { room = $0 }
+            .overlay(alignment: .trailing) {
+                if let room { bar(shown(in: room)) }
+            }
+    }
+
+    private func bar(_ shown: [HomeFilter]) -> some View {
+        HStack(spacing: Self.gap) {
+            ForEach(shown, id: \.self) { tab in
+                CollectionTab(tab: tab, width: Self.width(of: tab), isOn: tab == filter, namespace: namespace) { pick(tab) }
+                    .transition(.opacity)
+            }
+            let others = tabs.filter { !shown.contains($0) }
+            if !others.isEmpty { more(others) }
+        }
+        .padding(Self.inset)
+        .glassEffect(.regular, in: .capsule)
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Collections")
+    }
+
+    private func more(_ others: [HomeFilter]) -> some View {
+        Menu {
+            ForEach(others, id: \.self) { tab in
+                Button(tab.title, systemImage: tab == .favorites ? "star" : "rectangle.stack") { pick(tab) }
+                    .badge(model.homeBases(tab).count)
+            }
+            Divider()
+            Button("New Collection…", systemImage: "plus") { model.sheet = .name(.newCategory) }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(Theme.bodySemibold)
+                .foregroundStyle(Theme.secondaryText)
+                .frame(width: ViewsToolbarView.iconWidth, height: TabsToolbarView.tabHeight)
+                .contentShape(.capsule)
+                .hoverHighlight()
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("More Collections")
+    }
+
+    private func pick(_ tab: HomeFilter) {
+        withAnimation(Theme.motion) { filter = tab }
+    }
+
+    /// The tabs that fit, in order.
+    private func shown(in room: CGFloat) -> [HomeFilter] {
+        func width(_ tabs: [HomeFilter]) -> CGFloat {
+            tabs.map(Self.width(of:)).reduce(0, +) + CGFloat(max(tabs.count - 1, 0)) * Self.gap + Self.inset * 2
+        }
+        guard width(tabs) > room else { return tabs }
+        let left = room - Self.gap - ViewsToolbarView.iconWidth
+        var shown = tabs
+        while width(shown) > left, let last = shown.lastIndex(where: { $0 != filter }) { shown.remove(at: last) }
+        return shown
+    }
+
+    /// Its name's, cut short as a view's when it is long.
+    private static func width(of tab: HomeFilter) -> CGFloat {
+        let name = CellDrawing.width(of: tab.title, font: CellDrawing.bodySemibold)
+        return min(name.rounded(.up) + 1, ViewsToolbarView.longestName) + 24
+    }
+}
+
+/// A right click gives a collection's menu, as its title in the sidebar.
+private struct CollectionTab: View {
+    let tab: HomeFilter
+    let width: CGFloat
+    let isOn: Bool
+    let namespace: Namespace.ID
+    let pick: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: pick) {
+            Text(tab.title)
+                .font(Theme.bodySemibold)
+                .lineLimit(1)
+                .foregroundStyle(isOn || isHovered ? Color.primary : Theme.secondaryText)
+                .padding(.horizontal, 12)
+                .frame(width: width, height: TabsToolbarView.tabHeight)
+                .background {
+                    if isOn {
+                        ChosenPill().matchedGeometryEffect(id: "chosen", in: namespace)
+                    } else if isHovered {
+                        Capsule().fill(Theme.hover)
+                    }
+                }
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .contextMenu {
+            if case .collection(let name) = tab { CategoryMenu(name: name) }
+        }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

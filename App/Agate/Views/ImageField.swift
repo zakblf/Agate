@@ -100,9 +100,6 @@ struct ImageFieldControl: View {
     let base: URL
     /// An encrypted note's field, which takes links but no image file.
     var isLocked = false
-    /// Whether the field shows as its notes' banner, to turn it on or off;
-    /// nil for no such choice.
-    var isBanner: Binding<Bool>?
     /// Changes when the table asks the cell to start editing.
     var editToken: Int?
     let onChange: (String?) -> Void
@@ -137,7 +134,7 @@ struct ImageFieldControl: View {
         .buttonStyle(.plain)
         .popover(isPresented: $isEditing, arrowEdge: .bottom) {
             ImageValueEditor(
-                value: value, base: base, isLocked: isLocked, isBanner: isBanner, close: { isEditing = false }, onChange: onChange)
+                value: value, base: base, isLocked: isLocked, close: { isEditing = false }, onChange: onChange)
         }
         .onChange(of: editToken) { _, token in if token != nil { isEditing = true } }
         .onDrop(of: [.fileURL, .url, .image], isTargeted: $isTargeted) { providers in
@@ -156,8 +153,6 @@ struct ImageValueEditor: View {
     let value: String?
     let base: URL
     var isLocked = false
-    /// See `ImageFieldControl.isBanner`.
-    var isBanner: Binding<Bool>?
     let close: () -> Void
     let onChange: (String?) -> Void
     @State private var draft = ""
@@ -170,14 +165,6 @@ struct ImageValueEditor: View {
             TextField("Link or path", text: $draft, prompt: Text("https://… or /Users/…/image.jpg"))
                 .textFieldStyle(.gray)
                 .onSubmit(commit)
-            Text("A web link stays a link. A file from this Mac is copied into the base, so your iPhone sees it too.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let isBanner {
-                Toggle("Show as Banner", isOn: isBanner)
-                    .toggleStyle(.box)
-            }
             HStack(spacing: 8) {
                 Button("Choose File…") { choose() }
                 if value != nil {

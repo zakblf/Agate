@@ -219,8 +219,8 @@ extension CapsulePicker where OptionMenu == EmptyView {
     }
 }
 
-/// The menu a `CapsulePicker` with too many options becomes: the chosen
-/// one's name and a chevron on the same gray capsule.
+/// Home's collections as a menu: the chosen one's name and a chevron on a
+/// capsule of glass, as tall as the bar it stands for.
 struct CapsuleMenu<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
@@ -229,17 +229,17 @@ struct CapsuleMenu<Content: View>: View {
         Menu {
             content
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Text(title)
-                    .font(Theme.bodyMedium)
+                    .font(Theme.bodySemibold)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(Theme.fill, in: .capsule)
+            .padding(.horizontal, 16)
+            .frame(height: TabsToolbarView.tabHeight + TabsToolbarView.inset * 2)
+            .glassEffect(.regular, in: .capsule)
             .contentShape(.capsule)
         }
         .menuStyle(.button)

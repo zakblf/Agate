@@ -26,7 +26,7 @@ struct BasePage: View {
                     PageLine(String(localized: "Views"), symbol: "square.stack", value: count(max(config?.views.count ?? 0, 1)), page: .views)
                     viewTabs(config)
                     PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
-                    if config?.hasBannerChoice == true { banner(config) }
+                    if config?.shownPictures.isEmpty == false { banner(config) }
                     PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .templates)
                 }
             }

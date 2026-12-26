@@ -29,12 +29,19 @@ struct BasePage: View {
                             get: { (config?.viewTabs ?? .names) == .names ? .names : .icons },
                             set: { style in model.updateConfig(of: base) { $0.viewTabs = style == .names ? nil : style } })) { $0.title }
                     PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
-                    if config?.hasBannerChoice == true {
+                    if let pictures = config?.shownPictures, !pictures.isEmpty {
                         PickLine(
                             title: String(localized: "Note Banner"), symbol: "photo", values: BannerStyle.allCases,
                             selection: Binding(
                                 get: { config?.bannerStyle ?? .whole },
                                 set: { style in model.updateConfig(of: base) { $0.bannerStyle = style } })) { $0.title }
+                        if pictures.count > 1, config?.bannerField != nil {
+                            FieldPickLine(
+                                title: String(localized: "Banner Image"), symbol: "photo.stack", allowsNone: false, fields: pictures,
+                                selection: Binding(
+                                    get: { config?.bannerField },
+                                    set: { id in model.updateConfig(of: base) { $0.banner = id } }))
+                        }
                     }
                     PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .template)
                 }

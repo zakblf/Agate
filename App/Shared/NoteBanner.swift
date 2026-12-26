@@ -45,8 +45,8 @@ enum BannerStyle: CaseIterable {
 }
 
 extension BaseConfig {
-    /// Whether the base has a picture to show as a banner.
-    var hasBannerChoice: Bool { pictureFields.contains { !$0.isHidden } }
+    /// The pictures its notes can show as a banner.
+    var shownPictures: [FieldDefinition] { pictureFields.filter { !$0.isHidden } }
 
     var bannerStyle: BannerStyle {
         get { bannerField == nil ? .none : bannerFills ? .fills : .whole }

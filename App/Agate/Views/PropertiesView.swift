@@ -25,22 +25,9 @@ struct PropertiesView: View {
             FieldEditor(
                 field: field, value: values[field.id], note: ObjectIdentifier(document),
                 folder: item.url.deletingLastPathComponent(), isLocked: item.isSealedWhole,
-                isBanner: field.type == .image ? isBanner(field.id) : nil,
                 startsEditing: startsEditing
             ) { newValue in
                 document.setProperty(field.id, newValue)
-            }
-        }
-    }
-
-    /// Whether the base's notes show the field as their banner.
-    private func isBanner(_ id: String) -> Binding<Bool>? {
-        guard let base, !item.isSealedWhole else { return nil }
-        return Binding {
-            base.config?.bannerField == id
-        } set: { isOn in
-            model.updateConfig(of: base) { config in
-                if isOn { config.showAsBanner(id) } else { config.banner = BaseConfig.noBanner }
             }
         }
     }
@@ -522,8 +509,6 @@ private struct FieldEditor: View {
     let folder: URL
     /// An encrypted note, whose Image fields take no image file.
     var isLocked = false
-    /// Whether an Image field shows as its notes' banner.
-    var isBanner: Binding<Bool>?
     /// The row was just given back to an empty field: its text takes the
     /// keyboard, or its popover opens.
     var startsEditing = false
@@ -603,7 +588,7 @@ private struct FieldEditor: View {
             .padding(.horizontal, 8)
             .frame(minHeight: 28)
         case .image:
-            ImageFieldControl(value: value?.textValue, base: folder, isLocked: isLocked, isBanner: isBanner) { text in
+            ImageFieldControl(value: value?.textValue, base: folder, isLocked: isLocked) { text in
                 onChange(text.map { .text($0) })
             }
             .id(note)
