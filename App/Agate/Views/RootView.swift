@@ -49,9 +49,7 @@ struct RootView: View {
                 .overlay {
                     if window.isSearchPresented {
                         ZStack(alignment: .top) {
-                            // The page behind, blurred and veiled.
-                            BlurBackdrop(radius: 6, shade: 0.4)
-                                .ignoresSafeArea()
+                            // The page stays as it is behind, as Spotlight's.
                             Color.black.opacity(0.001)
                                 .contentShape(.rect)
                                 .onTapGesture { window.isSearchPresented = false }

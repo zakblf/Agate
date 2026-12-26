@@ -45,7 +45,7 @@ ZONES = [
                    "App/Agate/Views/FieldEditors", "App/Shared/ColumnTotal"],
      "The Table view and its cells."),
     ("mac-cards", ["App/Agate/Views/CardsView", "App/Agate/Views/CardFields", "App/Agate/Views/CardMotion",
-                   "App/Agate/Views/Covers", "App/Agate/Views/KanbanView", "App/Shared/MasonryLayout", "App/Shared/FlowLayout"],
+                   "App/Agate/Views/Covers", "App/Agate/Views/KanbanView", "App/AgateMobile/Views/MasonryLayout", "App/Shared/FlowLayout"],
      "Cards and Kanban views."),
     ("mac-lists", ["App/Agate/Views/NotesView", "App/Agate/Views/ChecklistView", "App/Agate/Views/BaseView"],
      "List and Checklist views, and the page that holds every view."),
