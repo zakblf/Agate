@@ -305,6 +305,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         images.loaded = { [weak self] url in
             self?.imagesLoaded(refits: CoverCache.shared.hasFailed(url) || self?.content?.view.coverFormat == .original)
         }
+        images.webImagesChanged = { [weak self] in self?.imagesLoaded(refits: true) }
     }
 
     // MARK: Updates
@@ -507,14 +508,9 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
 
     // MARK: Cards
 
-    private func coverURL(of item: BaseItem) -> URL? {
-        guard let base, let view = content?.view else { return nil }
-        return CoverSource.url(for: item, field: view.cover, base: base, model: model)
-    }
-
-    /// The note's cover, unless it could not be read.
     private func shownCover(of item: BaseItem) -> URL? {
-        coverURL(of: item).flatMap { CoverCache.shared.hasFailed($0) ? nil : $0 }
+        guard let base, let view = content?.view else { return nil }
+        return CoverSource.shown(for: item, field: view.cover, base: base, model: model)
     }
 
     /// A card with the fields of the view the note has a value for, and

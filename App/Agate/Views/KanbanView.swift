@@ -90,6 +90,7 @@ final class BoardController: NSObject {
             let refits = CoverCache.shared.hasFailed(url) || self?.content?.showsWholeCovers == true
             self?.columns.forEach { refits ? $0.refitRows() : $0.redrawRows() }
         }
+        images.webImagesChanged = { [weak self] in self?.columns.forEach { $0.refitRows() } }
     }
 
     func update(_ content: Content, base: SidebarNode, selectedItemID: String?) {
@@ -166,7 +167,7 @@ final class BoardController: NSObject {
     /// when the view shows covers.
     func layout(of item: BaseItem) -> NoteCard.Layout {
         var cover: CGFloat = 0
-        if let url = coverURL(of: item), !CoverCache.shared.hasFailed(url) {
+        if let url = coverURL(of: item) {
             var aspect = content?.coverAspect ?? ViewConfig.defaultCoverRatio
             if content?.showsWholeCovers == true, let ratio = CoverCache.shared.originalRatio(of: url) { aspect = ratio }
             cover = NoteCard.coverRoom(aspect: aspect, width: cardWidth, compact: true)
@@ -192,7 +193,7 @@ final class BoardController: NSObject {
     /// them.
     func coverURL(of item: BaseItem) -> URL? {
         guard let base, let content, content.cover != nil else { return nil }
-        return CoverSource.url(for: item, field: content.cover, base: base, model: model)
+        return CoverSource.shown(for: item, field: content.cover, base: base, model: model)
     }
 
     /// Gives the notes dropped on a column its value.

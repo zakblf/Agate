@@ -455,10 +455,7 @@ private struct TopHit: View {
     private var coverURL: URL? {
         guard let base = model.base(of: item) else { return nil }
         let field = base.config?.views.first { $0.cover != nil }?.cover
-        guard let url = CoverSource.url(for: item, field: field, base: base, model: model),
-              !CoverCache.shared.hasFailed(url)
-        else { return nil }
-        return url
+        return CoverSource.shown(for: item, field: field, base: base, model: model)
     }
 }
 

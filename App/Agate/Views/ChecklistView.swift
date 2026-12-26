@@ -105,12 +105,9 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         images.loaded = { [weak self] url in
             guard let self else { return }
             // One that failed gives its room back.
-            if CoverCache.shared.hasFailed(url) {
-                self.largeRows = [:]
-                if self.isLarge { self.measureRows() }
-            }
-            self.redrawRows()
+            if CoverCache.shared.hasFailed(url) { self.coversChanged() } else { self.redrawRows() }
         }
+        images.webImagesChanged = { [weak self] in self?.coversChanged() }
     }
 
     // MARK: Updates
@@ -277,6 +274,13 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         measureRows()
     }
 
+    /// Some notes got a picture to show, or lost theirs.
+    private func coversChanged() {
+        largeRows = [:]
+        if isLarge { measureRows() }
+        redrawRows()
+    }
+
     private func measureRows() {
         measuredWidth = table.bounds.width
         guard table.numberOfRows == lines.count, !lines.isEmpty else { return }
@@ -428,15 +432,9 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         }
     }
 
-    /// Where the note's picture is; none for one that could not be read, or
-    /// on the web while web images are off: they would only show an empty
-    /// square.
     private func coverURL(of item: BaseItem) -> URL? {
-        guard let base, let content, let field = content.view.coverField(in: content.config),
-              let url = CoverSource.url(for: item, field: field, base: base, model: model)
-        else { return nil }
-        guard !CoverCache.shared.hasFailed(url) else { return nil }
-        return url.isFileURL || WebImageStore.isEnabled ? url : nil
+        guard let base, let content, let field = content.view.coverField(in: content.config) else { return nil }
+        return CoverSource.shown(for: item, field: field, base: base, model: model)
     }
 
     /// The note's picture on a compact line, once it is decoded.

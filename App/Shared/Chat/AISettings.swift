@@ -109,9 +109,9 @@ final class AISettings {
         efforts = Self.load([ChatModelRef: String].self, "ai.efforts") ?? [:]
         var known = Self.load([String: [ChatModelInfo]].self, "ai.models") ?? [:]
         #if os(macOS)
-        addedApps = Self.load([CLITool].self, "ai.agents") ?? []
+        addedApps = Self.loadApps("ai.agents")
         findsApps = defaults.bool(forKey: "ai.findsApps")
-        foundApps = Self.load([CLITool].self, "ai.foundApps") ?? []
+        foundApps = Self.loadApps("ai.foundApps")
         lastLook = Self.load(Date.self, "ai.lastLook")
         paths = Self.load([String: String].self, "ai.paths") ?? [:]
         known.merge(CLITool.allCases.map { ($0.id, $0.models) }) { said, _ in said }
@@ -376,6 +376,13 @@ final class AISettings {
             defaults.removeObject(forKey: key)
         }
     }
+
+    #if os(macOS)
+    /// Without the apps Agate no longer knows, such as Gemini CLI.
+    private static func loadApps(_ key: String) -> [CLITool] {
+        (load([String].self, key) ?? []).compactMap(CLITool.init(rawValue:))
+    }
+    #endif
 
     private static func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }

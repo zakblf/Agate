@@ -9,7 +9,7 @@ import VaultKit
 enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
     case claudeCode = "claude-code"
     case codex
-    case gemini = "gemini-cli"
+    case antigravity
     case copilot
     case openCode = "opencode"
 
@@ -19,7 +19,7 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .claudeCode: "Claude Code"
         case .codex: "Codex"
-        case .gemini: "Gemini CLI"
+        case .antigravity: "Antigravity"
         case .copilot: "GitHub Copilot"
         case .openCode: "OpenCode"
         }
@@ -29,7 +29,7 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .claudeCode: "claude"
         case .codex: "codex"
-        case .gemini: "gemini"
+        case .antigravity: "agy"
         case .copilot: "copilot"
         case .openCode: "opencode"
         }
@@ -40,7 +40,7 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
     var protocolArguments: [String]? {
         switch self {
         case .claudeCode, .codex: nil
-        case .gemini: ["--acp"]
+        case .antigravity: ["acp"]
         case .copilot: ["--acp", "--stdio"]
         case .openCode: ["acp"]
         }
@@ -51,7 +51,7 @@ enum CLITool: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .claudeCode: "claude"
         case .codex: "codex login"
-        case .gemini: "gemini"
+        case .antigravity: "agy login"
         case .copilot: "copilot login"
         case .openCode: "opencode auth login"
         }
