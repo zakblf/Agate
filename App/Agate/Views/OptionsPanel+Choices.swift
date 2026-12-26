@@ -202,7 +202,7 @@ struct ChoicePage: View {
         case .openNotes:
             ChoiceList(
                 values: [false, true], current: view.open == .full,
-                symbol: { $0 ? "rectangle.inset.filled" : "rectangle.righthalf.inset.filled" }, name: ViewPage.openTitle
+                symbol: { $0 ? "rectangle.inset.filled" : "rectangle.righthalf.inset.filled" }, name: { ViewPage.openTitle($0) }
             ) { full in change { $0.open = full ? .full : nil } }
         case .filterField(let index): filterField(index)
         case .filterCondition(let index): filterCondition(index)
