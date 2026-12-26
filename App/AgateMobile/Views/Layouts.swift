@@ -123,6 +123,9 @@ struct TableLayout: View {
             // The room the bars take, given back to the rows, which go under them.
             .safeAreaPadding(.top, proxy.safeAreaInsets.top)
             .safeAreaPadding(.bottom, proxy.safeAreaInsets.bottom)
+            // Up at its top too, a drag down is this one's, not the columns'.
+            .scrollBounceBehavior(.always, axes: .vertical)
+            .modifier(PullToRefresh())
             .frame(width: width)
             .modifier(IndicatorInSight(slide: slide, hidden: width - viewport))
         }
@@ -325,6 +328,20 @@ private struct IndicatorInSight: ViewModifier {
 
     func body(content: Content) -> some View {
         content.contentMargins(.trailing, min(max(hidden - slide.x, 0), max(hidden, 0)), for: .scrollIndicators)
+    }
+}
+
+/// Gives the page's refresh to the rows' scroll view: set on the table, it
+/// would go to the one of the columns, which has no pulling down.
+private struct PullToRefresh: ViewModifier {
+    @Environment(\.refresh) private var refresh
+
+    func body(content: Content) -> some View {
+        if let refresh {
+            content.refreshable { await refresh() }
+        } else {
+            content
+        }
     }
 }
 
