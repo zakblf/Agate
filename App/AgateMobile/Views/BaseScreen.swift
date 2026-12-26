@@ -1,7 +1,7 @@
 import SwiftUI
 import VaultKit
 
-/// A base: its name and Options in the navigation bar, its views as tabs on
+/// A base: its name and Options on a line at the top, its views as tabs on
 /// one capsule, then the open view, filling the page as on the Mac. As the
 /// notes scroll, the tabs rise to the name's place. Tapping an item opens the
 /// note full screen; the bar's + makes one.
@@ -9,7 +9,6 @@ struct BaseScreen: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
     let baseID: String
-    @State private var pageWidth: CGFloat = 402
     @State private var top = BaseTop()
     @State private var asksWebImages = false
 
@@ -22,8 +21,13 @@ struct BaseScreen: View {
             }
         }
         .background(Theme.page)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
-        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaBar(edge: .top, spacing: 0) {
+            BaseHeader(node: model.node(id: baseID), top: top, showWebImages: offersWebImages ? { asksWebImages = true } : nil)
+        }
+        // The page's own line in place of the system's bar, which keeps
+        // every touch in its band from the tabs that rise there.
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .background(BackSwipe())
         // What turning them on means, before it is done.
         .alert("Show Web Images?", isPresented: $asksWebImages) {
             Button("Show Images") {
@@ -54,10 +58,15 @@ struct BaseScreen: View {
         }
     }
 
+    /// The view's covers are on the web and this iPhone does not load them.
+    private var offersWebImages: Bool {
+        guard WebImagesOffer.shared.isOpen, let node = model.node(id: baseID), model.canOpen(node) else { return false }
+        return model.hasWebCovers(model.currentView(of: node), of: node)
+    }
+
     @ViewBuilder
     private func content(_ node: SidebarNode) -> some View {
         let view = model.currentView(of: node)
-        let offersWebImages = WebImagesOffer.shared.isOpen && model.canOpen(node) && model.hasWebCovers(view, of: node)
         VStack(alignment: .leading, spacing: 0) {
             if model.canOpen(node) {
                 // The tabs float over the view, which scrolls under them,
@@ -74,69 +83,14 @@ struct BaseScreen: View {
                 .onChange(of: view.id) { withAnimation(Theme.motion) { top.rise = 0 } }
                 .safeAreaInset(edge: .top, spacing: 8) {
                     ViewTabs(node: node, selected: view.id)
-                        .padding(.top, 6)
-                        .modifier(RisingTabs(top: top, trailing: trailingWidth(offersWebImages: offersWebImages)))
+                        .padding(.top, BaseTop.gap)
+                        .modifier(RisingTabs(top: top, trailing: BaseTop.button + (offersWebImages ? Theme.buttonSize + Theme.barSpacing : 0)))
                 }
             } else {
                 LockedPlaceholder(message: String(localized: "“\(model.displayName(node))” is locked.")) { await model.unlock(node) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        // The name and Options sit in the bar beside Back, to leave the
-        // page to the view. Everything else about the base is in Options.
-        .toolbar {
-            // On the left, right after Back.
-            ToolbarItem(placement: .topBarLeading) {
-                HStack(spacing: 6) {
-                    BaseIcon(icon: model.baseIcon(node), size: 15)
-                    Text(model.displayName(node))
-                        .font(.headline)
-                        .lineLimit(1)
-                }
-                // The bar gives a leading item hardly any width of its own:
-                // it takes the room left between Back and the buttons on
-                // the right, and truncates past it.
-                .frame(width: titleWidth(offersWebImages: offersWebImages), alignment: .leading)
-                .modifier(LeavingName(top: top))
-                .allowsHitTesting(false)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-            }
-            .sharedBackgroundVisibility(.hidden)
-            // The view's covers are on the web and this iPhone does not
-            // load them: a picture with an orange mark, before Options,
-            // offers to turn them on.
-            // Off by default, as a note from someone else could see when
-            // it is opened.
-            if offersWebImages {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        asksWebImages = true
-                    } label: {
-                        // In a palette, the first style paints the badge,
-                        // the second the picture.
-                        Image(systemName: "photo.badge.exclamationmark")
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(Color.orange, Color.primary)
-                    }
-                    .accessibilityLabel("Show Web Images")
-                }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Options", systemImage: "slider.horizontal.3") { model.options.open(baseID) }
-            }
-        }
-    }
-
-    /// The page's width less the margins, Back, and the buttons on the right
-    /// with their glass.
-    private func titleWidth(offersWebImages: Bool) -> CGFloat {
-        max(60, pageWidth - Theme.margin * 2 - BaseTop.button - 12 - trailingWidth(offersWebImages: offersWebImages) - 12)
-    }
-
-    private func trailingWidth(offersWebImages: Bool) -> CGFloat {
-        BaseTop.button + (offersWebImages ? 64 : 0)
     }
 }
 
@@ -149,10 +103,67 @@ struct BaseScreen: View {
 private final class BaseTop {
     var rise: CGFloat = 0
 
-    /// From the tabs' place to the bar's line.
-    static let climb: CGFloat = 64
-    /// A round button of the bar, and the space beside it.
-    static let button: CGFloat = 52
+    /// Between the header's buttons and the tabs' glass.
+    static let gap: CGFloat = 10
+    /// From the tabs' place to the header's line: the strip's glass is as
+    /// high as a button, with 4 points over it.
+    static let climb: CGFloat = Theme.buttonSize + gap + 4
+    /// A round button of the header, and the space beside it.
+    static let button: CGFloat = Theme.buttonSize + 8
+}
+
+/// Back, the base's name, and Options, where the system's bar would have
+/// them. Everything else about the base is in Options.
+private struct BaseHeader: View {
+    @Environment(MobileModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    /// Nil once the base is gone.
+    let node: SidebarNode?
+    let top: BaseTop
+    /// Offers to load the covers that are on the web.
+    let showWebImages: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: Theme.barSpacing) {
+            RoundButton(systemImage: "chevron.left", label: String(localized: "Back")) { dismiss() }
+            if let node {
+                HStack(spacing: 6) {
+                    BaseIcon(icon: model.baseIcon(node), size: 15)
+                    Text(model.displayName(node))
+                        .font(.headline)
+                        .lineLimit(1)
+                }
+                .modifier(LeavingName(top: top))
+                .allowsHitTesting(false)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: 0)
+            // A picture with an orange mark, before Options, offers to turn
+            // web images on. Off by default, as a note from someone else
+            // could see when it is opened.
+            if let showWebImages {
+                Button(action: showWebImages) {
+                    // In a palette, the first style paints the badge, the
+                    // second the picture.
+                    RoundLabel {
+                        Image(systemName: "photo.badge.exclamationmark")
+                            .font(.system(size: 17, weight: .medium))
+                            .imageScale(.large)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.orange, Color.primary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show Web Images")
+            }
+            if let node {
+                RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) { model.options.open(node.id) }
+            }
+        }
+        .padding(.horizontal, Theme.barMargin)
+        .dynamicTypeSize(...Theme.controlTypeLimit)
+    }
 }
 
 /// Follows the page's scroll, while this base is the page. A board's columns
