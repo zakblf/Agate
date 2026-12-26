@@ -81,8 +81,8 @@ struct FilterEditor: View {
     @ViewBuilder
     private func lines(_ rule: FilterRule, at index: Int) -> some View {
         let field = ViewEngine.field(rule.field, in: base.config)
-        PageLine(String(localized: "Field"), symbol: field.symbol, value: field.name, page: .choice(.filterField(index)))
-        PageLine(String(localized: "Condition"), symbol: "equal", value: rule.op.label, page: .choice(.filterCondition(index)))
+        PageLine(.filterField(index), symbol: field.symbol, value: field.name)
+        PageLine(.filterCondition(index), symbol: "equal", value: rule.op.label)
         if rule.op.needsValue { value(rule, field, at: index) }
         ActionLine(String(localized: "Remove Filter"), symbol: "trash", isDestructive: true) {
             window.editFilters(of: view, model: model) { if index < $0.count { $0.remove(at: index) } }
@@ -97,12 +97,11 @@ struct FilterEditor: View {
         switch field.type {
         case .select where !options.isEmpty, .multiSelect where !options.isEmpty:
             PageLine(
-                title, symbol: "tag", value: text.wrappedValue.isEmpty ? String(localized: "Choose") : text.wrappedValue,
-                page: .choice(.filterValue(index)))
+                .filterValue(index), symbol: "tag",
+                value: text.wrappedValue.isEmpty ? String(localized: "Choose") : text.wrappedValue)
         case .checkbox:
-            SegmentLine(title: title, symbol: "checkmark.square", values: ["true", "false"], selection: Binding(
-                get: { rule.value == "false" ? "false" : "true" }, set: { text.wrappedValue = $0 })
-            ) { $0 == "true" ? String(localized: "Checked") : String(localized: "Unchecked") }
+            PageLine(
+                .filterValue(index), symbol: "checkmark.square", value: FilterRule.checkboxTitle(text.wrappedValue))
         case .date:
             DatePicker(selection: Binding(
                 get: { DateParsing.parse(rule.value ?? "") ?? Date() },

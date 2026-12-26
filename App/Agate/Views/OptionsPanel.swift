@@ -30,7 +30,7 @@ enum OptionsPage: Hashable {
     /// One template of the base, by id.
     case templateEditor(String)
     case icon
-    /// What a line can be, when its choices do not fit on it.
+    /// What a line can be.
     case choice(OptionsChoice)
 
     /// The page's name, at its top.
@@ -323,6 +323,8 @@ private struct OptionsPageContent: View {
                 // One behind a padlock can only be unlocked or put away.
                 BasePage(base: base)
             }
+        } else if case .choice(let choice) = page {
+            HomeChoicePage(choice: choice)
         } else if window.isRecentOpen {
             RecentOptionsPage()
         } else {

@@ -118,8 +118,7 @@ struct FieldPage: View {
                 } label: {
                     Label("Name", systemImage: "textformat")
                 }
-                PageLine(
-                    String(localized: "Type"), symbol: field.type.symbol, value: field.type.label, page: .choice(.fieldType(field.id)))
+                PageLine(.fieldType(field.id), symbol: field.type.symbol, value: field.type.label)
                 if field.type == .rating {
                     LabeledContent {
                         StarCountPicker(count: field.starCount) { count in update { $0.max = count } }

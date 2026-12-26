@@ -16,16 +16,14 @@ struct HomeOptionsPage: View {
                     // Where a group's title starts.
                     .padding(.leading, 10)
                 SegmentPicker(
-                    options: [2, 3], selection: model.homePref(\.folderColumns), isWide: true,
+                    options: [2, 3], selection: model.homePref(\.folderColumns),
                     symbol: { $0 == 2 ? "square.grid.2x2" : "square.grid.3x3" }
                 ) { $0 == 2 ? String(localized: "Large") : String(localized: "Small") }
             }
         } content: {
             if !model.favoriteBases.isEmpty || !model.categoryNames.isEmpty {
                 OptionsSection {
-                    SegmentLine(
-                        title: String(localized: "Show Collections As"), symbol: "rectangle.split.3x1",
-                        values: HomePrefs.collectionTabsStyles, selection: model.homePref(\.collectionTabs)) { $0.title }
+                    PageLine(.homeCollections, symbol: "rectangle.split.3x1", value: model.homePrefs.collectionTabs.title)
                 }
             }
             OptionsSection(title: String(localized: "Recent")) {
@@ -47,7 +45,9 @@ struct RecentOptionsPage: View {
         } content: {
             OptionsSection {
                 RecentSortLine()
-                if layout == .list { RowSizeLine(selection: model.homePref(\.recentRowSize)) }
+                if layout == .list {
+                    PageLine(.recentRowSize, symbol: "rectangle.grid.1x2", value: model.homePrefs.recentRowSize.title)
+                }
             }
             OptionsSection(title: String(localized: "Show")) {
                 Toggle("Base", systemImage: "square.stack", isOn: model.homePref(\.showsBase))
@@ -65,15 +65,13 @@ private struct RecentSortLine: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        SegmentLine(
-            title: String(localized: "Sort By"), symbol: "arrow.up.arrow.down", values: HomePrefs.Sort.allCases,
-            selection: model.homePref(\.sort)) { $0.title }
+        PageLine(.recentSort, symbol: "arrow.up.arrow.down", value: model.homePrefs.sort.title)
     }
 }
 
 extension AppModel {
     /// One of these options, changed in place.
-    fileprivate func homePref<Value>(_ path: WritableKeyPath<HomePrefs, Value>) -> Binding<Value> {
+    func homePref<Value>(_ path: WritableKeyPath<HomePrefs, Value>) -> Binding<Value> {
         Binding(
             get: { self.homePrefs[keyPath: path] },
             set: { value in withAnimation(Theme.motion) { self.homePrefs[keyPath: path] = value } })

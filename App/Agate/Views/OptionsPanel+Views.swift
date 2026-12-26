@@ -59,11 +59,7 @@ struct ViewPage: View {
             }
             OptionsSection {
                 layoutOptions
-                SegmentLine(
-                    title: String(localized: "Open Notes"), symbol: "macwindow", values: [false, true],
-                    selection: Binding(get: { view.open == .full }, set: { full in change { $0.open = full ? .full : nil } }),
-                    picture: { $0 ? "rectangle.inset.filled" : "rectangle.righthalf.inset.filled" }
-                ) { $0 ? String(localized: "Full Page") : String(localized: "Beside the View") }
+                PageLine(.openNotes, symbol: "macwindow", value: Self.openTitle(view.open == .full))
             }
             OptionsSection {
                 ActionLine(String(localized: "Rename View…"), symbol: "pencil") {
@@ -94,6 +90,11 @@ struct ViewPage: View {
         ViewChanger(model: model, baseID: base.id, viewID: view.id).apply(apply)
     }
 
+    /// Where the view's notes open.
+    static func openTitle(_ full: Bool) -> String {
+        full ? String(localized: "Full Page") : String(localized: "Beside the View")
+    }
+
     // MARK: What the layout has
 
     @ViewBuilder
@@ -107,9 +108,7 @@ struct ViewPage: View {
                 get: { view.showsTotals == true },
                 set: { isOn in change { $0.showsTotals = isOn ? true : nil } }))
         case .list, .checklist:
-            RowSizeLine(selection: Binding(
-                get: { view.rowSize ?? .large },
-                set: { size in change { $0.rowSize = size == .large ? nil : size } }))
+            PageLine(.rowSize, symbol: "rectangle.grid.1x2", value: (view.rowSize ?? .large).title)
             choice(.checkbox)
             if view.layout == .checklist {
                 Toggle("Hide Checked", systemImage: "eye.slash", isOn: Binding(
@@ -122,23 +121,10 @@ struct ViewPage: View {
     @ViewBuilder
     private var cards: some View {
         if view.cover != nil {
-            SegmentLine(
-                title: String(localized: "Cover Format"), symbol: "aspectratio", values: CoverFormat.allCases,
-                selection: Binding(get: { view.coverFormat ?? .landscape }, set: { format in
-                    change { view in
-                        view.coverFormat = format
-                        view.coverRatio = nil
-                        view.coverSize = nil
-                    }
-                }), picture: { $0.symbol }
-            ) { format in
-                format == .original ? format.title : "\(format.title) \(format.ratioLabel)"
-            }
+            PageLine(.coverFormat, symbol: "aspectratio", value: (view.coverFormat ?? .landscape).title)
         }
         if view.isBoard { boardCardSize } else { columns }
-        PageLine(
-            String(localized: "Field Style"), symbol: "list.bullet.rectangle", value: view.shownFieldStyle.title,
-            page: .choice(.fieldStyle))
+        PageLine(.fieldStyle, symbol: "list.bullet.rectangle", value: view.shownFieldStyle.title)
     }
 
     /// How many cards fill the view's width. A pick replaces the card
@@ -176,7 +162,7 @@ struct ViewPage: View {
 
     /// The field one setting of the view uses, picked on its own page.
     private func choice(_ choice: ViewChoice) -> some View {
-        PageLine(choice.title, symbol: choice.symbol, value: choice.value(of: view, in: base.config), page: .choice(.viewField(choice)))
+        PageLine(.viewField(choice), symbol: choice.symbol, value: choice.value(of: view, in: base.config))
     }
 }
 

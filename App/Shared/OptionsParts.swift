@@ -84,6 +84,16 @@ extension CoverFormat {
     }
 }
 
+extension RowSize {
+    /// How much room a List's lines take.
+    var title: String {
+        switch self {
+        case .large: String(localized: "Large")
+        case .compact: String(localized: "Compact")
+        }
+    }
+}
+
 extension FieldStyle {
     /// What the style looks like, under its name in the menu.
     var example: String {
@@ -127,6 +137,11 @@ extension FilterRule {
         let value = (value ?? "").trimmingCharacters(in: .whitespaces)
         guard !value.isEmpty else { return "\(op.label) …" }
         guard field.type == .checkbox else { return "\(op.label) \(value)" }
-        return op.label + " " + (value == "true" ? String(localized: "Checked") : String(localized: "Unchecked"))
+        return op.label + " " + Self.checkboxTitle(value)
+    }
+
+    /// What a checkbox's value is called.
+    static func checkboxTitle(_ value: String) -> String {
+        value == "false" ? String(localized: "Unchecked") : String(localized: "Checked")
     }
 }

@@ -3,8 +3,8 @@ import SwiftUI
 import VaultKit
 
 // The lines of the pages of Options, as the iPhone's: a system form, its
-// groups of lines and macOS's own switches and segments. A line's few
-// choices are side by side on it, more of them on a page of their own.
+// groups of lines and macOS's own switches. What a line can be is on a page
+// of its own.
 
 extension EnvironmentValues {
     /// The height a page of Options has at most, the room under its button.
@@ -129,19 +129,7 @@ struct LayoutPicker: View {
     @Binding var selection: ViewType
 
     var body: some View {
-        SegmentPicker(options: ViewType.layouts, selection: $selection, isWide: true, symbol: { $0.symbol }) { $0.defaultName }
-    }
-}
-
-/// How much room a List's lines take.
-struct RowSizeLine: View {
-    @Binding var selection: RowSize
-
-    var body: some View {
-        SegmentLine(
-            title: String(localized: "Row Size"), symbol: "rectangle.grid.1x2", values: RowSize.allCases,
-            selection: $selection
-        ) { $0 == .large ? String(localized: "Large") : String(localized: "Compact") }
+        SegmentPicker(options: ViewType.layouts, selection: $selection, symbol: { $0.symbol }) { $0.defaultName }
     }
 }
 
@@ -218,13 +206,12 @@ struct ActionLine: View {
     }
 }
 
-/// The system's segmented control: each option by its name, by its symbol,
-/// or, as wide as the page, by both.
+/// The system's segmented control, as wide as the page, each option's
+/// symbol before its name.
 struct SegmentPicker<Value: Hashable>: NSViewRepresentable {
     let options: [Value]
     @Binding var selection: Value
-    var isWide = false
-    var symbol: ((Value) -> String)?
+    let symbol: (Value) -> String
     let title: (Value) -> String
 
     func makeNSView(context: Context) -> NSSegmentedControl {
@@ -236,8 +223,13 @@ struct SegmentPicker<Value: Hashable>: NSViewRepresentable {
         if #available(macOS 27, *) { control.role = .tabs }
         #endif
         control.borderShape = .capsule
-        control.controlSize = isWide ? .large : .regular
-        control.segmentDistribution = isWide ? .fillEqually : .fit
+        control.controlSize = .large
+        control.segmentDistribution = .fillEqually
+        control.segmentCount = options.count
+        for (index, option) in options.enumerated() {
+            control.setLabel(title(option), forSegment: index)
+            control.setImage(NSImage(systemSymbolName: symbol(option), accessibilityDescription: nil), forSegment: index)
+        }
         control.target = context.coordinator
         control.action = #selector(Coordinator.changed)
         return control
@@ -245,26 +237,13 @@ struct SegmentPicker<Value: Hashable>: NSViewRepresentable {
 
     func updateNSView(_ control: NSSegmentedControl, context: Context) {
         context.coordinator.picker = self
-        if control.segmentCount != options.count { control.segmentCount = options.count }
-        for (index, option) in options.enumerated() {
-            let name = title(option)
-            // Set again, even to the same, the control would be laid out anew.
-            if let symbol {
-                if control.image(forSegment: index)?.accessibilityDescription != name {
-                    control.setImage(NSImage(systemSymbolName: symbol(option), accessibilityDescription: name), forSegment: index)
-                }
-                if !isWide, control.toolTip(forSegment: index) != name { control.setToolTip(name, forSegment: index) }
-            }
-            let label = symbol == nil || isWide ? name : ""
-            if control.label(forSegment: index) != label { control.setLabel(label, forSegment: index) }
-        }
         let chosen = options.firstIndex(of: selection) ?? -1
         if control.selectedSegment != chosen { control.selectedSegment = chosen }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
         let ideal = nsView.intrinsicContentSize
-        return CGSize(width: isWide ? proposal.width ?? ideal.width : ideal.width, height: ideal.height)
+        return CGSize(width: proposal.width ?? ideal.width, height: ideal.height)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -282,27 +261,9 @@ struct SegmentPicker<Value: Hashable>: NSViewRepresentable {
     }
 }
 
-/// A line whose few choices are all on it, side by side, by their names or,
-/// when these are too long, by their symbols.
-struct SegmentLine<Value: Hashable>: View {
-    let title: String
-    let symbol: String
-    let values: [Value]
-    @Binding var selection: Value
-    var picture: ((Value) -> String)?
-    let name: (Value) -> String
-
-    var body: some View {
-        LabeledContent {
-            SegmentPicker(options: values, selection: $selection, symbol: picture, title: name)
-                .accessibilityLabel(title)
-        } label: {
-            Label(title, systemImage: symbol)
-        }
-    }
-}
-
-/// A line whose choice is a number, one more or one less at a click.
+/// A line whose choice is a number, between an arrow for one less and an
+/// arrow for one more. The system's stepper has its arrows one over the
+/// other only.
 struct StepLine: View {
     let title: String
     let symbol: String
@@ -311,16 +272,43 @@ struct StepLine: View {
 
     var body: some View {
         LabeledContent {
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
+                arrow("chevron.left", String(localized: "Fewer"), to: selection - 1)
                 Text("\(selection)")
                     .monospacedDigit()
                     .foregroundStyle(Theme.secondaryText)
-                Stepper(title, value: $selection, in: range)
-                    .labelsHidden()
+                    // As wide with two digits, so the arrows stay in place.
+                    .frame(width: 24)
+                arrow("chevron.right", String(localized: "More"), to: selection + 1)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+            .controlSize(.small)
+            .buttonRepeatBehavior(.enabled)
+            .accessibilityElement()
+            .accessibilityLabel(title)
+            .accessibilityValue("\(selection)")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: set(selection + 1)
+                case .decrement: set(selection - 1)
+                @unknown default: break
+                }
             }
         } label: {
             Label(title, systemImage: symbol)
         }
+    }
+
+    private func arrow(_ symbol: String, _ name: String, to value: Int) -> some View {
+        Button(name, systemImage: symbol) { set(value) }
+            .labelStyle(.iconOnly)
+            .disabled(!range.contains(value))
+            .help(name)
+    }
+
+    private func set(_ value: Int) {
+        if range.contains(value) { selection = value }
     }
 }
 

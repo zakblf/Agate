@@ -21,22 +21,15 @@ struct BasePage: View {
                 }
                 OptionsSection {
                     PageLine(String(localized: "Views"), symbol: "square.stack", value: count(max(config?.views.count ?? 0, 1)), page: .views)
-                    // An iPhone can show them in a menu too; here, that is
-                    // their icons.
-                    SegmentLine(
-                        title: String(localized: "Show Views As"), symbol: "rectangle.split.3x1", values: [ViewTabsStyle.names, .icons],
-                        selection: Binding(
-                            get: { (config?.viewTabs ?? .names) == .names ? .names : .icons },
-                            set: { style in model.updateConfig(of: base) { $0.viewTabs = style == .names ? nil : style } })) { $0.title }
+                    PageLine(
+                        .viewTabs, symbol: "rectangle.split.3x1",
+                        value: ((config?.viewTabs ?? .names) == .names ? ViewTabsStyle.names : .icons).title)
                     PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
                     if let pictures = config?.shownPictures, !pictures.isEmpty {
-                        PageLine(
-                            String(localized: "Note Banner"), symbol: "photo", value: (config?.bannerStyle ?? .whole).title,
-                            page: .choice(.bannerStyle))
+                        PageLine(.bannerStyle, symbol: "photo", value: (config?.bannerStyle ?? .whole).title)
                         if pictures.count > 1, let field = config?.bannerField {
                             PageLine(
-                                String(localized: "Banner Image"), symbol: "photo.stack",
-                                value: pictures.first { $0.id == field }?.name, page: .choice(.bannerImage))
+                                .bannerImage, symbol: "photo.stack", value: ViewEngine.field(field, in: config).name)
                         }
                     }
                     PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .template)
@@ -49,8 +42,7 @@ struct BasePage: View {
                     }
                     PageLine(title: String(localized: "Icon"), page: .icon) { BaseIcon(base: base, size: 14) }
                     PageLine(
-                        String(localized: "Collection"), symbol: "rectangle.stack",
-                        value: model.category(of: base) ?? String(localized: "None"), page: .choice(.collection))
+                        .collection, symbol: "rectangle.stack", value: model.category(of: base) ?? String(localized: "None"))
                     lock
                     ActionLine(String(localized: "Show in Finder"), symbol: "folder") {
                         close { model.revealInFinder(base.url) }
