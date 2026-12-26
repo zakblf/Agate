@@ -60,8 +60,6 @@ struct TableLayout: View {
     var source: ((BaseItem) -> NoteSource?)?
 
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
-    /// The page's width, which a table of few columns fills.
-    @State private var viewport: CGFloat = 0
     @State private var slide = TableSlide()
 
     // Rows and columns grow with the text size picked in iOS, up to
@@ -75,16 +73,22 @@ struct TableLayout: View {
     private var titleColumn: CGFloat { min(182 * scale, 240) }
 
     var body: some View {
+        GeometryReader { proxy in table(in: proxy) }
+    }
+
+    private func table(in proxy: GeometryProxy) -> some View {
+        let viewport = proxy.size.width
         let fields = ShownFields.fields(for: view, config: config)
         let columns = fields.reduce(source == nil ? 0 : Self.baseWidth) { $0 + Self.width(of: $1) } * scale
         let picture = view.coverField(in: config)
+        // A table of few columns fills the page.
         let width = max(titleColumn + columns, viewport)
         // One scroll view for each way, as a page of the App Store with its
         // rows: the system gives each drag to one of them. In a single one
         // going both ways, a slanted drag slid the columns, and one it held
         // back seemed not to answer. The one that goes down is inside, for
         // its rows to be made as they come.
-        ScrollView(.horizontal) {
+        return ScrollView(.horizontal) {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     headerRow(fields: fields, width: width)
@@ -116,6 +120,9 @@ struct TableLayout: View {
                 }
                 .padding(.bottom, 12)
             }
+            // The room the bars take, given back to the rows, which go under them.
+            .safeAreaPadding(.top, proxy.safeAreaInsets.top)
+            .safeAreaPadding(.bottom, proxy.safeAreaInsets.bottom)
             .frame(width: width)
             .modifier(IndicatorInSight(slide: slide, hidden: width - viewport))
         }
@@ -123,7 +130,8 @@ struct TableLayout: View {
         // A table as wide as the page doesn't move sideways.
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { slide.x = $1 }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }
+        // The keyboard's room too, which the rows are given with the bars'.
+        .ignoresSafeArea(edges: .vertical)
     }
 
     private func headerRow(fields: [FieldDefinition], width: CGFloat) -> some View {
