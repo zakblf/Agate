@@ -167,21 +167,35 @@ struct NoteSource: Equatable {
     var date: String?
 }
 
-/// The base after its icon, then the date.
+/// The base after its icon, then the date, which a card too narrow for both
+/// leaves out.
 struct SourceLine: View {
     let source: NoteSource
 
     var body: some View {
-        HStack(spacing: 4) {
-            if let base = source.base {
-                BaseIcon(icon: source.icon, size: 11)
-                Text(base).lineLimit(1)
+        Group {
+            if let base = source.base, let date = source.date {
+                ViewThatFits(in: .horizontal) {
+                    line(base, date)
+                    line(base, nil)
+                }
+            } else {
+                line(source.base, source.date)
             }
-            if source.base != nil, source.date != nil { Text(verbatim: "·") }
-            if let date = source.date { Text(date).lineLimit(1).layoutPriority(1) }
         }
         .foregroundStyle(Theme.secondaryText)
         .accessibilityElement(children: .combine)
+    }
+
+    private func line(_ base: String?, _ date: String?) -> some View {
+        HStack(spacing: 4) {
+            if let base {
+                BaseIcon(icon: source.icon, size: 11)
+                Text(base).lineLimit(1)
+            }
+            if base != nil, date != nil { Text(verbatim: "·") }
+            if let date { Text(date).lineLimit(1) }
+        }
     }
 }
 

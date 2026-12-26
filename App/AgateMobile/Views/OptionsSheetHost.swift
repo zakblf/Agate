@@ -11,8 +11,10 @@ extension View {
 
 private struct OptionsSheetHost: ViewModifier {
     @Environment(MobileModel.self) private var model
-    /// Home's few lines, no taller than they need, to see the page follow.
+    /// Home's and Recent's few lines, no taller than they need, to see the
+    /// page follow.
     @ScaledMetric private var homeHeight: CGFloat = 316
+    @ScaledMetric private var recentHeight: CGFloat = 476
 
     func body(content: Content) -> some View {
         @Bindable var options = model.options
@@ -44,7 +46,11 @@ private struct OptionsSheetHost: ViewModifier {
     }
 
     private func detents(of subject: OptionsSheet.Subject) -> Set<PresentationDetent> {
-        if case .home = subject { [.height(homeHeight)] } else { [.medium, .large] }
+        switch subject {
+        case .base: [.medium, .large]
+        case .home: [.height(homeHeight)]
+        case .recent: [.height(recentHeight)]
+        }
     }
 }
 
