@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VaultKit
 
@@ -216,52 +217,87 @@ struct ActionLine: View {
     }
 }
 
-/// A value in gray that opens a menu, two small arrows after it as light
-/// as the chevron of a line that opens a page: the system's own menu,
-/// without the gray disc a form's pop-up button draws around its arrows.
+/// A value in gray that opens the system's menu under it.
 struct ValueMenu<Items: View>: View {
     let value: String
     @ViewBuilder let items: Items
+    @State private var place = MenuPlace()
 
     var body: some View {
-        Menu {
-            items
-                .pickerStyle(.inline)
-                .labelsHidden()
-        } label: {
-            HStack(spacing: 5) {
-                Text(value)
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(Theme.glyph)
-                    .imageScale(.small)
-                    .foregroundStyle(Theme.tertiaryText)
-            }
-            .contentShape(.rect)
+        Button { place.open(items) } label: {
+            MenuValue(value: value, place: place)
+                .contentShape(.rect)
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.hidden)
     }
 }
 
-/// A line whose value is in a `ValueMenu`.
+/// A line that opens a menu under its value, wherever it is clicked.
 struct ValueLine<Items: View>: View {
     let title: String
     let symbol: String
     let value: String
     @ViewBuilder let items: Items
+    @State private var place = MenuPlace()
 
     var body: some View {
-        LabeledContent {
-            ValueMenu(value: value) { items }
-        } label: {
-            Label(title, systemImage: symbol)
+        Button { place.open(items) } label: {
+            LabeledContent {
+                MenuValue(value: value, place: place)
+            } label: {
+                Label(title, systemImage: symbol)
+            }
+            .contentShape(.rect)
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
     }
+}
+
+/// What a menu is set to, and two small arrows as light as the chevron of
+/// a line that opens a page, without the gray disc a form's pop-up button
+/// draws around its own.
+private struct MenuValue: View {
+    let value: String
+    let place: MenuPlace
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(value)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(Theme.glyph)
+                .imageScale(.small)
+                .foregroundStyle(Theme.tertiaryText)
+        }
+        .background(MenuPlaceView(place: place))
+    }
+}
+
+/// Where a line's menu opens: its items are SwiftUI's, the menu AppKit's,
+/// opened by a button, so the whole line answers a click.
+@MainActor
+private final class MenuPlace {
+    weak var view: NSView?
+
+    func open(_ items: some View) {
+        guard let view else { return }
+        NSHostingMenu(rootView: items.pickerStyle(.inline).labelsHidden())
+            .popUp(positioning: nil, at: NSPoint(x: -8, y: -5), in: view)
+    }
+}
+
+private struct MenuPlaceView: NSViewRepresentable {
+    let place: MenuPlace
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        place.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { place.view = view }
 }
 
 /// A line whose choices are in a menu, the one made on the right.

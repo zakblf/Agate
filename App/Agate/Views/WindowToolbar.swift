@@ -602,8 +602,6 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         let content = OptionsController(model: model, window: windowModel, room: room)
         let popover = NSPopover()
         popover.behavior = .transient
-        // Its surface goes into its arrow.
-        popover.hasFullSizeContent = true
         popover.contentViewController = content
         popover.delegate = self
         optionsPopover = popover

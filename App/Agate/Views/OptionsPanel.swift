@@ -108,15 +108,9 @@ final class OptionsController: NSViewController {
     required init?(coder: NSCoder) { fatalError() }
 
     override func loadView() {
-        let surface = OptionsSurface(frame: NSRect(x: 0, y: 0, width: OptionsPanel.width, height: 100))
-        surface.clipsToBounds = true
-        // Over covers, the bubble's glass alone lets too much through to
-        // read its lines. It goes into the arrow too.
-        let color = NSHostingView(rootView: Theme.page.opacity(0.8).ignoresSafeArea())
-        color.frame = surface.bounds
-        color.autoresizingMask = [.width, .height]
-        surface.addSubview(color)
-        view = surface
+        // Nothing behind the pages but the system's own bubble.
+        view = OptionsSurface(frame: NSRect(x: 0, y: 0, width: OptionsPanel.width, height: 100))
+        view.clipsToBounds = true
     }
 
     override func viewDidLoad() {
@@ -148,8 +142,7 @@ final class OptionsController: NSViewController {
             resized: { [weak self] height in self?.resized(page, to: height) }))
         // Its ideal height, whatever the bubble's.
         next.sizingOptions = .intrinsicContentSize
-        // It is put under the arrow already: the room the arrow takes is
-        // not left again at its top, nor taken from its bottom.
+        // The bubble's content is all the page's.
         next.safeAreaRegions = []
         pages[page] = next
         let leaving = shown?.controller
@@ -157,8 +150,10 @@ final class OptionsController: NSViewController {
         addChild(next)
         view.addSubview(next.view)
         heights[page] = next.view.intrinsicContentSize.height
-        fitBubble()
-        guard let leaving, view.window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        let slides = leaving != nil && view.window != nil
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        fitBubble(sliding: slides)
+        guard let leaving, slides else {
             if let leaving { remove(leaving) }
             placeShown()
             return
@@ -198,17 +193,49 @@ final class OptionsController: NSViewController {
         if !isSliding { placeShown() }
     }
 
-    private func fitBubble() {
-        // The page and, above it, the arrow's room, which the bubble's
-        // size counts with its full-size content.
-        let size = NSSize(width: OptionsPanel.width, height: shownFrame.height + view.safeAreaInsets.top)
+    /// The bubble's height on its way to another page's: the popover
+    /// takes a new size at once, so it is given one at each step.
+    private var growth: Timer?
+
+    private func fitBubble(sliding: Bool = false) {
+        let from = preferredContentSize.height
+        guard sliding, from > 0 else {
+            if growth == nil { setHeight(shownFrame.height) }
+            return
+        }
+        growth?.invalidate()
+        let start = Date()
+        let timer = Timer(timeInterval: 1 / 120, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let time = min(1, Date().timeIntervalSince(start) / Self.slideDuration)
+                self.setHeight(from + (self.shownFrame.height - from) * Theme.slideCurve.value(at: time))
+                if time == 1 { self.stopGrowth() }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        growth = timer
+    }
+
+    private func setHeight(_ height: CGFloat) {
+        let size = NSSize(width: OptionsPanel.width, height: height.rounded(.up))
         if preferredContentSize != size { preferredContentSize = size }
     }
 
-    /// The page in the bubble, under its arrow.
+    private func stopGrowth() {
+        growth?.invalidate()
+        growth = nil
+    }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        stopGrowth()
+    }
+
+    /// The page in the bubble.
     private var shownFrame: NSRect {
         let height = shown.flatMap { heights[$0.page] } ?? 100
-        return NSRect(x: 0, y: view.safeAreaInsets.top, width: OptionsPanel.width, height: height)
+        return NSRect(x: 0, y: 0, width: OptionsPanel.width, height: height)
     }
 
     private func placeShown() {
