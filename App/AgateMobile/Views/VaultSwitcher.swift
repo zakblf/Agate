@@ -50,8 +50,8 @@ struct VaultSwitcher: View {
         .accessibilityLabel(Text(verbatim: String(localized: "Vault: \(model.vaultName)")))
         .accessibilityHint("Switch to another vault, or make or open one, or open Settings")
         .folderPicker(for: $picking, picked: picked)
-        .nameCapsule(
-            String(localized: "Name Your Vault"), isPresented: $showsNamePrompt, name: $newName, placeholder: String(localized: "Vault Name"),
+        .nameBar(
+            String(localized: "Name Your Vault"), isPresented: $showsNamePrompt, name: $newName,
             action: String(localized: "Create"), message: VaultPlace.message(for: parentFolder)
         ) {
             guard let parentFolder else { return }
@@ -72,7 +72,7 @@ struct VaultSwitcher: View {
         case .newVaultParent:
             parentFolder = url
             newName = ""
-            // The name's capsule opens once the Files browser is gone.
+            // The name's bar opens once the Files browser is gone.
             Task {
                 try? await Task.sleep(for: .milliseconds(500))
                 showsNamePrompt = true

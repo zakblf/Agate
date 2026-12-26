@@ -71,6 +71,8 @@ final class MobileModel {
         didSet { VaultList.save(vaults) }
     }
     var currentVaultID: UUID?
+    /// The base opened last, in whichever vault.
+    var lastOpened = ShareSettings.lastOpened
     /// The chat, and the vault's chats.
     let chat = ChatSession()
     private(set) var chats: ChatLibrary?

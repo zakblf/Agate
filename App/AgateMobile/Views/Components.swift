@@ -106,6 +106,8 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
     let selection: ID
     /// From the screen's edges.
     var inset: CGFloat = Theme.margin
+    /// Only the open one says its name, as the Mac's views.
+    var namesOpenOnly = false
     let pick: (ID) -> Void
     /// A tab as its page needs it: held, dragged, or with a menu.
     @ViewBuilder let tab: (ID, CapsuleTab) -> Tab
@@ -120,7 +122,8 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
                 HStack(spacing: 0) {
                     ForEach(items) { item in
                         tab(item.id, CapsuleTab(
-                            title: item.title, icon: item.icon, isSelected: item.id == selection, namespace: namespace
+                            title: item.title, icon: item.icon, isSelected: item.id == selection,
+                            showsTitle: !namesOpenOnly || item.id == selection || item.icon == nil, namespace: namespace
                         ) {
                             // The spring the Mac's views move on.
                             withAnimation(Theme.motion) { pick(item.id) }
@@ -130,7 +133,10 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
                     accessory
                 }
                 .padding(4)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { natural = $0 }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                    // The glass follows the name that opens.
+                    withAnimation(natural == .infinity ? nil : Theme.motion) { natural = width }
+                }
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             // Under a page's top, the page blurs there, not its tabs.
@@ -166,6 +172,7 @@ struct CapsuleTab: View {
     let title: String
     let icon: IconChoice?
     let isSelected: Bool
+    var showsTitle = true
     /// Where the lighter capsule slides between the tabs.
     let namespace: Namespace.ID
     let action: () -> Void
@@ -177,9 +184,13 @@ struct CapsuleTab: View {
                     IconGlyph(icon: icon)
                         .font(.caption.weight(.medium))
                 }
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
+                if showsTitle {
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .transition(.opacity.animation(Theme.quick))
+                }
             }
             .foregroundStyle(isSelected ? Color.primary : Theme.secondaryText)
             .padding(.horizontal, 14)
@@ -193,9 +204,11 @@ struct CapsuleTab: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
+
 /// An emoji, or a symbol in the color around it, at the font around it.
 struct IconGlyph: View {
     let icon: IconChoice
@@ -277,36 +290,45 @@ struct PrimaryCapsuleButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: Name capsule
+// MARK: Name bar
 
-/// A name asked over the page, as the Mac's floating windows: the page
-/// blurred behind, the name of what is asked small and gray, then, just
-/// above the keyboard, one glass capsule with the icon
-/// of what is named, if any, the name typed in place and the round arrow
-/// in the accent, gray while the name is empty, and beside it the cross
-/// that closes it. A name to change arrives selected. In place of the
-/// system's alerts with a field.
-struct NameCapsuleModifier<Icon: View>: ViewModifier {
+extension View {
+    /// Asks for a name in the bar the search opens on the keyboard: what is
+    /// asked in gray until one types, the icon of what is named if it has
+    /// one, the cross, then the round arrow in the accent once there is a
+    /// name. A name to change arrives selected. In place of the system's
+    /// alerts with a field. `submit` runs with the name typed, once it isn't
+    /// empty, and the bar closes. `message` is one gray line under the
+    /// field, when where the thing goes isn't obvious.
+    func nameBar<Icon: View>(
+        _ title: String, isPresented: Binding<Bool>, name: Binding<String>, action: String,
+        message: String? = nil, @ViewBuilder icon: @escaping () -> Icon = { EmptyView() },
+        submit: @escaping () -> Void
+    ) -> some View {
+        modifier(NameBarModifier(
+            isPresented: isPresented, title: title, action: action, name: name,
+            message: message, icon: icon, submit: submit))
+    }
+}
+
+private struct NameBarModifier<Icon: View>: ViewModifier {
     @Binding var isPresented: Bool
     let title: String
-    let placeholder: String
-    /// The arrow's name, for VoiceOver: Create, Rename, Add.
+    /// The arrow's name, for VoiceOver: Create, Rename.
     let action: String
     @Binding var name: String
-    /// One gray line under the capsule, when where the thing goes isn't
-    /// obvious.
     let message: String?
     @ViewBuilder let icon: () -> Icon
     let submit: () -> Void
-    /// Follows `isPresented` without the cover's slide: the capsule fades
-    /// in on its own.
+    /// Follows `isPresented` without the cover's slide: the bar comes with
+    /// the keyboard.
     @State private var isShown = false
 
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: $isShown) {
-                NameCapsuleLayer(
-                    title: title, placeholder: placeholder, action: action, name: $name, message: message,
+                NameBar(
+                    title: title, action: action, name: $name, message: message,
                     icon: icon, submit: submit, close: { isPresented = false })
                     .presentationBackground(.clear)
             }
@@ -321,24 +343,9 @@ struct NameCapsuleModifier<Icon: View>: ViewModifier {
     }
 }
 
-extension View {
-    /// Asks for a name in a glass capsule over the page (`NameCapsuleModifier`).
-    /// `submit` runs with the name typed, once it isn't empty, and the
-    /// capsule closes.
-    func nameCapsule<Icon: View>(
-        _ title: String, isPresented: Binding<Bool>, name: Binding<String>, placeholder: String,
-        action: String, message: String? = nil, @ViewBuilder icon: @escaping () -> Icon = { EmptyView() },
-        submit: @escaping () -> Void
-    ) -> some View {
-        modifier(NameCapsuleModifier(
-            isPresented: isPresented, title: title, placeholder: placeholder, action: action, name: name,
-            message: message, icon: icon, submit: submit))
-    }
-}
-
-private struct NameCapsuleLayer<Icon: View>: View {
+private struct NameBar<Icon: View>: View {
+    @Environment(\.colorScheme) private var scheme
     let title: String
-    let placeholder: String
     let action: String
     @Binding var name: String
     let message: String?
@@ -349,50 +356,22 @@ private struct NameCapsuleLayer<Icon: View>: View {
     @State private var isVisible = false
     @FocusState private var isFocused: Bool
 
-    /// The round arrow's size, inside the capsule.
+    /// The round arrow's size, inside the field.
     private static var arrowSize: CGFloat { 34 }
 
     private var isValid: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // The page behind, blurred; a tap on it closes.
-            Rectangle()
-                .fill(.ultraThinMaterial)
+            // The page darkens behind, as behind the chat; a tap on it
+            // closes.
+            Color.black.opacity(scheme == .dark ? 0.4 : 0.2)
                 .ignoresSafeArea()
+                .contentShape(.rect)
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
             VStack(spacing: 8) {
-                Text(title)
-                    .font(Theme.sectionTitle)
-                    .foregroundStyle(Theme.secondaryText)
-                    .accessibilityAddTraits(.isHeader)
-                HStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        icon()
-                        TextField(placeholder, text: $name, selection: $selection)
-                            .font(.body)
-                            .focused($isFocused)
-                            .submitLabel(.done)
-                            .onSubmit(commit)
-                        Button(action: commit) {
-                            Image(systemName: "arrow.right")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(isValid ? Theme.onAccent : .white)
-                                .frame(width: Self.arrowSize, height: Self.arrowSize)
-                                .background(isValid ? Theme.accent : Theme.tertiaryText, in: .circle)
-                                .frame(width: Theme.buttonSize, height: Theme.buttonSize)
-                                .contentShape(.circle)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!isValid)
-                        .accessibilityLabel(action)
-                    }
-                    .padding(.leading, 16)
-                    .frame(minHeight: Theme.buttonSize)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    RoundButton(systemImage: "xmark", label: String(localized: "Cancel"), action: close)
-                }
+                field
                 if let message {
                     Text(message)
                         .font(Theme.small)
@@ -400,8 +379,8 @@ private struct NameCapsuleLayer<Icon: View>: View {
                         .multilineTextAlignment(.center)
                 }
             }
-            .padding(.horizontal, Theme.margin)
-            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            .keyboardBand()
         }
         .opacity(isVisible ? 1 : 0)
         .onAppear {
@@ -414,6 +393,43 @@ private struct NameCapsuleLayer<Icon: View>: View {
             try? await Task.sleep(for: .milliseconds(150))
             if !name.isEmpty { selection = TextSelection(range: name.startIndex..<name.endIndex) }
         }
+        .accessibilityAction(.escape, close)
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            icon()
+            TextField(title, text: $name, selection: $selection)
+                .focused($isFocused)
+                .submitLabel(.done)
+                // As the search's: no row of words over the keyboard.
+                .keyboardType(.webSearch)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.sentences)
+                .onSubmit(commit)
+                .accessibilityLabel(title)
+            HStack(spacing: 0) {
+                BarCross(isEmpty: name.isEmpty, closes: Text("Cancel"), clear: { name = "" }, close: close)
+                if isValid {
+                    Button(action: commit) {
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.onAccent)
+                            .frame(width: Self.arrowSize, height: Self.arrowSize)
+                            .background(Theme.accent, in: .circle)
+                            .frame(width: Theme.buttonSize, height: Theme.buttonSize)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(action)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+        }
+        .barField(isFilled: true)
+        .onTapGesture { isFocused = true }
+        .frame(height: SearchField.height)
+        .animation(Theme.quick, value: isValid)
     }
 
     private func commit() {

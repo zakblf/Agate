@@ -76,11 +76,15 @@ extension MobileModel {
         await reloadSidebar()
     }
 
-    /// The base a note made from Home goes to, as on the Mac: that of the
-    /// note changed last, or the first one. A locked base only when there
-    /// is no other, since its notes can't be moved out of it.
+    /// The base a note made from Home goes to: the one opened last, or that
+    /// of the note changed last, or the first one. A locked base only when
+    /// there is no other, since its notes can't be moved out of it.
     var newNoteBase: SidebarNode? {
         let bases = allBases
+        if let store, let lastOpened, lastOpened.vault == currentVaultID,
+           let base = bases.first(where: { $0.kind == .base && WebSaveImporter.path(ofBase: $0.url, in: store) == lastOpened.base }) {
+            return base
+        }
         let last = recentItems.lazy.compactMap { self.homeBase(of: $0) }.first { $0.kind == .base }
         return last ?? bases.first { $0.kind == .base } ?? bases.first(where: canOpen)
     }
@@ -89,6 +93,7 @@ extension MobileModel {
     /// from the base's page, it takes the values that keep it in the view
     /// shown.
     func newNote(in node: SidebarNode, templateID: String? = nil) async {
+        rememberOpenedBase(node)
         let config = config(of: node) ?? BaseConfig()
         let isShown = router?.path.contains { route in
             if case .base(let id) = route { self.node(id: id)?.id == node.id } else { false }

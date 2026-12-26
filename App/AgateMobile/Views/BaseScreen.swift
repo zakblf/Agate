@@ -243,18 +243,90 @@ private struct BoardRoom: ViewModifier {
     }
 }
 
-/// The base's views as tabs, then a + that adds a view of a layout picked in
-/// its menu, as on the Mac.
+/// How a base shows its views, in every base, picked in Settings ›
+/// Appearance.
+enum ViewBarStyle: String, CaseIterable {
+    /// Tabs with their icons and names; the open one's name alone, as on the
+    /// Mac; or a menu.
+    case names, icons, menu
+
+    static let key = "viewBarStyle"
+
+    var title: String {
+        switch self {
+        case .names: String(localized: "Names")
+        case .icons: String(localized: "Icons")
+        case .menu: String(localized: "Menu")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .names: "textformat"
+        case .icons: "square.grid.2x2"
+        case .menu: "chevron.up.chevron.down"
+        }
+    }
+}
+
+/// The base's views, then a new one of a layout picked in a menu: tabs with
+/// a + after them, or a menu under the open one's name.
 private struct ViewTabs: View {
     @Environment(MobileModel.self) private var model
+    @AppStorage(ViewBarStyle.key) private var style = ViewBarStyle.names
     let node: SidebarNode
     let selected: String
 
     var body: some View {
         let views = model.config(of: node)?.views ?? [.defaultList]
+        if style == .menu {
+            menu(views)
+        } else {
+            tabs(views)
+        }
+    }
+
+    private func menu(_ views: [ViewConfig]) -> some View {
+        let open = views.first { $0.id == selected } ?? views.first ?? .defaultList
+        return Menu {
+            Picker("Views", selection: Binding(get: { selected }, set: { model.selectView($0, in: node) })) {
+                ForEach(views) { IconMenuLabel(title: $0.name, icon: $0.iconChoice) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Menu("New View", systemImage: "plus") { NewViewButtons(node: node) }
+        } label: {
+            HStack(spacing: 6) {
+                IconGlyph(icon: open.iconChoice)
+                    .font(.caption.weight(.medium))
+                Text(open.name)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 16)
+            .frame(height: Theme.buttonSize)
+            .contentShape(.capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Views")
+        .accessibilityValue(open.name)
+        // At the tabs' place.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.margin)
+        .padding(.vertical, 4)
+        .dynamicTypeSize(...Theme.controlTypeLimit)
+    }
+
+    private func tabs(_ views: [ViewConfig]) -> some View {
         TabStrip(
             items: views.map { TabItem(id: $0.id, title: $0.name, icon: $0.iconChoice) },
-            selection: selected, pick: { model.selectView($0, in: node) }
+            selection: selected, namesOpenOnly: style == .icons, pick: { model.selectView($0, in: node) }
         ) { id, tab in
             // Held, its options, as a right click on the Mac.
             tab

@@ -134,15 +134,14 @@ struct BasePrompts: ViewModifier {
     @Environment(MobileModel.self) private var model
     var isOverOptions = false
     @State private var name = ""
-    /// The last thing asked, whose words stay while the capsule fades.
+    /// The last thing asked, whose words stay while the bar goes.
     @State private var asked: BasePrompt?
 
     func body(content: Content) -> some View {
         let words = words
         content
-            .nameCapsule(
-                words.title, isPresented: isAsking(\.asksName), name: $name,
-                placeholder: words.placeholder, action: words.action,
+            .nameBar(
+                words.title, isPresented: isAsking(\.asksName), name: $name, action: words.action,
                 icon: {
                     if case .rename(let id) = asked, let node = model.node(id: id) {
                         BaseIcon(icon: model.baseIcon(node), size: 17)
@@ -201,14 +200,13 @@ struct BasePrompts: ViewModifier {
             }
     }
 
-    private var words: (title: String, placeholder: String, action: String) {
-        let base = String(localized: "Base Name"), collection = String(localized: "Collection Name")
-        return switch model.basePrompt ?? asked {
-        case .newBase: (String(localized: "New Base"), base, String(localized: "Create"))
-        case .newCollection: (String(localized: "New Collection"), collection, String(localized: "Create"))
-        case .renameCollection: (String(localized: "Rename Collection"), collection, String(localized: "Rename"))
-        case .renameView: (String(localized: "Rename View"), String(localized: "View Name"), String(localized: "Rename"))
-        default: (String(localized: "Rename Base"), base, String(localized: "Rename"))
+    private var words: (title: String, action: String) {
+        switch model.basePrompt ?? asked {
+        case .newBase: (String(localized: "New Base"), String(localized: "Create"))
+        case .newCollection: (String(localized: "New Collection"), String(localized: "Create"))
+        case .renameCollection: (String(localized: "Rename Collection"), String(localized: "Rename"))
+        case .renameView: (String(localized: "Rename View"), String(localized: "Rename"))
+        default: (String(localized: "Rename Base"), String(localized: "Rename"))
         }
     }
 

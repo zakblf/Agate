@@ -505,31 +505,63 @@ struct BarField<Before: View, After: View>: View {
                 after
                 // Always there, it has nothing to close until it is used.
                 if isReady || isFocused || !isEmpty {
-                    Button { isEmpty ? close() : clear() } label: {
-                        Image(systemName: isEmpty ? "xmark" : "xmark.circle.fill")
-                            .foregroundStyle(isEmpty ? Theme.secondaryText : Theme.tertiaryText)
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: Theme.buttonSize, height: Theme.buttonSize)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isEmpty ? Text("Close Search") : Text("Clear"))
-                    .transition(.opacity)
+                    BarCross(isEmpty: isEmpty, closes: Text("Close Search"), clear: clear, close: close)
+                        .transition(.opacity)
                 }
             }
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 4)
-        .frame(maxHeight: .infinity)
-        .background(isFilled ? Theme.fill : .clear, in: .capsule)
-        // It stops growing, as the system's search field does.
-        .dynamicTypeSize(...Theme.controlTypeLimit)
-        .contentShape(.capsule)
+        .barField(isFilled: isFilled)
         .onTapGesture { isFocused = true }
         .onAppear { if isReady { isFocused = true } }
         .onChange(of: isFocused) { onFocus(isFocused) }
         .accessibilityAction(.escape, close)
         .animation(Theme.quick, value: isEmpty)
         .animation(Theme.quick, value: isFocused)
+    }
+}
+
+/// ✕ at the end of a field of the bar: it empties it, then closes it.
+struct BarCross: View {
+    let isEmpty: Bool
+    /// What it says for VoiceOver once it closes.
+    let closes: Text
+    let clear: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        Button { isEmpty ? close() : clear() } label: {
+            Image(systemName: isEmpty ? "xmark" : "xmark.circle.fill")
+                .foregroundStyle(isEmpty ? Theme.secondaryText : Theme.tertiaryText)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: Theme.buttonSize, height: Theme.buttonSize)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isEmpty ? closes : Text("Clear"))
+    }
+}
+
+extension View {
+    /// What every field of the bar is drawn on.
+    func barField(isFilled: Bool) -> some View {
+        padding(.leading, 20)
+            .padding(.trailing, 4)
+            .frame(maxHeight: .infinity)
+            .background(isFilled ? Theme.fill : .clear, in: .capsule)
+            // It stops growing, as the system's search field does.
+            .dynamicTypeSize(...Theme.controlTypeLimit)
+            .contentShape(.capsule)
+    }
+
+    /// The band of glass set on the keyboard, under a field away from the
+    /// bar, as the one the bar opens into. It goes on under the keyboard,
+    /// behind its round corners. Off, the field's own capsule of glass.
+    func keyboardBand(isOn: Bool = true) -> some View {
+        padding(.horizontal, isOn ? Dock.bandMargin : 0)
+            .padding(.vertical, isOn ? Dock.bandEdge : 0)
+            .padding(.bottom, isOn ? Dock.bandUnder : 0)
+            .glassEffect(.regular, in: .rect(cornerRadius: isOn ? Dock.bandRadius : SearchField.height / 2, style: .continuous))
+            .padding(.bottom, isOn ? -Dock.bandUnder : 8)
+            .padding(.horizontal, isOn ? 0 : Theme.margin)
     }
 }

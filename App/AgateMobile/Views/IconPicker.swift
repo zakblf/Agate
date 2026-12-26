@@ -10,6 +10,7 @@ struct IconPicker: View {
     let choose: (String) -> Void
     @State private var isEmoji: Bool
     @State private var query = ""
+    @State private var isTyping = false
 
     init(current: String?, choose: @escaping (String) -> Void) {
         self.current = current
@@ -30,8 +31,6 @@ struct IconPicker: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 field
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.vertical, 8)
             }
             .background(Theme.page)
     }
@@ -49,33 +48,24 @@ struct IconPicker: View {
         .scrollDismissesKeyboard(.immediately)
     }
 
+    /// A capsule of glass, then the band on the keyboard, as the search's.
     private var field: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(Theme.secondaryText)
-                .accessibilityHidden(true)
-            TextField(isEmoji ? String(localized: "Search Emoji") : String(localized: "Search Symbols"), text: $query)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .submitLabel(.search)
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Theme.tertiaryText)
-                        .frame(width: Theme.buttonSize, height: Theme.buttonSize)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear")
+        BarField(
+            prompt: isEmoji ? String(localized: "Search Emoji") : String(localized: "Search Symbols"), text: $query,
+            isEmpty: query.isEmpty, isFilled: isTyping, isReady: false,
+            onFocus: { typing in withAnimation(Theme.motion) { isTyping = typing } },
+            clear: { query = "" }, close: { UIApplication.hideKeyboard() }
+        ) {
+            if !isTyping {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Theme.secondaryText)
+                    .accessibilityHidden(true)
             }
+        } after: {
+            EmptyView()
         }
-        .padding(.leading, 14)
-        .padding(.trailing, query.isEmpty ? 14 : 0)
-        .frame(height: Theme.buttonSize)
-        .dynamicTypeSize(...Theme.controlTypeLimit)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .frame(height: SearchField.height)
+        .keyboardBand(isOn: isTyping)
     }
 
     @ViewBuilder

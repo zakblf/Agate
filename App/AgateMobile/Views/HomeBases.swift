@@ -30,23 +30,19 @@ struct HomeBasesTitle: View {
 }
 
 private extension MobileModel {
-    /// The favorites first.
+    /// All of them by name; the favorites and a collection's in the order
+    /// they are given.
     func homeBases(_ filter: HomeFilter) -> [SidebarNode] {
-        let collection: String
         switch filter {
-        case .all: return favoriteBases + allBases.filter { !isFavorite($0) }
-        case .favorites: return favoriteBases
-        case .collection(let name): collection = name
+        case .all: basesByName
+        case .favorites: favoriteBases
+        case .collection(let name): sidebar.first { $0.kind == .category && $0.name == name }?.children ?? []
         }
-        let own = sidebar.first { $0.kind == .category && $0.name == collection }?.children ?? []
-        let ids = Set(own.map(\.id))
-        return favoriteBases.filter { ids.contains($0.id) } + own.filter { !isFavorite($0) }
     }
 }
 
-/// Every base on Home, as folders: the favorites first, with a star, then
-/// the others in their order. The favorites alone and the collections are
-/// tabs above, each with its own.
+/// Every base on Home, as folders by name, a star on the favorites. The
+/// favorites alone and the collections are tabs above, each with its own.
 struct HomeBases: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -143,7 +139,7 @@ struct HomeBases: View {
         // scrolls in, and the scroll would wait for it.
         return RowsLayout(columns: count, spacing: gap, rowSpacing: 20) {
             ForEach(bases) { node in
-                HomeFolder(node: node, width: folder, order: bases, dragged: $dragged)
+                HomeFolder(node: node, width: folder, filter: filter, order: bases.map(\.id), dragged: $dragged)
             }
         }
         .animation(Theme.motion, value: count)
@@ -203,8 +199,9 @@ private struct HomeFolder: View {
     @Environment(Router.self) private var router
     let node: SidebarNode
     let width: CGFloat
+    let filter: HomeFilter
     /// The folders as they stand, to put a dragged one among them.
-    let order: [SidebarNode]
+    let order: [String]
     @Binding var dragged: BaseDrag?
     @State private var isTargeted = false
 
@@ -241,28 +238,20 @@ private struct HomeFolder: View {
             .compactMap { $0 }.joined(separator: ", ")
     }
 
-    /// The folders this one moves among: the favorites, or those of its
-    /// collection. Elsewhere, the move would change more than the order.
-    private var group: [String] {
-        let isFavorite = model.isFavorite(node), collection = model.category(of: node)
-        return order.filter {
-            model.isFavorite($0) == isFavorite && (isFavorite || model.category(of: $0) == collection)
-        }.map(\.id)
-    }
-
+    /// All of them stay by name: only the favorites and a collection's are
+    /// put in another order.
     private func accepts() -> Bool {
-        guard case .base(let id) = dragged, id != node.id else { return false }
-        return group.contains(id)
+        guard filter != .all, case .base(let id) = dragged, id != node.id else { return false }
+        return order.contains(id)
     }
 
     private func place(_ id: String) {
-        let before = group.landing(id, on: node.id)
-        let isFavorite = model.isFavorite(node), collection = model.category(of: node)
+        let before = order.landing(id, on: node.id)
         Task {
-            if isFavorite {
-                await model.placeFavorite(id, before: before)
-            } else {
-                await model.placeBase(id, before: before.flatMap(model.node(id:)), in: collection)
+            switch filter {
+            case .all: break
+            case .favorites: await model.placeFavorite(id, before: before)
+            case .collection(let name): await model.placeBase(id, before: before.flatMap(model.node(id:)), in: name)
             }
         }
     }

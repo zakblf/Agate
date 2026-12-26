@@ -6,11 +6,14 @@ import VaultKit
 // base last opened, which the sheet can propose, and the note it saved
 // and asked Agate to open.
 extension MobileModel {
-    /// Remembers the base just opened, for Settings › Save to Agate ›
-    /// Last Opened in Agate.
+    /// Remembers the base just opened, for the next note made from Home and
+    /// for Settings › Save to Agate › Last Opened in Agate.
     func rememberOpenedBase(_ node: SidebarNode) {
         guard let store, let currentVaultID else { return }
-        ShareSettings.lastOpened = SharePlace(vault: currentVaultID, base: WebSaveImporter.path(ofBase: node.url, in: store))
+        let place = SharePlace(vault: currentVaultID, base: WebSaveImporter.path(ofBase: node.url, in: store))
+        guard place != lastOpened else { return }
+        lastOpened = place
+        ShareSettings.lastOpened = place
     }
 
     /// Opens the note the sheet saved, if it was saved in the last ten

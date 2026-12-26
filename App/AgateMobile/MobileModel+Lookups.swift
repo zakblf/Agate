@@ -104,6 +104,11 @@ extension MobileModel {
         content(of: node)?.groups(view, by: field, config: config(of: node), includeEmptyOptions: includeEmptyOptions) ?? []
     }
 
+    /// Every base by its name, whatever its collection.
+    var basesByName: [SidebarNode] {
+        allBases.sorted { displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending }
+    }
+
     // MARK: Favorites and colors
 
     func isFavorite(_ node: SidebarNode) -> Bool {

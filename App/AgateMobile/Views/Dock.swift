@@ -40,10 +40,10 @@ struct Dock: View {
     /// The search field's band, on the keyboard: what the results leave it.
     /// It goes on under the keyboard, behind its round corners.
     static let bandHeight: CGFloat = SearchField.height + bandEdge * 2
-    private static let bandEdge: CGFloat = 10
-    private static let bandMargin: CGFloat = 12
-    private static let bandRadius: CGFloat = 32
-    private static let bandUnder: CGFloat = 40
+    static let bandEdge: CGFloat = 10
+    static let bandMargin: CGFloat = 12
+    static let bandRadius: CGFloat = 32
+    static let bandUnder: CGFloat = 40
     /// The panel, as a sheet of iOS at half its height.
     static let panelInset: CGFloat = 8
     private static let panelRadius: CGFloat = 40
@@ -342,11 +342,11 @@ private struct NewButton: View {
         }
     }
 
-    /// A note in the base used last, which its line names, nearest the
-    /// finger; and in any other, the favorites first.
+    /// A note in the base opened last, which its line names, nearest the
+    /// finger; and in any other, the favorites first, then by name.
     private var newNotes: [GlassMenuButton.Item] {
         guard let last = model.newNoteBase else { return [] }
-        let bases = model.favoriteBases + model.allBases.filter { !model.isFavorite($0) }
+        let bases = model.favoriteBases + model.basesByName.filter { !model.isFavorite($0) }
         let others = bases.filter { $0.id != last.id && $0.isBase && model.canOpen($0) }
         let new = { (base: SidebarNode) in
             Task { await model.newNote(in: base, templateID: BaseConfig.blankTemplateID) }
