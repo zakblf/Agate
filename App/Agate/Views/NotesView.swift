@@ -485,6 +485,7 @@ final class ScrollEdgeTuner {
         guard let content = window?.contentView else { return }
         func walk(_ view: NSView) {
             view.tuneScrollEdge()
+            (view as? NSScrollView)?.quietScrollers()
             for subview in view.subviews { walk(subview) }
         }
         walk(content)
@@ -517,6 +518,16 @@ extension NSView {
 extension NSScrollView {
     func tuneScrollEdges() {
         for view in subviews { view.tuneScrollEdge() }
+        quietScrollers()
+    }
+
+    /// The system's scrollers, thin and light: at their usual size, they
+    /// are the darkest thing on a page without lines.
+    func quietScrollers() {
+        for scroller in [verticalScroller, horizontalScroller].compactMap({ $0 }) where scroller.controlSize != .small {
+            scroller.controlSize = .small
+            scroller.alphaValue = 0.55
+        }
     }
 }
 

@@ -76,6 +76,7 @@ final class BoardController: NSObject {
         scrollView.hasHorizontalScroller = true
         scrollView.hasVerticalScroller = false
         scrollView.autohidesScrollers = true
+        scrollView.quietScrollers()
         scrollView.drawsBackground = true
         scrollView.backgroundColor = CellDrawing.well
         scrollView.verticalScrollElasticity = .none

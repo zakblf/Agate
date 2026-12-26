@@ -93,6 +93,11 @@ struct MarkdownEditor: NSViewRepresentable {
         scrollView.scrollerStyle = .overlay
         scrollView.drawsBackground = false
         scrollView.autohidesScrollers = true
+        scrollView.quietScrollers()
+        if context.environment.isNotePanel {
+            // Clear of the card's rounded corner, which cut its end.
+            scrollView.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 16, right: 3)
+        }
         return scrollView
     }
 

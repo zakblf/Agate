@@ -42,6 +42,7 @@ struct PlainTextEditor: NSViewRepresentable {
         inserter?.textView = textView
         scrollView.drawsBackground = false
         scrollView.autohidesScrollers = true
+        scrollView.quietScrollers()
         return scrollView
     }
 

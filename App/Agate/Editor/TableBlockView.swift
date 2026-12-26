@@ -29,6 +29,7 @@ final class TableBlockView: NSScrollView {
         hasHorizontalScroller = true
         autohidesScrollers = true
         scrollerStyle = .overlay
+        quietScrollers()
         verticalScrollElasticity = .none
         documentView = grid
     }
