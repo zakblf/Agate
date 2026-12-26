@@ -96,7 +96,7 @@ extension MobileModel {
         let view = isShown ? currentView(of: node) : nil
         let properties = view.map { ViewEngine.newItemProperties(for: $0, config: config) } ?? []
         let title = unusedTitle(config.newNoteTitle(templateID: templateID), in: node)
-        if let path = await createNote(in: node, title: title, properties: properties, templateID: templateID) {
+        if let path = await createNote(in: node, title: title, properties: properties, templateID: templateID, listsLater: true) {
             var document: NoteDocument?
             if let store { document = try? await session?.openDocument(at: store.url(forRelativePath: path)) }
             madeNote = (path, document)
@@ -118,9 +118,12 @@ extension MobileModel {
     }
 
     /// Creates a note in `node` and returns its path. `body` replaces the
-    /// template's text when not empty.
+    /// template's text when not empty. With `listsLater`, its base lists it
+    /// once its page has slid in: a line added to a long list held the page
+    /// back half a second, and moved the list under it.
     func createNote(
-        in node: SidebarNode, title: String, body: String = "", properties: [Property] = [], templateID: String? = nil
+        in node: SidebarNode, title: String, body: String = "", properties: [Property] = [], templateID: String? = nil,
+        listsLater: Bool = false
     ) async -> String? {
         guard let store else { return nil }
         let key = keyring.key(for: node.lock?.key.id)
@@ -153,8 +156,12 @@ extension MobileModel {
             }
             // Only the new note is read, so it opens at once: its base, the
             // other bases' settings and the vault's images did not change.
-            await session?.refresh(file: created)
+            if !listsLater { await session?.refresh(file: created) }
             Task {
+                if listsLater {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    await session?.refresh(file: created)
+                }
                 if content(of: node)?.isLoaded != true { await loadItems(node) }
                 // Home is drawn anew: not while the note's page slides in.
                 try? await Task.sleep(for: .milliseconds(700))

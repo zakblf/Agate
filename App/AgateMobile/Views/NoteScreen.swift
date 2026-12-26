@@ -551,6 +551,7 @@ private struct NoteHeader: View {
     let chooseBase: (SidebarNode) -> Void
     @AppStorage("showsProperties") private var showsProperties = true
     @FocusState private var titleFocused: Bool
+    @State private var made = Date()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -591,7 +592,7 @@ private struct NoteHeader: View {
                 // A note in no base has nothing to fold.
                 BaseRow(path: path, showsProperties: model.isInNoBase(path) ? nil : $showsProperties, choose: chooseBase)
                 if showsProperties {
-                    PropertiesEditor(document: document, config: config, maxHeight: nil, path: path, banner: banner)
+                    PropertiesEditor(document: document, config: config, maxHeight: nil, path: path, banner: banner, made: isNew ? made : nil)
                 }
             }
             .padding(.horizontal, Theme.margin)

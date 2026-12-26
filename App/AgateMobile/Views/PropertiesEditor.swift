@@ -18,6 +18,8 @@ struct PropertiesEditor: View {
     var path: String?
     /// The Image field shown as the note's banner, left out of the rows.
     var banner: String?
+    /// When a new note was made, for its dates until its base lists it.
+    var made: Date?
 
     /// The note as its base lists it, with when it was modified and made.
     private var item: BaseItem? {
@@ -31,7 +33,7 @@ struct PropertiesEditor: View {
         if let path, model.isInNoBase(path) { return [] }
         let config = config ?? BaseConfig()
         return config.noteProperties
-            .filter { $0 != banner && (item != nil || !BaseConfig.noteDates.contains($0)) }
+            .filter { $0 != banner && (item != nil || made != nil || !BaseConfig.noteDates.contains($0)) }
             .map { config.noteField($0) }
     }
 
@@ -76,8 +78,8 @@ struct PropertiesEditor: View {
 
     /// When the note was modified or made, shown and never typed.
     private func dateLabel(_ id: String) -> String? {
-        guard BaseConfig.noteDates.contains(id), let item else { return nil }
-        return (id == "created" ? item.created : item.modified)
+        guard BaseConfig.noteDates.contains(id), let date = (id == "created" ? item?.created : item?.modified) ?? made else { return nil }
+        return date
             .formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
 
