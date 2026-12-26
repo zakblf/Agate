@@ -121,6 +121,9 @@ final class HeaderedPDFView: PDFView {
     func placeHeader(scrollToTop: Bool) {
         guard let header, let scrollView, let document = scrollView.documentView else { return }
         let clip = scrollView.contentView
+        // PDFKit's own scroll view stays opaque on a clear view.
+        let isOpaque = backgroundColor != .clear
+        if scrollView.drawsBackground != isOpaque { scrollView.drawsBackground = isOpaque }
         header.measure(width: clip.frame.width)
         let height = header.height
         if header.view.superview !== scrollView {
