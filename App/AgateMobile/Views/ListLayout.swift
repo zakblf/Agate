@@ -73,7 +73,7 @@ struct ChecklistLayout: View {
         let fields = ShownFields.fields(for: view, config: config).filter { $0.id != picture && $0.id != view.groupBy }
         return ForEach(items) { item in
             row(item, fields: fields, picture: picture)
-                .noteLine(item, isRuled: size == .large && item.id != items.last?.id)
+                .noteLine(item)
         }
     }
 
@@ -129,16 +129,14 @@ extension View {
             .contentMargins(.vertical, 6, for: .scrollContent)
     }
 
-    /// A note's line in a List, what can be done with it under a swipe.
-    func noteLine(_ item: BaseItem, isRuled: Bool) -> some View {
-        overlay(alignment: .bottom) {
-            if isRuled { Rectangle().fill(Theme.border).frame(height: Theme.lineWidth) }
-        }
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 0, leading: Theme.margin, bottom: 0, trailing: Theme.margin))
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            ItemActionButtons(item: item, isSwipe: true)
-        }
+    /// A note's line in a List, nothing but room between two, and what can
+    /// be done with it under a swipe.
+    func noteLine(_ item: BaseItem) -> some View {
+        listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 0, leading: Theme.margin, bottom: 0, trailing: Theme.margin))
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                ItemActionButtons(item: item, isSwipe: true)
+            }
     }
 }

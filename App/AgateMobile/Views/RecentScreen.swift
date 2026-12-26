@@ -77,7 +77,7 @@ private struct RecentNotes: View {
             }
             .buttonStyle(.plain)
             .frame(minHeight: size == .compact ? 68 : Theme.buttonSize)
-            .noteLine(item, isRuled: size == .large && item.id != items.last?.id)
+            .noteLine(item)
         }
         .noteList()
         .animation(Theme.motion, value: items.map(\.id))
