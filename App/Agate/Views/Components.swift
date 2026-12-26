@@ -209,12 +209,12 @@ struct CapsulePicker<Value: Hashable, OptionMenu: View>: View {
 
 extension CapsulePicker where OptionMenu == EmptyView {
     init(
-        _ options: [Value], selection: Binding<Value>, optionWidth: CGFloat? = nil,
+        _ options: [Value], selection: Binding<Value>, optionWidth: CGFloat? = nil, isWide: Bool = false,
         help: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
         title: @escaping (Value) -> String
     ) {
         self.init(
-            options, selection: selection, optionWidth: optionWidth, help: help, symbol: symbol,
+            options, selection: selection, optionWidth: optionWidth, isWide: isWide, help: help, symbol: symbol,
             menu: { _ in EmptyView() }, title: title)
     }
 }
