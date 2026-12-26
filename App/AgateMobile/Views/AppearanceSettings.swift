@@ -7,7 +7,6 @@ import SwiftUI
 struct AppearanceSections: View {
     @Environment(MobileModel.self) private var model
     @AppStorage(DockItem.foldedKey) private var foldedItem = DockItem.home
-    @AppStorage(ViewBarStyle.key) private var viewBar = ViewBarStyle.names
     @State private var picksIcon = false
 
     var body: some View {
@@ -53,13 +52,6 @@ struct AppearanceSections: View {
             .foregroundStyle(Color.primary)
             .accessibilityValue(model.appIcon.icon(for: model.accent).title)
             .sheet(isPresented: $picksIcon) { AppIconSheet() }
-            Picker(selection: $viewBar) {
-                ForEach(ViewBarStyle.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol) }
-            } label: {
-                Label("Base Views", systemImage: "rectangle.split.3x1")
-            } currentValueLabel: {
-                Text(viewBar.title)
-            }
             Picker(selection: Binding(get: { foldedItem.orHome }, set: { foldedItem = $0 })) {
                 ForEach(DockItem.shown, id: \.self) { Label($0.title, systemImage: $0.symbol) }
             } label: {

@@ -24,6 +24,7 @@ struct BasePage: View {
                 }
                 OptionsSection {
                     PageLine(String(localized: "Views"), symbol: "square.stack", value: count(max(config?.views.count ?? 0, 1)), page: .views)
+                    viewTabs(config)
                     PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
                     PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .templates)
                 }
@@ -62,6 +63,23 @@ struct BasePage: View {
             }
             OptionsSection {
                 DeleteLine(String(localized: "Move to Trash…")) { model.basePrompt = .trash(node.id) }
+            }
+        }
+    }
+
+    /// How the base shows its views, kept with it: the page changes behind
+    /// the sheet as it is picked.
+    private func viewTabs(_ config: BaseConfig?) -> some View {
+        PickLine(
+            title: String(localized: "Show Views As"), symbol: "rectangle.split.3x1", values: ViewTabsStyle.allCases,
+            selection: Binding(
+                get: { config?.viewTabs ?? .names },
+                set: { style in Task { await model.updateConfig(of: node) { $0.viewTabs = style == .names ? nil : style } } })
+        ) { style in
+            switch style {
+            case .names: String(localized: "Names")
+            case .icons: String(localized: "Icons")
+            case .menu: String(localized: "Menu")
             }
         }
     }

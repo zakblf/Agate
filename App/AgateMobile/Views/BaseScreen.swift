@@ -243,46 +243,22 @@ private struct BoardRoom: ViewModifier {
     }
 }
 
-/// How a base shows its views, in every base, picked in Settings ›
-/// Appearance.
-enum ViewBarStyle: String, CaseIterable {
-    /// Tabs with their icons and names; the open one's name alone, as on the
-    /// Mac; or a menu.
-    case names, icons, menu
-
-    static let key = "viewBarStyle"
-
-    var title: String {
-        switch self {
-        case .names: String(localized: "Names")
-        case .icons: String(localized: "Icons")
-        case .menu: String(localized: "Menu")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .names: "textformat"
-        case .icons: "square.grid.2x2"
-        case .menu: "chevron.up.chevron.down"
-        }
-    }
-}
-
 /// The base's views, then a new one of a layout picked in a menu: tabs with
 /// a + after them, or a menu under the open one's name.
 private struct ViewTabs: View {
     @Environment(MobileModel.self) private var model
-    @AppStorage(ViewBarStyle.key) private var style = ViewBarStyle.names
     let node: SidebarNode
     let selected: String
 
     var body: some View {
-        let views = model.config(of: node)?.views ?? [.defaultList]
+        let config = model.config(of: node)
+        let views = config?.views ?? [.defaultList]
+        // Each base its own way, picked in its options.
+        let style = config?.viewTabs ?? .names
         if style == .menu {
             menu(views)
         } else {
-            tabs(views)
+            tabs(views, namesOpenOnly: style == .icons)
         }
     }
 
@@ -323,10 +299,10 @@ private struct ViewTabs: View {
         .dynamicTypeSize(...Theme.controlTypeLimit)
     }
 
-    private func tabs(_ views: [ViewConfig]) -> some View {
+    private func tabs(_ views: [ViewConfig], namesOpenOnly: Bool) -> some View {
         TabStrip(
             items: views.map { TabItem(id: $0.id, title: $0.name, icon: $0.iconChoice) },
-            selection: selected, namesOpenOnly: style == .icons, pick: { model.selectView($0, in: node) }
+            selection: selected, namesOpenOnly: namesOpenOnly, pick: { model.selectView($0, in: node) }
         ) { id, tab in
             // Held, its options, as a right click on the Mac.
             tab

@@ -80,6 +80,15 @@
     "notePanelWidth": {
       "type": "number",
       "description": "On the Mac, the width in points of a note opened beside the views."
+    },
+    "viewTabs": {
+      "type": "string",
+      "enum": [
+        "names",
+        "icons",
+        "menu"
+      ],
+      "description": "On iPhone, how the base shows its views: tabs with their names, tabs with the open one's name alone, or a menu. Tabs with their names when absent."
     }
   },
   "$defs": {

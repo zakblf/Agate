@@ -16,6 +16,18 @@ import Testing
         #expect(SettingsMerge.merge(older, with: again).notePanelWidth == 560)
     }
 
+    @Test func eachBaseShowsItsViewsItsOwnWay() throws {
+        let older = try JSONDecoder().decode(BaseConfig.self, from: Data("{}".utf8))
+        #expect(older.viewTabs == nil)
+        var config = BaseConfig()
+        config.viewTabs = .icons
+        let again = try JSONDecoder().decode(BaseConfig.self, from: JSONEncoder().encode(config))
+        #expect(again.viewTabs == .icons)
+        #expect(SettingsMerge.merge(older, with: again).viewTabs == .icons)
+        // One a later build wrote shows as names, the base still readable.
+        #expect(try JSONDecoder().decode(BaseConfig.self, from: Data(#"{"viewTabs": "dots"}"#.utf8)).viewTabs == .names)
+    }
+
     @Test func aBannerIsWholeUnlessItFillsTheWidth() throws {
         let older = try JSONDecoder().decode(BaseConfig.self, from: Data(#"{"version": 1}"#.utf8))
         #expect(!older.bannerFills)

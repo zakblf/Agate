@@ -65,6 +65,7 @@ Every key may be left out: a missing one takes its default. An empty `base.json`
 | `banner` | field id | the first `image` field | The Image field whose picture a note shows across its top. An empty text shows it among the properties instead. |
 | `bannerFills` | boolean | `false` | Whether that picture always fills the width, zoomed when it is taller than wide, rather than shown whole. |
 | `notePanelWidth` | number | none | On the Mac, the width of a note opened beside the views, in points. |
+| `viewTabs` | `"names"`, `"icons"` or `"menu"` | `"names"` | On iPhone, how the base shows its views: tabs with their names, tabs with the open one's name alone, or a menu. |
 
 Agate writes `base.json` with its keys sorted and indented. Formatting is free when you write it: any valid JSON is read.
 

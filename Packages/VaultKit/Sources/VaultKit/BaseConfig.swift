@@ -382,6 +382,17 @@ public enum RowSize: String, Sendable, Hashable, Codable, CaseIterable {
     }
 }
 
+/// How a base shows its views on iPhone: tabs with their icons and names;
+/// the open one's name alone, as on the Mac; or a menu.
+public enum ViewTabsStyle: String, Sendable, Hashable, Codable, CaseIterable {
+    case names, icons, menu
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ViewTabsStyle(rawValue: raw) ?? .names
+    }
+}
+
 /// How tall card covers were, before `ViewConfig.coverRatio`.
 public enum CoverSize: String, Sendable, Hashable, Codable, CaseIterable {
     case small, medium, large
@@ -523,6 +534,8 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     /// The width of the note opened beside the base's views on the Mac,
     /// as last dragged; nil until it is.
     public var notePanelWidth: Double?
+    /// How the iPhone shows the base's views; nil for tabs with names.
+    public var viewTabs: ViewTabsStyle?
     /// What the file holds that this build doesn't know, kept to be written
     /// back (`UnknownKeys`).
     var unknownKeys = UnknownKeys()
@@ -545,7 +558,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case version, icon, fields, template, templates, views, files, encrypted, modifiedVisibility
-        case createdVisibility, propertyOrder, banner, bannerFills, notePanelWidth
+        case createdVisibility, propertyOrder, banner, bannerFills, notePanelWidth, viewTabs
     }
 
     static let knownKeys = Set(CodingKeys.allCases.map(\.stringValue))
@@ -641,6 +654,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         banner = try c.decodeIfPresent(String.self, forKey: .banner)
         bannerFills = try c.decodeIfPresent(Bool.self, forKey: .bannerFills) ?? false
         notePanelWidth = try c.decodeIfPresent(Double.self, forKey: .notePanelWidth)
+        viewTabs = try c.decodeIfPresent(ViewTabsStyle.self, forKey: .viewTabs)
         unknownKeys = unknown
     }
 
@@ -686,6 +700,7 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         try c.encodeIfPresent(banner, forKey: .banner)
         if bannerFills { try c.encode(true, forKey: .bannerFills) }
         try c.encodeIfPresent(notePanelWidth, forKey: .notePanelWidth)
+        try c.encodeIfPresent(viewTabs, forKey: .viewTabs)
         try unknownKeys.encodeTop(to: encoder, known: Self.knownKeys)
     }
 

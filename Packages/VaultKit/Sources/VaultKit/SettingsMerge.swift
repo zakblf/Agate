@@ -21,6 +21,7 @@ public enum SettingsMerge {
         merged.banner = current.banner ?? other.banner
         merged.bannerFills = current.bannerFills || other.bannerFills
         merged.notePanelWidth = current.notePanelWidth ?? other.notePanelWidth
+        merged.viewTabs = current.viewTabs ?? other.viewTabs
         merged.unknownKeys.add(other.unknownKeys)
         return merged
     }
