@@ -61,6 +61,23 @@ enum HomeFilter: Hashable {
         case .collection(let name): name
         }
     }
+
+    /// Its tab's, in the Mac's toolbar.
+    var id: String {
+        switch self {
+        case .all: "all"
+        case .favorites: "favorites"
+        case .collection(let name): "collection:" + name
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .all: "square.grid.2x2"
+        case .favorites: "star"
+        case .collection: "rectangle.stack"
+        }
+    }
 }
 
 extension ViewTabsStyle {

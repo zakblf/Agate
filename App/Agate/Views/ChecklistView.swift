@@ -383,7 +383,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         let fieldsWidth = max(0, (end - titleStart) * 0.6 - 12)
         let fieldsStart = CardFields.drawList(
             item, fields: content?.fields ?? [], end: end, maxWidth: fieldsWidth, midY: midY,
-            model: model, images: images, dark: CellDrawing.isDark(view), links: (view as? any DrawsLinks)?.links)
+            model: model, dark: CellDrawing.isDark(view), links: (view as? any DrawsLinks)?.links)
         let titleEnd = fieldsStart == end ? end : fieldsStart - 12
         // A note locked on its own carries its padlock after its title, as
         // in the Table; one of a locked base does not need it.
@@ -428,7 +428,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         if !row.pills.isEmpty {
             CardFields.draw(
                 item, fields: row.pills, style: .compact, x: x, y: y + Self.pillsGap, width: end - x,
-                model: model, images: images, dark: CellDrawing.isDark(view), links: (view as? any DrawsLinks)?.links)
+                model: model, dark: CellDrawing.isDark(view), links: (view as? any DrawsLinks)?.links)
         }
     }
 

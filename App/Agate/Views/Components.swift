@@ -219,36 +219,6 @@ extension CapsulePicker where OptionMenu == EmptyView {
     }
 }
 
-/// Home's collections as a menu: the chosen one's name and a chevron on a
-/// capsule of glass, as tall as the bar it stands for.
-struct CapsuleMenu<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        Menu {
-            content
-        } label: {
-            HStack(spacing: 6) {
-                Text(title)
-                    .font(Theme.bodySemibold)
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 16)
-            .frame(height: TabsToolbarView.tabHeight + TabsToolbarView.inset * 2)
-            .glassEffect(.regular, in: .capsule)
-            .contentShape(.capsule)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-    }
-}
-
 /// Under the option chosen in a segmented choice: a white capsule that
 /// stands out by its shadow and a fine edge, as iOS's segmented control,
 /// rather than by a gray a shade lighter, which vanished on Boring Mode's

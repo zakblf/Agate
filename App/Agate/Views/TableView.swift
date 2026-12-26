@@ -1159,12 +1159,7 @@ final class GridCell: NSView, DrawsLinks {
         self.content = content
         self.isOutlined = isOutlined
         checkboxRect = nil
-        if case .value(let item, let field) = content, field.type == .image, let model = controller?.model {
-            let raw = ViewEngine.value(of: item, field: field.id)?.textValue
-            thumbnail.show(model.imageURL(for: raw, in: item.url.deletingLastPathComponent())) { [weak self] in
-                self?.needsDisplay = true
-            }
-        } else if case .title(let item) = content {
+        if case .title(let item) = content {
             thumbnail.show(controller?.picture(of: item)) { [weak self] in self?.needsDisplay = true }
         }
         needsDisplay = true
@@ -1292,13 +1287,9 @@ final class GridCell: NSView, DrawsLinks {
             CellDrawing.text(text, font: CellDrawing.body, color: .secondaryLabelColor, x: end + 4, midY: midY, maxX: maxX)
         case .image:
             guard let raw = value.textValue else { return }
-            // A picture that can't be shown leaves its link alone.
-            if !thumbnail.failed {
-                CellDrawing.thumbnail(thumbnail.image, in: NSRect(x: x, y: midY - 10, width: 20, height: 20))
-            }
             CellDrawing.text(
                 ImageSource.label(for: raw), font: CellDrawing.body, color: editable ? .labelColor : .secondaryLabelColor,
-                x: thumbnail.failed ? x : x + 28, midY: midY, maxX: maxX)
+                x: x, midY: midY, maxX: maxX)
         case .url:
             if editable {
                 CellDrawing.editableLink(value.textValue ?? "", font: CellDrawing.body, x: x, midY: midY, maxX: maxX, links: links)

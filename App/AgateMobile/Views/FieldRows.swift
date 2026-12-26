@@ -515,7 +515,6 @@ private struct ImageFieldEditor: View {
             Button("Remove Image", systemImage: "trash", role: .destructive) { onChange(nil) }
         } label: {
             HStack(spacing: 8) {
-                if let url { thumbnail(url) }
                 Text(ImageSource.label(for: value))
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -529,12 +528,6 @@ private struct ImageFieldEditor: View {
         }
         .menuOrder(.fixed)
         .buttonStyle(.plain)
-    }
-
-    private func thumbnail(_ url: URL) -> some View {
-        CoverImage(url: url, maxPixel: 120)
-            .frame(width: 28, height: 28)
-            .clipShape(.rect(cornerRadius: 5, style: .continuous))
     }
 }
 

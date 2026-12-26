@@ -494,9 +494,12 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         showViews(isViewsShown)
     }
 
-    /// The views show on a base, and the kinds of notes on Recent.
+    /// The views show on a base, the kinds of notes on Recent, and on Home
+    /// the collections, if there are any.
     private var isViewsShown: Bool {
-        if windowModel.selectedBaseID == nil { return model.isVaultOpen && windowModel.isRecentOpen }
+        if windowModel.selectedBaseID == nil {
+            return model.isVaultOpen && (windowModel.isRecentOpen || model.homeFilters.count > 1)
+        }
         return windowModel.showsViews && !windowModel.viewNames.isEmpty
     }
 

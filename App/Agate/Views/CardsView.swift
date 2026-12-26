@@ -99,7 +99,7 @@ enum NoteCard {
     /// Draws a card in `rect`, in a flipped view.
     static func draw(
         _ item: BaseItem, layout: Layout, in rect: NSRect, view: NSView, model: AppModel, coverImage: NSImage?,
-        images: ImageLoads, isSelected: Bool
+        isSelected: Bool
     ) {
         let card = shape(in: rect)
         let dark = CellDrawing.isDark(view)
@@ -169,7 +169,7 @@ enum NoteCard {
             y += gap
             CardFields.draw(
                 item, fields: layout.fields, style: layout.fieldStyle, x: x, y: y, width: width,
-                model: model, images: images, dark: dark, links: links)
+                model: model, dark: dark, links: links)
         }
 
         if isSelected { outline(rect) }
@@ -604,7 +604,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         let cover = card.cover > 0 ? shownCover(of: item).flatMap { images.image($0, maxPixel: coverPixels) } : nil
         NoteCard.draw(
             item, layout: card, in: rect, view: view, model: model,
-            coverImage: cover, images: images, isSelected: item.id == selectedItemID)
+            coverImage: cover, isSelected: item.id == selectedItemID)
     }
 
     /// The pixels a cover is decoded at: enough for a wide card on a Retina

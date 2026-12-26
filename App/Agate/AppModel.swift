@@ -520,8 +520,14 @@ final class AppModel {
     func search(_ query: String) async -> [BaseItem] {
         guard let store, let index = session?.index else { return [] }
         return await Task.detached(priority: .userInitiated) {
-            (try? index.search(query, in: store, limit: 30)) ?? []
+            (try? index.search(query, in: store, limit: 60)) ?? []
         }.value
+    }
+
+    /// The vault's tags, the most used first, for the search's filters.
+    func tagCounts() async -> [TagCount] {
+        guard let index = session?.index else { return [] }
+        return await Task.detached(priority: .userInitiated) { (try? index.tagCounts()) ?? [] }.value
     }
 
     func refreshImageFiles() {

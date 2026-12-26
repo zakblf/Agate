@@ -5,9 +5,10 @@ import VaultKit
 /// opens them all (`RecentPage`), then every base as a folder.
 struct HomeView: View {
     @Environment(AppModel.self) private var model
-    @State private var filter = HomeFilter.all
+    @Environment(WindowModel.self) private var window
 
     var body: some View {
+        @Bindable var window = window
         let prefs = model.homePrefs
         let notes = Array(model.recentNotes(.all).prefix(10))
         // Nothing to say of a vault without notes: its bases do.
@@ -18,7 +19,7 @@ struct HomeView: View {
                     HomeRecent(notes: notes, prefs: prefs)
                         .transition(.opacity)
                 }
-                HomeBases(folderWidth: prefs.folderColumns == 2 ? 150 : 112, filter: $filter)
+                HomeBases(folderWidth: prefs.folderColumns == 2 ? 150 : 112, filter: $window.homeFilter)
                     .padding(.horizontal, HomeLook.inset)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -275,20 +275,25 @@ private struct MenuValue: View {
     }
 }
 
-/// Where a line's menu opens: its items are SwiftUI's, the menu AppKit's,
-/// opened by a button, so the whole line answers a click.
+/// Where a button's menu opens: its items are SwiftUI's or entries, the
+/// menu AppKit's, so all of the button answers a click.
 @MainActor
-private final class MenuPlace {
+final class MenuPlace {
     weak var view: NSView?
 
     func open(_ items: some View) {
+        open(NSHostingMenu(rootView: items.pickerStyle(.inline).labelsHidden()))
+    }
+
+    func open(_ entries: [MenuEntry]) { open(MenuBuilder.menu(entries)) }
+
+    private func open(_ menu: NSMenu) {
         guard let view else { return }
-        NSHostingMenu(rootView: items.pickerStyle(.inline).labelsHidden())
-            .popUp(positioning: nil, at: NSPoint(x: -8, y: -5), in: view)
+        menu.popUp(positioning: nil, at: NSPoint(x: -8, y: -5), in: view)
     }
 }
 
-private struct MenuPlaceView: NSViewRepresentable {
+struct MenuPlaceView: NSViewRepresentable {
     let place: MenuPlace
 
     func makeNSView(context: Context) -> NSView {

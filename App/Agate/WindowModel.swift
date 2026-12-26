@@ -257,8 +257,11 @@ final class WindowModel: Identifiable {
         ViewName(id: kind.rawValue, name: kind.title, icon: .symbol(kind.symbol))
     }
 
+    /// The bases Home shows, picked there too.
+    var homeFilter = HomeFilter.all
+
     /// Whether the views bar says every view's name, if there is room: as
-    /// the base's options say, always on Recent.
+    /// the base's options say, always on Recent and on Home.
     var showsViewNames: Bool {
         guard selectedBaseID != nil else { return true }
         return (selectedBase?.config?.viewTabs ?? .names) == .names
@@ -267,8 +270,9 @@ final class WindowModel: Identifiable {
     struct ViewName: Equatable, Identifiable {
         let id: String
         let name: String
-        /// Its icon, or its layout's symbol.
-        var icon = IconChoice.symbol(ViewType.list.symbol)
+        /// Its icon, or its layout's symbol; none for a collection, which
+        /// is only its name.
+        var icon: IconChoice? = .symbol(ViewType.list.symbol)
     }
 
     struct ViewButtons: Equatable {

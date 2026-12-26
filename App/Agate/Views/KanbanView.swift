@@ -471,7 +471,7 @@ final class BoardColumn: NSView, NoteTablePointer, NSTableViewDataSource, NSTabl
         let cover = card.cover > 0 ? controller.coverURL(of: item).flatMap { controller.images.image($0, maxPixel: 600) } : nil
         NoteCard.draw(
             item, layout: card, in: rect, view: view, model: controller.model,
-            coverImage: cover, images: controller.images, isSelected: item.id == controller.selectedItemID)
+            coverImage: cover, isSelected: item.id == controller.selectedItemID)
     }
 
     /// "New" under the cards, short of the right edge kept for the

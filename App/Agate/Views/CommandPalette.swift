@@ -15,12 +15,13 @@ struct PaletteCommand: Identifiable {
 /// The ⌘K palette, over the page blurred, in two bubbles of glass: the
 /// field, then what it finds, each result its picture and two lines, the
 /// kinds of results above them. Before anything is typed, the last notes.
+/// The filters are the iPhone's: a base or a tag, kept in the field.
 /// Arrows move, Return opens, ⌘Return or ⌘-click opens in a new tab, Tab
 /// goes from a kind to the next, Escape closes.
 struct CommandPalette: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
-    @State private var query = ""
+    @State private var search = SearchQuery()
     @State private var results: [BaseItem] = []
     /// The query `results` were found for: they lag the field while a
     /// search runs.
@@ -28,7 +29,7 @@ struct CommandPalette: View {
     /// Return was pressed before the results caught up with the field.
     @State private var submitsWhenFound = false
     @State private var selection = 0
-    @State private var scope = SearchScope.all
+    @State private var filters = MenuPlace()
     @FocusState private var focused: Bool
 
     private static let width: CGFloat = 600
@@ -55,37 +56,34 @@ struct CommandPalette: View {
         }
     }
 
-    private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
-    private var isGrid: Bool { scope == .pictures }
+    private var isGrid: Bool { search.scope == .pictures }
 
     private var rows: [Row] {
-        let bases = model.sidebar.flatMap(\.allBases).filter(\.isBase)
-        guard !trimmed.isEmpty else {
-            switch scope {
-            case .all: return model.recentItems.prefix(6).map(Row.item)
-            case .bases: return bases.map(Row.base)
-            default: return model.recentItems.filter(scope.holds).prefix(isGrid ? 24 : 12).map(Row.item)
-            }
+        let words = search.terms
+        // A base is what one looks for by its name, not in another.
+        let named = search.filter != nil || search.scope == .all && words.isEmpty ? [] : model.sidebar.flatMap(\.allBases)
+            .filter { base in base.isBase && words.allSatisfy { base.name.localizedStandardContains($0) } }
+            .map(Row.base)
+        if search.scope == .bases { return named }
+        guard !search.query.isEmpty else {
+            let last = model.recentItems.filter(search.holds)
+            return last.prefix(isGrid ? 24 : search.scope == .all ? 6 : 12).map(Row.item)
         }
-        let words = trimmed.split(separator: " ").map(String.init)
-        func matches(_ text: String) -> Bool { words.allSatisfy { text.localizedStandardContains($0) } }
-        let named = bases.filter { matches($0.name) }.map(Row.base)
-        switch scope {
-        case .bases: return named
-        case .all:
-            let commands = model.paletteCommands(openSettings: { openSettings() }).filter { matches($0.title) }.prefix(6)
-            var all = Array(named.prefix(3))
-            all += results.map(Row.item)
-            all += commands.map(Row.command)
-            all += newNote.map(Row.command)
-            return all
-        default: return results.filter(scope.holds).map(Row.item)
+        let notes = results.filter(search.holds).map(Row.item)
+        guard !search.isFiltered, !words.isEmpty else { return notes }
+        let commands = model.paletteCommands(openSettings: { openSettings() }).filter { command in
+            words.allSatisfy { command.title.localizedStandardContains($0) }
         }
+        var all = Array(named.prefix(3))
+        all += notes
+        all += commands.prefix(6).map(Row.command)
+        all += newNote.map(Row.command)
+        return all
     }
 
     /// A note named as what is typed, in the base a new note goes to.
     private var newNote: [PaletteCommand] {
-        let title = trimmed
+        let title = search.words
         guard let base = model.newNoteBase, base.isOpen else { return [] }
         return [PaletteCommand(
             id: "new-named-note", title: String(localized: "New Note “\(title)” in \(base.name)"), systemImage: "square.and.pencil"
@@ -107,7 +105,8 @@ struct CommandPalette: View {
             }
         }
         .frame(width: Self.width)
-        .animation(Theme.motion, value: scope)
+        .animation(Theme.motion, value: search.scope)
+        .animation(Theme.quick, value: search.filter)
         .defaultFocus($focused, true)
         // The field takes the keys at once, from ⌘K or Search's button
         // alike: set on appearing, the focus was lost while the field was
@@ -121,15 +120,16 @@ struct CommandPalette: View {
                 focused = true
             }
         }
-        .onChange(of: query) { selection = 0 }
-        .onChange(of: scope) {
+        .task { search.tags = await model.tagCounts() }
+        .onChange(of: search.query) { selection = 0 }
+        .onChange(of: search.scope) {
             selection = 0
             focused = true
         }
         // Off the main thread, once typing pauses, as on the iPhone.
-        .task(id: query) {
-            let text = query
-            if !text.trimmingCharacters(in: .whitespaces).isEmpty {
+        .task(id: search.query) {
+            let text = search.query
+            if !text.isEmpty {
                 try? await Task.sleep(for: .milliseconds(120))
                 guard !Task.isCancelled else { return }
                 let found = await model.search(text)
@@ -153,40 +153,54 @@ struct CommandPalette: View {
     }
 
     private func field(rows: [Row]) -> some View {
-        HStack(spacing: 13) {
+        @Bindable var search = search
+        return HStack(spacing: 13) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(Theme.secondaryText)
                 .frame(width: 22)
-            TextField("Search notes, bases and commands", text: $query)
+            if let filter = search.filter {
+                token(filter)
+                    .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
+            }
+            TextField("Search notes, bases and commands", text: $search.text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 19))
                 .focused($focused)
                 .onSubmit {
-                    if searched == query { submit() } else { submitsWhenFound = true }
+                    if searched == search.query { submit() } else { submitsWhenFound = true }
                 }
                 .onKeyPress(.downArrow) { move(isGrid ? Self.gridColumns : 1, count: rows.count) }
                 .onKeyPress(.upArrow) { move(isGrid ? -Self.gridColumns : -1, count: rows.count) }
                 // Among the pictures, sideways too, unless there is text to
                 // move in.
-                .onKeyPress(.rightArrow) { isGrid && query.isEmpty ? move(1, count: rows.count) : .ignored }
-                .onKeyPress(.leftArrow) { isGrid && query.isEmpty ? move(-1, count: rows.count) : .ignored }
+                .onKeyPress(.rightArrow) { isGrid && search.text.isEmpty ? move(1, count: rows.count) : .ignored }
+                .onKeyPress(.leftArrow) { isGrid && search.text.isEmpty ? move(-1, count: rows.count) : .ignored }
                 // Tab goes to the next kind, then back to all.
                 .onKeyPress(.tab) {
                     let all = [SearchScope.all] + Self.kinds
-                    scope = all[((all.firstIndex(of: scope) ?? 0) + 1) % all.count]
+                    search.scope = all[((all.firstIndex(of: search.scope) ?? 0) + 1) % all.count]
                     return .handled
                 }
-                // With nothing typed, it takes off the kind.
-                .onKeyPress(.delete) {
-                    guard query.isEmpty, scope != .all else { return .ignored }
-                    scope = .all
-                    return .handled
-                }
+                // With nothing typed, it takes off the base or the tag,
+                // then the kind.
+                .onKeyPress(.delete) { widen() ? .handled : .ignored }
                 .onKeyPress(.escape) {
-                    if trimmed.isEmpty, scope != .all { scope = .all } else { close() }
+                    if !widen() { close() }
                     return .handled
                 }
+            Button { filters.open(filterMenu) } label: {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(search.filter == nil ? Theme.secondaryText : Theme.accent)
+                    .frame(width: 28, height: 28)
+                    .contentShape(.circle)
+                    .background(MenuPlaceView(place: filters))
+            }
+            .buttonStyle(.plain)
+            .help("Search in a base or a tag")
+            .accessibilityLabel("Filters")
+            .accessibilityValue(search.filter?.title ?? "")
             Text("esc")
                 .font(Theme.smallMedium)
                 .foregroundStyle(Theme.tertiaryText)
@@ -196,6 +210,60 @@ struct CommandPalette: View {
         }
         .padding(.horizontal, 20)
         .frame(height: Self.fieldHeight)
+    }
+
+    /// Takes off one thing the search is kept to, once nothing is typed.
+    private func widen() -> Bool {
+        guard search.text.isEmpty, search.isFiltered else { return false }
+        if search.filter != nil { search.filter = nil } else { search.scope = .all }
+        return true
+    }
+
+    /// The base or the tag searched, as on the iPhone: a click takes it
+    /// out.
+    private func token(_ filter: SearchFilter) -> some View {
+        Button { search.filter = nil } label: {
+            HStack(spacing: 5) {
+                if case .base(_, _, let icon) = filter {
+                    IconImage(icon: IconChoice(icon) ?? .baseDefault, style: AnyShapeStyle(Theme.accent))
+                }
+                Text(filter.name)
+                    .lineLimit(1)
+            }
+            .font(Theme.bodyMedium)
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: 200)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(height: 26)
+            .background(Theme.accentFill, in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(filter.title)
+        .accessibilityHint("Removes this filter")
+    }
+
+    /// In a Base, With a Tag: the one picked is checked, and let go picked
+    /// again.
+    private var filterMenu: [MenuEntry] {
+        func entry(_ title: String, _ icon: MenuEntry.Icon?, _ filter: SearchFilter) -> MenuEntry {
+            let isOn = search.filter == filter
+            return MenuEntry(title: title, icon: icon, kind: .action {
+                search.filter = isOn ? nil : filter
+                focused = true
+            }, isOn: isOn)
+        }
+        let bases = model.openBases.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        var entries = [MenuEntry.submenu(String(localized: "In a Base"), "square.stack", isEnabled: !bases.isEmpty, bases.map {
+            entry($0.name, .image(MenuIcon.base($0)), .base(id: $0.id, name: $0.name, icon: $0.config?.icon))
+        })]
+        if !search.tags.isEmpty {
+            entries.append(.submenu(String(localized: "With a Tag"), "number", search.tags.map {
+                entry("#" + $0.name, nil, .tag($0.name))
+            }))
+        }
+        return entries
     }
 
     private func found(_ rows: [Row]) -> some View {
@@ -215,8 +283,8 @@ struct CommandPalette: View {
                         if rows.indices.contains(new) { proxy.scrollTo(rows[new].id) }
                     }
                 }
-            } else if trimmed.isEmpty || searched == query {
-                Text(trimmed.isEmpty ? String(localized: "Nothing to show yet.") : String(localized: "No results for “\(trimmed)”."))
+            } else if search.query.isEmpty || searched == search.query {
+                Text(search.words.isEmpty ? String(localized: "Nothing to show yet.") : String(localized: "No results for “\(search.words)”."))
                     .font(Theme.body)
                     .foregroundStyle(Theme.secondaryText)
                     .frame(maxWidth: .infinity)
@@ -231,8 +299,8 @@ struct CommandPalette: View {
     private var kinds: some View {
         HStack(spacing: 8) {
             ForEach(Self.kinds, id: \.self) { kind in
-                let isOn = kind == scope
-                Button { scope = isOn ? .all : kind } label: {
+                let isOn = kind == search.scope
+                Button { search.scope = isOn ? .all : kind } label: {
                     Text(kind.title)
                         .font(Theme.bodyMedium)
                         .foregroundStyle(isOn ? Color.primary : Theme.secondaryText)
@@ -252,7 +320,7 @@ struct CommandPalette: View {
     private func list(_ rows: [Row]) -> some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                PaletteRow(row: row, words: trimmed, isSelected: index == selection)
+                PaletteRow(row: row, words: search.terms, isSelected: index == selection)
                     .onTapGesture { run(row, inNewTab: model.wantsNewTab) }
                     .onHover { if $0 { selection = index } }
             }
@@ -312,7 +380,8 @@ struct CommandPalette: View {
 private struct PaletteRow: View {
     @Environment(AppModel.self) private var model
     let row: CommandPalette.Row
-    let words: String
+    /// What was typed, in bold where it is.
+    let words: [String]
     let isSelected: Bool
 
     var body: some View {
@@ -321,13 +390,13 @@ private struct PaletteRow: View {
                 .frame(width: 36, height: 36)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(title)
+                    Text(title.marking(words))
                         .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
                     if case .item(let item) = row { KindMark(item: item) }
                 }
                 if let detail {
-                    Text(detail)
+                    Text(detail.marking(words))
                         .font(Theme.small)
                         .foregroundStyle(Theme.secondaryText)
                         .lineLimit(1)
@@ -378,8 +447,8 @@ private struct PaletteRow: View {
 
     /// The start of its text when its name is not what was found.
     private func found(in item: BaseItem) -> String {
-        let isNamed = words.split(separator: " ").allSatisfy { item.title.localizedStandardContains($0) }
-        return isNamed || item.excerpt.isEmpty ? item.modified.formatted(.relative(presentation: .named)) : item.excerpt
+        let isNamed = words.allSatisfy { item.title.localizedStandardContains($0) }
+        return isNamed || item.excerpt.isEmpty ? item.modified.formatted(.relative(presentation: .named)) : item.excerpt.replacingOccurrences(of: "\n", with: " ")
     }
 
     /// The cover the note's base shows it with in a view, else the file

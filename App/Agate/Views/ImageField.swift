@@ -57,43 +57,9 @@ extension AppModel {
     }
 }
 
-/// A small rounded picture of an image value, gray until it is decoded;
-/// nothing when it cannot be shown.
-struct ImageThumb: View {
-    let url: URL?
-    var size: CGFloat = 22
-    @State private var image: NSImage?
-    @State private var failed = false
-
-    var body: some View {
-        ZStack {
-            if !failed {
-                Theme.fill
-                    .overlay {
-                        if let image {
-                            Image(nsImage: image)
-                                .resizable()
-                                .scaledToFill()
-                        }
-                    }
-                    .frame(width: size, height: size)
-                    .clipShape(.rect(cornerRadius: Theme.cellRadius))
-            }
-        }
-        .task(id: url) {
-            image = nil
-            failed = false
-            guard let url else { failed = true; return }
-            image = CoverCache.shared.cached(url)
-            if image == nil { image = await CoverCache.shared.load(url, maxPixel: 200) }
-            failed = image == nil
-        }
-    }
-}
-
-/// The value of an Image field in a note or a table cell: its thumbnail
-/// and name. A click opens the editor; an image or a link can be dropped
-/// on it.
+/// The value of an Image field in a note or a table cell: its name, the
+/// picture being the note's banner. A click opens the editor; an image or
+/// a link can be dropped on it.
 struct ImageFieldControl: View {
     @Environment(AppModel.self) private var model
     let value: String?
@@ -105,17 +71,11 @@ struct ImageFieldControl: View {
     let onChange: (String?) -> Void
     @State private var isEditing = false
     @State private var isTargeted = false
-    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
     var body: some View {
         Button { isEditing = true } label: {
             HStack(spacing: 8) {
                 if let value {
-                    // A picture on the web shows its site alone while web
-                    // images are off.
-                    if let url = model.imageURL(for: value, in: base), url.isFileURL || loadsWebImages {
-                        ImageThumb(url: url, size: 20)
-                    }
                     Text(ImageSource.label(for: value))
                         .foregroundStyle(Theme.secondaryText)
                         .lineLimit(1)

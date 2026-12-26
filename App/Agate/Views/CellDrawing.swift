@@ -448,13 +448,13 @@ enum CellDrawing {
     }
 
     /// A field's value as cards, the board and the checklist show it: a
-    /// chip, stars, a box, a date or a line of text. The picture of an
-    /// Image value comes from `images`. On a card (`onCard`), text is in
+    /// chip, stars, a box, a date or a line of text. An Image value
+    /// is its name alone, its picture being the note's cover. On a card (`onCard`), text is in
     /// the label's color, under its gray name. A link is kept in `links`,
     /// to be clicked. Returns where it ends.
     @discardableResult
     static func fieldValue(
-        _ value: PropertyValue, item: BaseItem, field: FieldDefinition, model: AppModel, images: ImageLoads?, dark: Bool,
+        _ value: PropertyValue, field: FieldDefinition, model: AppModel, dark: Bool,
         x: CGFloat, midY: CGFloat, maxX: CGFloat, onCard: Bool = false, links: LinkTargets? = nil
     ) -> CGFloat {
         func option(_ label: String, at x: CGFloat) -> CGFloat {
@@ -483,14 +483,8 @@ enum CellDrawing {
             let end = drawSymbol("calendar", size: 11, color: .secondaryLabelColor, x: x, midY: midY)
             return text(label, font: body, color: textColor, x: end + 4, midY: midY, maxX: maxX)
         case .image:
-            guard let raw = value.textValue else { return x }
-            let url = model.imageURL(for: raw, in: item.url.deletingLastPathComponent())
-            let picture = url.flatMap { images?.image($0, maxPixel: 200) }
-            let failed = url.map { CoverCache.shared.hasFailed($0) } ?? true
-            // A picture that can't be shown leaves its link alone.
-            if !failed { thumbnail(picture, in: NSRect(x: x, y: midY - 10, width: 20, height: 20)) }
-            return text(
-                ImageSource.label(for: raw), font: body, color: .secondaryLabelColor, x: failed ? x : x + 28, midY: midY, maxX: maxX)
+            let name = ImageSource.label(for: value.textValue ?? "")
+            return text(name, font: body, color: .secondaryLabelColor, x: x, midY: midY, maxX: maxX)
         case .url:
             return link(value.textValue ?? "", font: body, color: textColor, x: x, midY: midY, maxX: maxX, links: links)
         default:
@@ -738,7 +732,6 @@ enum DragImage {
 final class CellThumbnail {
     private(set) var url: URL?
     private(set) var image: NSImage?
-    private(set) var failed = false
     private var task: Task<Void, Never>?
 
     /// Points at another image; `ready` runs when it is decoded.
@@ -747,7 +740,6 @@ final class CellThumbnail {
         task?.cancel()
         self.url = url
         image = nil
-        failed = url == nil
         guard let url else { return }
         if let cached = CoverCache.shared.cached(url, maxPixel: 200) {
             image = cached
@@ -757,7 +749,6 @@ final class CellThumbnail {
             let loaded = await CoverCache.shared.load(url, maxPixel: 200)
             guard let self, !Task.isCancelled, self.url == url else { return }
             self.image = loaded
-            self.failed = loaded == nil
             ready()
         }
     }
