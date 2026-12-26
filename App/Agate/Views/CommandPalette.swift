@@ -12,13 +12,11 @@ struct PaletteCommand: Identifiable {
     let action: @MainActor () -> Void
 }
 
-/// The ⌘K palette, over the window, as macOS's Spotlight: a field alone on
-/// its glass with three round buttons beside it, Notes, Pictures and Bases.
-/// Once something is typed the buttons go into the field's glass, which
-/// opens down over the results, each its picture and two lines, the kinds
-/// of results above them. A round button lists the last notes, the
-/// pictures or the bases before anything is typed. Arrows move, Return
-/// opens, ⌘Return or ⌘-click opens in a new tab, Escape closes.
+/// The ⌘K palette, over the page blurred, in two bubbles of glass: the
+/// field, then what it finds, each result its picture and two lines, the
+/// kinds of results above them. Before anything is typed, the last notes.
+/// Arrows move, Return opens, ⌘Return or ⌘-click opens in a new tab, Tab
+/// goes from a kind to the next, Escape closes.
 struct CommandPalette: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -33,9 +31,11 @@ struct CommandPalette: View {
     @State private var scope = SearchScope.all
     @FocusState private var focused: Bool
 
-    private static let width: CGFloat = 640
-    private static let fieldHeight: CGFloat = 56
+    private static let width: CGFloat = 600
+    private static let fieldHeight: CGFloat = 54
     private static let gap: CGFloat = 10
+    /// Its lines' corners, and the space around them.
+    private static let radius = Theme.rowRadius + 8
     private static let gridColumns = 4
     private static let kinds = SearchScope.allCases.filter { $0 != .all }
     /// The row the arrows are on: a quiet gray, not the accent.
@@ -56,15 +56,13 @@ struct CommandPalette: View {
     }
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
-    /// Whether the field's glass holds results under it.
-    private var isOpen: Bool { !trimmed.isEmpty || scope != .all }
     private var isGrid: Bool { scope == .pictures }
 
     private var rows: [Row] {
         let bases = model.sidebar.flatMap(\.allBases).filter(\.isBase)
         guard !trimmed.isEmpty else {
             switch scope {
-            case .all: return []
+            case .all: return model.recentItems.prefix(6).map(Row.item)
             case .notes: return model.recentItems.filter { !$0.isPicture }.prefix(12).map(Row.item)
             case .pictures: return model.recentItems.filter(\.isPicture).prefix(24).map(Row.item)
             case .bases: return bases.map(Row.base)
@@ -100,28 +98,17 @@ struct CommandPalette: View {
 
     var body: some View {
         let rows = self.rows
-        let shape = RoundedRectangle(cornerRadius: Self.fieldHeight / 2, style: .continuous)
-        GlassEffectContainer(spacing: Self.gap) {
-            HStack(alignment: .top, spacing: Self.gap) {
-                VStack(spacing: 0) {
-                    field(rows: rows)
-                    if isOpen {
-                        opened(rows)
-                            .transition(.opacity)
-                    }
-                }
-                .clipShape(shape)
-                // A little of the page's color, to read over covers.
-                .glassEffect(.regular.tint(Theme.page.opacity(0.5)), in: shape)
-                if !isOpen {
-                    ForEach(Self.kinds, id: \.self) { kind in
-                        KindButton(kind: kind, side: Self.fieldHeight) { scope = kind }
-                    }
-                }
+        // Two bubbles, never one glass between them.
+        GlassEffectContainer(spacing: 0) {
+            VStack(spacing: Self.gap) {
+                field(rows: rows)
+                    .glassEffect(.regular, in: .capsule)
+                found(rows)
+                    .clipShape(.rect(cornerRadius: Self.radius, style: .continuous))
+                    .glassEffect(.regular, in: .rect(cornerRadius: Self.radius, style: .continuous))
             }
         }
         .frame(width: Self.width)
-        .animation(Theme.motion, value: isOpen)
         .animation(Theme.motion, value: scope)
         .defaultFocus($focused, true)
         // The field takes the keys at once, from ⌘K or Search's button
@@ -169,14 +156,13 @@ struct CommandPalette: View {
 
     private func field(rows: [Row]) -> some View {
         HStack(spacing: 13) {
-            Image(systemName: scope.symbol)
-                .font(.system(size: 20, weight: .medium))
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(Theme.secondaryText)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 24)
-            TextField(scope == .all ? String(localized: "Search") : scope.title, text: $query)
+                .frame(width: 22)
+            TextField("Search notes, bases and commands", text: $query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 22))
+                .font(.system(size: 19))
                 .focused($focused)
                 .onSubmit {
                     if searched == query { submit() } else { submitsWhenFound = true }
@@ -204,25 +190,27 @@ struct CommandPalette: View {
                     if trimmed.isEmpty, scope != .all { scope = .all } else { close() }
                     return .handled
                 }
+            Text("esc")
+                .font(Theme.smallMedium)
+                .foregroundStyle(Theme.tertiaryText)
+                .padding(.horizontal, 7)
+                .frame(height: 22)
+                .background(Theme.fill, in: .capsule)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 20)
         .frame(height: Self.fieldHeight)
     }
 
-    @ViewBuilder
-    private func opened(_ rows: [Row]) -> some View {
+    private func found(_ rows: [Row]) -> some View {
         VStack(spacing: 0) {
-            Theme.border
-                .frame(height: 0.5)
-                .padding(.horizontal, 18)
-            if !trimmed.isEmpty { kinds }
+            kinds
             if !rows.isEmpty {
                 ScrollViewReader { proxy in
                     ScrollView {
                         Group {
                             if isGrid { grid(rows) } else { list(rows) }
                         }
-                        .padding(10)
+                        .padding(8)
                     }
                     .scrollIndicators(.never)
                     .frame(maxHeight: 440)
@@ -260,8 +248,8 @@ struct CommandPalette: View {
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
+        .padding(.horizontal, 12)
+        .padding(.top, 12)
     }
 
     private func list(_ rows: [Row]) -> some View {
@@ -295,7 +283,8 @@ struct CommandPalette: View {
                 }
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
     }
 
     private func move(_ offset: Int, count: Int) -> KeyPress.Result {
@@ -318,37 +307,6 @@ struct CommandPalette: View {
         case .item(let item):
             model.open(item, inNewTab: inNewTab)
         }
-    }
-}
-
-extension SearchScope {
-    fileprivate var symbol: String {
-        switch self {
-        case .all: "magnifyingglass"
-        case .notes: "doc.text"
-        case .pictures: "photo"
-        case .bases: "cylinder.split.1x2"
-        }
-    }
-}
-
-/// A round button of glass beside the field, as Spotlight's.
-private struct KindButton: View {
-    let kind: SearchScope
-    let side: CGFloat
-    let pick: () -> Void
-
-    var body: some View {
-        Button(action: pick) {
-            Image(systemName: kind.symbol)
-                .font(.system(size: 20, weight: .medium))
-                .frame(width: side, height: side)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.tint(Theme.page.opacity(0.5)).interactive(), in: .circle)
-        .help(kind.title)
-        .accessibilityLabel(kind.title)
     }
 }
 
