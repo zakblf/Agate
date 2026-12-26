@@ -1200,6 +1200,8 @@ final class GridCell: NSView, DrawsLinks {
             var x = gutter + 10
             if let picture = thumbnail.image {
                 let side: CGFloat = 28
+                // As far from the tint's left edge as from its top.
+                x = gutter + (bounds.height - 2 - side) / 2
                 CellDrawing.thumbnail(
                     picture, failed: false, in: NSRect(x: x, y: midY - side / 2, width: side, height: side), radius: 6)
                 x += side + 9
