@@ -2,24 +2,32 @@ import Foundation
 import SwiftUI
 import VaultKit
 
-/// What a base's menu asks over the app.
-enum BasePrompt: Hashable, Identifiable {
+/// What the menus of the bases and the bar's + ask over the app. A base by
+/// its id, a collection by its name.
+enum BasePrompt: Hashable {
+    case newBase
+    /// With a base to put in it.
+    case newCollection(with: String? = nil)
     case rename(String)
+    case renameCollection(String)
     case icon(String)
     case trash(String)
+    case renameView(String, base: String)
+    case deleteView(String, base: String)
 
-    var id: String {
+    var asksName: Bool {
         switch self {
-        case .rename(let base): "rename|" + base
-        case .icon(let base): "icon|" + base
-        case .trash(let base): "trash|" + base
+        case .newBase, .newCollection, .rename, .renameCollection, .renameView: true
+        case .icon, .trash, .deleteView: false
         }
     }
 
-    var baseID: String {
-        switch self {
-        case .rename(let base), .icon(let base), .trash(let base): base
-        }
+    var asksToTrash: Bool {
+        if case .trash = self { true } else { false }
+    }
+
+    var asksToDeleteView: Bool {
+        if case .deleteView = self { true } else { false }
     }
 }
 
@@ -62,15 +70,12 @@ extension MobileModel {
         await updateConfig(of: node) { $0.icon = icon.flatMap { $0.isEmpty ? nil : $0 } }
     }
 
-    func setColor(_ color: BaseColor, for node: SidebarNode) async {
-        await updateConfig(of: node) { $0.color = color.rawValue }
-    }
-
     /// Adds a view of a layout after the others and shows it.
-    func addView(_ type: ViewType, to node: SidebarNode) async {
+    func addView(_ type: ViewType, named name: String = "", to node: SidebarNode) async {
         guard let config = config(of: node) else { return }
         let id = config.freeViewID(for: type)
-        let added = config.withLayoutDefaults(ViewConfig(id: id, name: type.defaultName, type: type))
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let added = config.withLayoutDefaults(ViewConfig(id: id, name: name.isEmpty ? type.defaultName : name, type: type))
         await updateConfig(of: node) { config in
             // An older base lists no views and shows the default list.
             if config.views.isEmpty { config.views = [.defaultList] }

@@ -1,32 +1,8 @@
 import SwiftUI
 import VaultKit
 
-// The Filter pages of the Options panel: the open view's filters, one a
-// line, each opening its own page with its field, its condition and its
-// value, as the Sort pages do.
-
-/// The open view's filters as the Filter pages edit them, with those
-/// still waiting for a value, which the view does not keep.
-struct FilterDraft: Equatable {
-    let viewID: String
-    var rules: [FilterRule]
-}
-
-extension FilterRule {
-    /// Whether it filters anything: it has its value, or needs none.
-    var isComplete: Bool {
-        !op.needsValue || !(value ?? "").trimmingCharacters(in: .whitespaces).isEmpty
-    }
-
-    /// Its condition and value, as its line on the Filter page shows them.
-    func summary(on field: FieldDefinition) -> String {
-        guard op.needsValue else { return op.label }
-        let value = (value ?? "").trimmingCharacters(in: .whitespaces)
-        guard !value.isEmpty else { return "\(op.label) …" }
-        guard field.type == .checkbox else { return "\(op.label) \(value)" }
-        return op.label + " " + (value == "true" ? String(localized: "Checked") : String(localized: "Unchecked"))
-    }
-}
+// The Filter page of Options: the open view's filters, each a group with
+// its field, its condition and its value.
 
 extension WindowModel {
     /// The open view's filters as edited: the draft while it is about the
@@ -62,10 +38,9 @@ extension WindowModel {
     }
 }
 
-// MARK: Pages
+// MARK: Page
 
-/// The view's filters, one a line: its field, condition and value. A
-/// click opens the filter on its own page.
+/// The view's filters, a group each: its field, condition and value.
 struct FilterEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -75,155 +50,81 @@ struct FilterEditor: View {
     /// The field a new filter starts on: one whose value is typed, the
     /// title if the base has none.
     private var firstField: FieldDefinition {
-        let fields = ViewEngine.allFields(base.config)
-        return fields.first { $0.id != "title" && [.text, .number, .url].contains($0.type) }
+        ViewEngine.allFields(base.config).first { $0.id != "title" && [.text, .number, .url].contains($0.type) }
             ?? ViewEngine.field("title", in: base.config)
     }
 
     var body: some View {
         let rules = window.filterRules(of: view)
-        VStack(alignment: .leading, spacing: 0) {
-            if rules.isEmpty {
-                PanelHint(text: String(localized: "No filters: \(view.name) shows every note of \(base.name)."))
-                    .padding(.top, 4)
-            }
+        OptionsForm {
             ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
-                let field = ViewEngine.field(rule.field, in: base.config)
-                PanelRow(title: field.name, symbol: field.symbol, value: rule.summary(on: field), opensPage: true) {
-                    window.optionsPath.append(.filterRule(index))
-                }
+                OptionsSection { lines(rule, at: index) }
             }
-            PanelDivider()
-            PanelRow(title: String(localized: "Add Filter"), symbol: "plus") {
-                let field = firstField
-                window.editFilters(of: view, model: model) { $0.append(.new(for: field)) }
-                window.optionsPath.append(.filterRule(rules.count))
-            }
-            if !rules.isEmpty {
-                PanelRow(title: String(localized: "Clear All"), symbol: "xmark") {
-                    window.editFilters(of: view, model: model) { $0.removeAll() }
+            OptionsSection(hint: rules.isEmpty
+                ? String(localized: "No filters: \(view.name) shows every note of \(base.name).")
+                : String(localized: "New notes made in this view get the “is” values.")
+            ) {
+                ActionLine(String(localized: "Add Filter"), symbol: "plus") {
+                    let field = firstField
+                    window.editFilters(of: view, model: model) { $0.append(.new(for: field)) }
                 }
-                PanelHint(text: String(localized: "New notes made in this view get the “is” values."))
-                    .padding(.top, 6)
+                if !rules.isEmpty {
+                    ActionLine(String(localized: "Clear All"), symbol: "xmark") {
+                        window.editFilters(of: view, model: model) { $0.removeAll() }
+                    }
+                }
             }
         }
         .onDisappear { window.saveFilters(model: model) }
     }
-}
 
-/// One of the view's filters: the field it is on, its condition, its
-/// value, and removing it.
-struct FilterRulePage: View {
-    @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
-    let base: SidebarNode
-    let view: ViewConfig
-    let index: Int
-
-    var body: some View {
-        let rules = window.filterRules(of: view)
-        if index < rules.count {
-            let rule = rules[index]
-            let field = ViewEngine.field(rule.field, in: base.config)
-            VStack(alignment: .leading, spacing: 0) {
-                PanelRow(title: String(localized: "Field"), symbol: field.symbol, value: field.name, opensPage: true) {
-                    window.optionsPath.append(.filterField(index))
-                }
-                PanelSection(title: String(localized: "Condition"))
-                ForEach(FilterRule.Operator.available(for: field.type), id: \.self) { op in
-                    CheckRow(title: op.label, isOn: rule.op == op) { edit { $0.op = op } }
-                }
-                if rule.op.needsValue {
-                    PanelSection(title: String(localized: "Value"))
-                    valueEditor(rule, field)
-                }
-                PanelDivider()
-                PanelRow(title: String(localized: "Remove Filter"), isDestructive: true) {
-                    let index = index
-                    window.optionsPath.removeLast()
-                    window.editFilters(of: view, model: model) { if index < $0.count { $0.remove(at: index) } }
-                }
-            }
-            .onDisappear { window.saveFilters(model: model) }
-        } else {
-            // Removed meanwhile, here or elsewhere.
-            Color.clear
-                .frame(height: 1)
-                .onAppear { window.optionsPath.removeLast() }
+    @ViewBuilder
+    private func lines(_ rule: FilterRule, at index: Int) -> some View {
+        let field = ViewEngine.field(rule.field, in: base.config)
+        PageLine(.filterField(index), symbol: field.symbol, value: field.name)
+        PageLine(.filterCondition(index), symbol: "equal", value: rule.op.label)
+        if rule.op.needsValue { value(rule, field, at: index) }
+        ActionLine(String(localized: "Remove Filter"), symbol: "trash", isDestructive: true) {
+            window.editFilters(of: view, model: model) { if index < $0.count { $0.remove(at: index) } }
         }
     }
 
     @ViewBuilder
-    private func valueEditor(_ rule: FilterRule, _ field: FieldDefinition) -> some View {
+    private func value(_ rule: FilterRule, _ field: FieldDefinition, at index: Int) -> some View {
+        let title = String(localized: "Value")
         let options = field.options ?? []
+        let text = Binding(get: { rule.value ?? "" }, set: { value in edit(index) { $0.value = value } })
         switch field.type {
         case .select where !options.isEmpty, .multiSelect where !options.isEmpty:
-            PanelScroll(isLong: options.count > 8, height: 240) {
-                ForEach(options, id: \.self) { option in
-                    CheckRow(title: option, isOn: rule.value == option) { edit { $0.value = option } }
-                }
-            }
+            PageLine(
+                .filterValue(index), symbol: "tag",
+                value: text.wrappedValue.isEmpty ? String(localized: "Choose") : text.wrappedValue)
         case .checkbox:
-            CheckRow(title: String(localized: "Checked"), isOn: rule.value == "true") { edit { $0.value = "true" } }
-            CheckRow(title: String(localized: "Unchecked"), isOn: rule.value == "false") { edit { $0.value = "false" } }
+            PageLine(
+                .filterValue(index), symbol: "checkmark.square", value: FilterRule.checkboxTitle(text.wrappedValue))
         case .date:
-            DatePicker(String(localized: "Value"), selection: Binding(
+            DatePicker(selection: Binding(
                 get: { DateParsing.parse(rule.value ?? "") ?? Date() },
-                set: { date in edit { $0.value = DateParsing.dayString(date) } }), displayedComponents: .date)
-                .labelsHidden()
-                .datePickerStyle(.graphical)
-                .accentTint()
-                .padding(.horizontal, 8)
+                set: { text.wrappedValue = DateParsing.dayString($0) }), displayedComponents: .date) {
+                Label(title, systemImage: "calendar")
+            }
+            .accentTint()
         default:
-            TextField("Value", text: Binding(get: { rule.value ?? "" }, set: { text in edit { $0.value = text } }))
-                .textFieldStyle(.plain)
-                .panelBox()
-                .padding(.horizontal, 8)
+            LabeledContent {
+                TextField(title, text: text, prompt: Text(title))
+                    .textFieldStyle(.plain)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+            } label: {
+                Label(title, systemImage: "text.cursor")
+            }
         }
     }
 
     /// Changes the filter at its place, as the filters are then.
-    private func edit(_ apply: (inout FilterRule) -> Void) {
-        let index = index
+    private func edit(_ index: Int, _ apply: (inout FilterRule) -> Void) {
         window.editFilters(of: view, model: model) { rules in
             if index < rules.count { apply(&rules[index]) }
-        }
-    }
-}
-
-/// The fields one of the view's filters can be on, the one it is
-/// checked. A pick starts the filter over on that field and goes back.
-struct FilterFieldPage: View {
-    @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
-    let base: SidebarNode
-    let view: ViewConfig
-    let index: Int
-
-    var body: some View {
-        let rules = window.filterRules(of: view)
-        let fields = ViewEngine.allFields(base.config)
-        if index < rules.count {
-            let current = rules[index].field
-            PanelScroll(isLong: fields.count > 12, height: 360) {
-                ForEach(fields) { field in
-                    CheckRow(title: field.name, symbol: field.symbol, isOn: field.id == current) {
-                        if field.id != current {
-                            let index = index
-                            window.editFilters(of: view, model: model) { rules in
-                                if index < rules.count { rules[index] = .new(for: field) }
-                            }
-                        }
-                        window.optionsPath.removeLast()
-                    }
-                }
-            }
-            .onDisappear { window.saveFilters(model: model) }
-        } else {
-            // Removed meanwhile, here or elsewhere.
-            Color.clear
-                .frame(height: 1)
-                .onAppear { window.optionsPath.removeLast() }
         }
     }
 }

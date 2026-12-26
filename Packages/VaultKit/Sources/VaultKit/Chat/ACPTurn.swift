@@ -1,7 +1,7 @@
 import Foundation
 
-/// One question to an agent that speaks the Agent Client Protocol (Gemini
-/// CLI, GitHub Copilot, OpenCode): JSON-RPC, one message a line, over its
+/// One question to an agent that speaks the Agent Client Protocol (Antigravity,
+/// GitHub Copilot, OpenCode): JSON-RPC, one message a line, over its
 /// standard input and output (https://agentclientprotocol.com). It opens a
 /// session, or takes one up again, asks, and reads what comes until the
 /// agent is done.

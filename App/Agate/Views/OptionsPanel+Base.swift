@@ -1,156 +1,81 @@
-import AppKit
 import SwiftUI
 import VaultKit
 
-// MARK: Root
-
-/// The base: its icon and name, then its views and its settings. The
-/// open view's are on its page, from Views.
-struct RootPage: View {
-    let base: SidebarNode
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            BaseHeader(base: base)
-            BaseRows(base: base)
-        }
-    }
-}
-
-/// The base's icon, which opens Icon & Color, and its name, which a
-/// click lets you type over to rename the base.
-struct BaseHeader: View {
+/// A base's options, the first page: the view it shows, then its views,
+/// fields and templates, then the base itself.
+struct BasePage: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     let base: SidebarNode
-    @State private var isNameHovered = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                window.optionsPath.append(.icon)
-            } label: {
-                BaseIcon(base: base, size: 22)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.fill, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .disabled(!base.isOpen)
-            .help("Icon & Color")
-            .accessibilityLabel("Icon & Color")
+        OptionsForm {
             if base.isOpen {
-                InlineTextField(text: base.name, placeholder: String(localized: "Base Name"), font: Theme.title) { name in
-                    guard !name.isEmpty, let base = model.base(id: base.id) else { return }
-                    model.renameFolder(base, to: name)
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 30)
-                .background(isNameHovered ? Theme.fill : .clear, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
-                .onHover { isNameHovered = $0 }
-                .help("Rename the base")
-            } else {
-                Text(base.name)
-                    .font(Theme.title)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 6)
-        .padding(.top, 6)
-        .padding(.bottom, 8)
-    }
-}
-
-/// The view's icon: an emoji or a symbol, saved at each pick. The
-/// layout's own symbol, or Remove, lets the icon follow the layout again.
-struct ViewIconPage: View {
-    @Environment(AppModel.self) private var model
-    let base: SidebarNode
-    let view: ViewConfig
-
-    var body: some View {
-        let change = ViewChanger(model: model, baseID: base.id, viewID: view.id)
-        IconPicker(current: view.iconChoice.text, color: view.color.map { BaseColor(name: $0) }, choose: { icon in
-            change.apply { $0.icon = icon == $0.type.symbol ? nil : icon }
-        }, pickColor: { color in
-            change.apply { $0.color = $0.color == color.rawValue ? nil : color.rawValue }
-        }, remove: view.icon == nil && view.color == nil ? nil : {
-            change.apply { view in
-                view.icon = nil
-                view.color = nil
-            }
-        })
-    }
-}
-
-/// What can be done with the base. One behind a padlock can only be
-/// unlocked or thrown away.
-struct BaseRows: View {
-    @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
-    let base: SidebarNode
-
-    /// How many fields the base has.
-    private var fieldsSummary: String {
-        let count = base.config?.fields.count ?? 0
-        return count == 0 ? String(localized: "None") : "\(count)"
-    }
-
-    /// The default template's name, or how many there are.
-    private var templatesSummary: String? {
-        let templates = base.config?.templates ?? []
-        guard let first = templates.first else { return nil }
-        return templates.count == 1 ? first.name : "\(templates.count)"
-    }
-
-    var body: some View {
-        if base.isOpen {
-            PanelGroup {
-                PanelRow(title: String(localized: "Views"), symbol: "square.stack", value: window.currentView?.name, opensPage: true) {
-                    window.optionsPath.append(.views)
-                }
-                PanelRow(title: String(localized: "Fields"), symbol: "list.bullet.rectangle", value: fieldsSummary, opensPage: true) {
-                    window.optionsPath.append(.baseFields)
-                }
-                PanelRow(title: String(localized: "Note Templates"), symbol: "doc.text", value: templatesSummary, opensPage: true) {
-                    window.optionsPath.append(.template)
-                }
-                PanelRow(title: String(localized: "Collection"), symbol: "rectangle.stack", value: model.category(of: base) ?? String(localized: "None"), opensPage: true) {
-                    window.optionsPath.append(.category)
-                }
-            }
-            PanelGroup {
-                PanelToggle(title: String(localized: "Favorite"), symbol: "star", isOn: model.isFavorite(base)) {
-                    model.toggleFavorite(base)
-                }
-                PanelToggle(title: String(localized: "Lock Base"), symbol: "lock", isOn: base.kind == .lockedBase) {
-                    // Asks for Touch ID or the password, over the window.
-                    window.optionsPath = []
-                    if base.kind == .lockedBase {
-                        model.removeLock(base)
-                    } else {
-                        model.lock(base)
+                let config = base.config
+                if let view = window.currentView {
+                    OptionsSection {
+                        PageLine(title: view.name, value: String(localized: "Current View"), page: .view) {
+                            IconImage(icon: view.iconChoice, style: AnyShapeStyle(Theme.secondaryText), size: 14)
+                        }
                     }
                 }
-                PanelRow(title: String(localized: "Show in Finder"), symbol: "folder") {
-                    window.optionsPath = []
-                    model.revealInFinder(base.url)
+                OptionsSection {
+                    PageLine(String(localized: "Views"), symbol: "square.stack", value: count(max(config?.views.count ?? 0, 1)), page: .views)
+                    PageLine(
+                        .viewTabs, symbol: "rectangle.split.3x1",
+                        value: ((config?.viewTabs ?? .names) == .names ? ViewTabsStyle.names : .icons).title)
+                    PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
+                    if let pictures = config?.shownPictures, !pictures.isEmpty {
+                        PageLine(.bannerStyle, symbol: "photo", value: (config?.bannerStyle ?? .whole).title)
+                        if pictures.count > 1, let field = config?.bannerField {
+                            PageLine(
+                                .bannerImage, symbol: "photo.stack", value: ViewEngine.field(field, in: config).name)
+                        }
+                    }
+                    PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .template)
+                }
+                OptionsSection {
+                    Toggle("Favorite", systemImage: "star", isOn: Binding(
+                        get: { model.isFavorite(base) }, set: { _ in model.toggleFavorite(base) }))
+                    ActionLine(String(localized: "Rename Base…"), symbol: "pencil") {
+                        close { model.sheet = .name(.renameFolder(base)) }
+                    }
+                    PageLine(title: String(localized: "Icon"), page: .icon) { BaseIcon(base: base, size: 14) }
+                    PageLine(
+                        .collection, symbol: "rectangle.stack", value: model.category(of: base) ?? String(localized: "None"))
+                    lock
+                    ActionLine(String(localized: "Show in Finder"), symbol: "folder") {
+                        close { model.revealInFinder(base.url) }
+                    }
+                }
+            } else {
+                OptionsSection {
+                    ActionLine(String(localized: "Unlock"), symbol: "lock.open") { close { model.unlock(base) } }
                 }
             }
-        } else {
-            PanelGroup {
-                PanelRow(title: String(localized: "Unlock"), symbol: "lock.open") {
-                    window.optionsPath = []
-                    model.unlock(base)
+            OptionsSection {
+                ActionLine(String(localized: "Move to Trash"), symbol: "trash", isDestructive: true) {
+                    close { model.trash(base) }
                 }
-            }
-        }
-        PanelGroup {
-            PanelRow(title: String(localized: "Move to Trash"), isDestructive: true) {
-                window.optionsPath = []
-                model.trash(base)
             }
         }
     }
+
+    /// Asks for Touch ID or the password, over the window.
+    private var lock: some View {
+        let isLocked = base.kind == .lockedBase
+        return ActionLine(
+            isLocked ? String(localized: "Remove Lock") : String(localized: "Lock Base"), symbol: isLocked ? "lock.open" : "lock"
+        ) {
+            close { if isLocked { model.removeLock(base) } else { model.lock(base) } }
+        }
+    }
+
+    /// The bubble goes before what acts on the window.
+    private func close(_ action: () -> Void) {
+        window.optionsPath = []
+        action()
+    }
+
+    private func count(_ number: Int?) -> String { (number ?? 0).formatted() }
 }

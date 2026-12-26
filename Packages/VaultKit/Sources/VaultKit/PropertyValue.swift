@@ -171,4 +171,17 @@ public struct Frontmatter: Sendable, Hashable, Codable {
         get { self["tags"]?.listValue ?? [] }
         set { self["tags"] = newValue.isEmpty ? nil : .list(newValue) }
     }
+
+    /// The part of its banner a note shows; nil until one is picked.
+    public var bannerPosition: BannerPosition? {
+        self[BannerPosition.key]?.textValue.flatMap(BannerPosition.init)
+    }
+}
+
+/// The part of a picture a banner keeps when its frame cuts it.
+public enum BannerPosition: String, Sendable, CaseIterable {
+    case top, middle, bottom
+
+    /// Where a note keeps it: no field, so it shows among no properties.
+    public static let key = "bannerPosition"
 }

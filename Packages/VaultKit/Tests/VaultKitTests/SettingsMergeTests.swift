@@ -6,7 +6,7 @@ import Testing
 @Suite struct SettingsMergeTests {
     @Test func aBasesTwoVersionsKeepBothDevicesChanges() throws {
         var mac = BaseConfig(fields: [FieldDefinition(id: "status", name: "Status", type: .select)])
-        mac.color = "blue"
+        mac.icon = "book"
         mac.files["Lease.pdf"] = FileMeta(tags: ["housing"])
         var iphone = BaseConfig(fields: [
             FieldDefinition(id: "status", name: "State", type: .select),
@@ -22,7 +22,7 @@ import Testing
         #expect(merged.views.contains { $0.id == "board" })
         #expect(merged.files["Scan.png"]?.tags == ["receipt"])
         #expect(merged.files["Lease.pdf"]?.tags == ["housing"])
-        #expect(merged.color == "blue")
+        #expect(merged.icon == "book")
     }
 
     @Test func theVaultsTwoVersionsKeepBothDevicesChanges() throws {
@@ -40,6 +40,9 @@ import Testing
         #expect(merged.categories[0].bases == ["Reads", "Recipes"])
         #expect(merged.baseOrder == ["Inbox"])
         #expect(merged.id == "vault" && merged.keyCheck == "check")
+        #expect(merged.icon == nil)
+        #expect(SettingsMerge.merge(mac, with: VaultConfig(icon: "📚")).icon == "📚")
+        #expect(SettingsMerge.merge(VaultConfig(icon: "book"), with: VaultConfig(icon: "📚")).icon == "book")
     }
 
     @Test func theKeysCheckKeepsItsVaultsID() {

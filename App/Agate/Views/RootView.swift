@@ -188,19 +188,21 @@ private struct SidebarColumn: View {
     }
 }
 
-/// What the window shows: Home, a base, or the padlock of a locked base,
+/// What the window shows: Home, Recent, a base, or the padlock of a locked base,
 /// in one container. The window's toolbar hangs on this page, and SwiftUI
 /// makes a toolbar afresh, every item removed and added back, when the view
 /// at the root of what it hangs on changes.
 ///
 /// Once shown, Home stays made under the bases, hidden: going back to it
 /// shows it as it was, where SwiftUI took a tenth of a second to make it.
+/// Recent too, once opened.
 /// The base shown last stays made under Home the same way.
 private struct PageView: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var keepsHome = false
+    @State private var keepsRecent = false
     @State private var fullPageNote: BaseItem?
     @State private var noteOrigin = Place.home
     @State private var coversPage = false
@@ -215,13 +217,14 @@ private struct PageView: View {
 
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
-        let isHome = window.selectedBaseID == nil
+        let isInNoBase = window.selectedBaseID == nil
+        let isRecent = window.isRecentOpen
         let comesFromHome = requestedNote != nil && window.isNoteFromHome
-        let showsHome = isHome || comesFromHome
+        let isOutOfBases = isInNoBase || comesFromHome
         let sourceExpansion = fullPageNote != nil && !reduceMotion ? expansion : 0
         ZStack {
-            if isHome || keepsHome {
-                KeptHost(isShown: showsHome && !coversPage) {
+            if (isInNoBase && !isRecent) || keepsHome {
+                KeptHost(isShown: isOutOfBases && !isRecent && !coversPage) {
                     HomeView()
                         .environment(model)
                         .environment(window)
@@ -231,9 +234,19 @@ private struct PageView: View {
                 .ignoresSafeArea(.container, edges: .top)
                 .onAppear { keepsHome = true }
             }
+            if (isInNoBase && isRecent) || keepsRecent {
+                KeptHost(isShown: isOutOfBases && isRecent && !coversPage) {
+                    RecentPage()
+                        .environment(model)
+                        .environment(window)
+                }
+                .modifier(NoteSourceSlide(expansion: sourceExpansion))
+                .ignoresSafeArea(.container, edges: .top)
+                .onAppear { keepsRecent = true }
+            }
             if window.pageBase != nil {
-                KeptHost(isShown: !showsHome && !coversPage) {
-                    BasePage()
+                KeptHost(isShown: !isOutOfBases && !coversPage) {
+                    WindowBasePage()
                         .environment(model)
                         .environment(window)
                 }
@@ -317,7 +330,7 @@ private struct PageView: View {
 }
 
 /// The base the window holds, or the padlock of a locked one.
-private struct BasePage: View {
+private struct WindowBasePage: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
 

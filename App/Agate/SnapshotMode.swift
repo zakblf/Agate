@@ -130,7 +130,7 @@ enum SnapshotMode {
         capture(window, to: output.appendingPathComponent("2-note-dark.png"))
 
         NSApp.appearance = NSAppearance(named: .aqua)
-        model.selectedBaseID = nil
+        model.openHome(inNewTab: false)
         try? await Task.sleep(for: .seconds(2))
         capture(window, to: output.appendingPathComponent("3-home-light.png"))
         // Home scrolled down, under the toolbar.
@@ -294,13 +294,14 @@ enum SnapshotMode {
         }
 
         // More of the panel, in light and dark mode: the first page on
-        // covers and on a table, the base's icon, a field to group by, the
+        // covers and on a table, the base's icon, the open view's page, the
         // sort.
         let morePages: [(view: String, path: [OptionsPage], file: String)] = [
             ("cards", [.root], "20-options-cards"),
             ("table", [.root], "20-options-table"),
             ("table", OptionsPage.icon.path, "25-icon"),
-            ("table", OptionsPage.choice(.group).path, "26-group"),
+            ("cards", OptionsPage.view.path, "26-view-cards"),
+            ("table", OptionsPage.view.path, "26-view-table"),
             ("table", OptionsPage.sort.path, "27-sort"),
         ]
         for page in morePages {
@@ -337,20 +338,6 @@ enum SnapshotMode {
                 model.sheet = nil
                 try? await Task.sleep(for: .seconds(1))
             }
-        }
-        NSApp.appearance = NSAppearance(named: .aqua)
-
-        // The views' menu on the open view's page. It stays open until the
-        // vault closes.
-        model.selectView("table")
-        model.activeWindow?.optionsInViews = true
-        model.activeWindow?.optionsPath = [.view]
-        try? await Task.sleep(for: .seconds(2))
-        if let views = shownPopover(besides: window) {
-            capture(views, to: output.appendingPathComponent("34-view-page-light.png"))
-            NSApp.appearance = NSAppearance(named: .darkAqua)
-            try? await Task.sleep(for: .seconds(2))
-            capture(views, to: output.appendingPathComponent("34-view-page-dark.png"))
         }
         NSApp.appearance = NSAppearance(named: .aqua)
 
@@ -487,7 +474,7 @@ enum SnapshotMode {
     /// The panel or the popover shown over the window, if any.
     private static func shownPopover(besides window: NSWindow) -> NSWindow? {
         NSApp.windows.first {
-            $0 !== window && $0.isVisible && ($0 is MenuPanel || String(describing: type(of: $0)).contains("Popover"))
+            $0 !== window && $0.isVisible && String(describing: type(of: $0)).contains("Popover")
         }
     }
 

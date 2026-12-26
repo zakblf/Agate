@@ -2,15 +2,18 @@ import AppKit
 import Foundation
 import VaultKit
 
-/// Where a tab is: a base, its view and its open note, or Home.
+/// Where a tab is: a base, its view and its open note, Recent, or Home.
 struct Place: Codable, Hashable {
     var baseID: String?
     var viewID: String?
     var itemID: String?
     /// Whether the note fills the view; nil lets the view decide.
     var isExpanded: Bool?
+    /// Whether it is the recent notes' page, in no base.
+    var isRecent: Bool?
 
     static let home = Place()
+    static let recent = Place(isRecent: true)
 }
 
 /// A tab as it is saved for the next launch, with its back and forward
@@ -38,7 +41,9 @@ extension AppModel {
     /// A place's title: the note's when it fills the page, else the base's,
     /// so the title does not change with each note picked in a view.
     func title(for place: Place) -> String {
-        guard let baseID = place.baseID else { return String(localized: "Home") }
+        guard let baseID = place.baseID else {
+            return place.isRecent == true ? String(localized: "Recent") : String(localized: "Home")
+        }
         if let itemID = place.itemID, place.isExpanded == true {
             if let item = session?.content(of: baseID).items.first(where: { $0.id == itemID }) {
                 return item.isLegacyLocked ? String(localized: "Locked Note") : item.title
@@ -72,8 +77,11 @@ extension AppModel {
     }
 
     /// Opens an item from a view, a search or a link; with ⌘, in a new tab.
+    /// A note in no base has no page to open beside: it takes a window.
     func open(_ item: BaseItem, inNewTab: Bool? = nil) {
-        if inNewTab ?? wantsNewTab {
+        if baseID(of: item).isEmpty {
+            openInNewWindow(item)
+        } else if inNewTab ?? wantsNewTab {
             flush(item)
             openInNewTab(Place(baseID: baseID(of: item), itemID: item.id))
         } else {
@@ -93,7 +101,15 @@ extension AppModel {
         if inNewTab ?? wantsNewTab {
             openInNewTab(.home)
         } else {
-            activeWindow?.selectedBaseID = nil
+            activeWindow?.openHome()
+        }
+    }
+
+    func openRecent() {
+        if wantsNewTab {
+            openInNewTab(.recent)
+        } else {
+            activeWindow?.openRecent()
         }
     }
 
@@ -227,6 +243,8 @@ extension AppModel {
             return path
         }
         for window in windows { window.remapPaths(mapPath) }
+        movedNotes[old] = new
+        movedNotes[new] = nil
         ChatShortcuts.shared.remapPaths(mapPath)
         unsavedSorts = Dictionary(
             unsavedSorts.map { (UnsavedSortKey(baseID: mapPath($0.key.baseID), viewID: $0.key.viewID), $0.value) },

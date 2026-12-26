@@ -60,6 +60,15 @@ enum FileIO {
         try write(Data(text.utf8), to: url)
     }
 
+    /// Gives `target` the creation and modification dates of `source`.
+    static func copyDates(from source: URL, to target: URL) {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: source.path) else { return }
+        var dates: [FileAttributeKey: Any] = [:]
+        if let created = attributes[.creationDate] { dates[.creationDate] = created }
+        if let modified = attributes[.modificationDate] { dates[.modificationDate] = modified }
+        try? FileManager.default.setAttributes(dates, ofItemAtPath: target.path)
+    }
+
     static func move(_ source: URL, to destination: URL) throws {
         var result: Result<Void, Error> = .success(())
         var coordinationError: NSError?

@@ -2943,46 +2943,6 @@
         }
       }
     },
-    "A text field. Pick its type next." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Textfeld. Wähle als Nächstes seinen Typ."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un campo de texto. Elige su tipo a continuación."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un champ texte. Choisissez son type ensuite."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "テキストフィールドです。次に種類を選びます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um campo de texto. Escolha o tipo dele em seguida."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "一个文本字段。接下来选择它的类型。"
-          }
-        }
-      }
-    },
     "A vault made before." : {
       "localizations" : {
         "de" : {
@@ -3019,46 +2979,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "之前创建的仓库。"
-          }
-        }
-      }
-    },
-    "A web link stays a link. A file from this Mac is copied into the base, so your iPhone sees it too." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Weblink bleibt ein Link. Eine Datei von diesem Mac wird in die Base kopiert, damit dein iPhone sie auch sieht."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un enlace web sigue siendo un enlace. Un archivo de este Mac se copia en la base, para que tu iPhone también lo vea."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un lien web reste un lien. Un fichier de ce Mac est copié dans la base, pour que votre iPhone le voie aussi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Webリンクはリンクのままです。このMacのファイルはベースにコピーされるので、iPhoneでも見られます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um link da web continua sendo um link. Um arquivo deste Mac é copiado para a base, para que o seu iPhone também o veja."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "网页链接仍然是链接。来自这台Mac的文件会被拷贝到数据库中，这样你的iPhone也能看到。"
           }
         }
       }
@@ -3499,46 +3419,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加选项"
-          }
-        }
-      }
-    },
-    "Add a Field" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feld hinzufügen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir un campo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter un champ"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フィールドを追加"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionar um campo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加字段"
           }
         }
       }
@@ -4755,46 +4635,6 @@
         }
       }
     },
-    "Asc" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aufst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asc."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Croiss."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "昇順"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cresc."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "升序"
-          }
-        }
-      }
-    },
     "Ascending" : {
       "localizations" : {
         "de" : {
@@ -5991,46 +5831,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消"
-          }
-        }
-      }
-    },
-    "Card Preview" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kartenvorschau"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vista previa de tarjeta"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aperçu des cartes"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "カードのプレビュー"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prévia do cartão"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "卡片预览"
           }
         }
       }
@@ -7915,46 +7715,6 @@
         }
       }
     },
-    "Columns are the options of a Select field, such as Status. The base has none yet." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Spalten sind die Optionen eines Auswahlfelds, etwa Status. Die Base hat noch keines."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las columnas son las opciones de un campo Selección, como Estado. La base aún no tiene ninguno."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les colonnes sont les options d’un champ Sélection, comme Statut. La base n’en a pas encore."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列は「ステータス」のような選択フィールドのオプションです。このベースにはまだありません。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As colunas são as opções de um campo Seleção, como Status. A base ainda não tem nenhum."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "列是单选字段（如“状态”）的选项。此数据库还没有单选字段。"
-          }
-        }
-      }
-    },
     "Columns per Screen" : {
       "localizations" : {
         "de" : {
@@ -9363,46 +9123,6 @@
         }
       }
     },
-    "Delete Base" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Basis löschen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar base"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer la base"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ベースを削除"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apagar base"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除库"
-          }
-        }
-      }
-    },
     "Delete Collection" : {
       "localizations" : {
         "de" : {
@@ -9959,46 +9679,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已删除视图“%@”"
-          }
-        }
-      }
-    },
-    "Desc" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desc."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Décr."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "降順"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decr."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "降序"
           }
         }
       }
@@ -10695,46 +10375,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "复制视图"
-          }
-        }
-      }
-    },
-    "Each field is a property of every note of the base, such as a status or a date." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jedes Feld ist eine Eigenschaft aller Notizen der Base, etwa ein Status oder ein Datum."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cada campo es una propiedad de todas las notas de la base, como un estado o una fecha."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chaque champ est une propriété de toutes les notes de la base, comme un statut ou une date."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "各フィールドは、ステータスや日付のように、ベースのすべてのノートが持つプロパティです。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cada campo é uma propriedade de todas as notas da base, como um status ou uma data."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "每个字段都是数据库中所有笔记的一个属性，例如状态或日期。"
           }
         }
       }
@@ -14153,46 +13793,6 @@
         }
       }
     },
-    "Hide Content" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inhalt ausblenden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ocultar contenido"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Masquer le contenu"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "内容を非表示"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ocultar conteúdo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏内容"
-          }
-        }
-      }
-    },
     "Hide Field" : {
       "localizations" : {
         "de" : {
@@ -14633,82 +14233,42 @@
         }
       }
     },
-    "Icon & Color" : {
+    "Icon…" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Symbol & Farbe"
+            "value" : "Symbol …"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Icono y color"
+            "value" : "Icono…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Icône et couleur"
+            "value" : "Icône…"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アイコンとカラー"
+            "value" : "アイコン…"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ícone e cor"
+            "value" : "Ícone…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "图标和颜色"
-          }
-        }
-      }
-    },
-    "Icon & Color…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Symbol & Farbe …"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icono y color…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icône et couleur…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アイコンとカラー…"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ícone e cor…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "图标和颜色…"
+            "value" : "图标…"
           }
         }
       }
@@ -15721,46 +15281,6 @@
         }
       }
     },
-    "Keep" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Behalten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conservar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Garder"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "残す"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manter"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保留"
-          }
-        }
-      }
-    },
     "Keep This Version" : {
       "localizations" : {
         "de" : {
@@ -16437,46 +15957,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "离开单元格"
-          }
-        }
-      }
-    },
-    "Left empty, new notes are called “Untitled”." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bleibt es leer, heißen neue Notizen „Ohne Titel“."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si se deja vacío, las nuevas notas se llaman «Sin título»."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "S’il reste vide, les nouvelles notes s’appellent « Sans titre »."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "空のままにすると、新しいノートは「名称未設定」になります。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se ficar vazio, as novas notas se chamam “Sem título”."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "如果留空，新笔记将命名为“未命名”。"
           }
         }
       }
@@ -18037,46 +17517,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更多"
-          }
-        }
-      }
-    },
-    "Move" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bewegen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mover"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Déplacer"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移動"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mover"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移动"
           }
         }
       }
@@ -20253,46 +19693,6 @@
         }
       }
     },
-    "No bases yet. Create one in the Bases tab." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch keine Basen. Erstelle eine im Tab „Basen“."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no hay bases. Crea una en la pestaña Bases."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas encore de base. Créez-en une dans l’onglet Bases."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ベースはまだありません。「ベース」タブで作成してください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ainda não há bases. Crie uma na aba Bases."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有数据库。请在“数据库”标签页中创建一个。"
-          }
-        }
-      }
-    },
     "No earlier version yet. Agate keeps one every five minutes while a note changes, for seven days, on this Mac only." : {
       "localizations" : {
         "de" : {
@@ -20575,46 +19975,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有笔记。使用“新建笔记”创建一篇。"
-          }
-        }
-      }
-    },
-    "No notes yet. Open a base and tap +." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch keine Notizen. Öffne eine Base und tippe auf +."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no hay notas. Abre una base y toca +."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas encore de note. Ouvrez une base et touchez +."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ノートはまだありません。ベースを開いて＋をタップしてください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ainda não há notas. Abra uma base e toque em +."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有笔记。打开一个数据库并轻点“+”。"
           }
         }
       }
@@ -26259,46 +25619,6 @@
         }
       }
     },
-    "Show Content" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inhalt einblenden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar contenido"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher le contenu"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "内容を表示"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar conteúdo"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示内容"
-          }
-        }
-      }
-    },
     "Show Favorites" : {
       "localizations" : {
         "de" : {
@@ -26975,46 +26295,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示数据库的视图1至9"
-          }
-        }
-      }
-    },
-    "Shown in %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Angezeigt in %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Visible en %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affiché dans %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@で表示中"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exibido em %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在%@中显示"
           }
         }
       }
@@ -29065,46 +28345,6 @@
         }
       }
     },
-    "The eye shows or hides a field in this view only. Edit reorders them. New fields are made in the base's Fields." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Auge zeigt oder verbirgt ein Feld nur in dieser Ansicht. „Bearbeiten“ ordnet sie neu. Neue Felder werden in den Feldern der Base angelegt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El ojo muestra u oculta un campo solo en esta vista. Editar los reordena. Los campos nuevos se crean en los Campos de la base."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L’œil affiche ou masque un champ dans cette vue uniquement. Modifier change leur ordre. Les nouveaux champs se créent dans les Champs de la base."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "目のアイコンで、このビューだけでフィールドを表示/非表示にします。「編集」で並べ替えます。新しいフィールドはベースの「フィールド」で作成します。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O olho mostra ou oculta um campo só nesta visualização. Editar muda a ordem. Campos novos são criados nos Campos da base."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "眼睛图标仅在此视图中显示或隐藏字段。“编辑”可重新排序。新字段在数据库的“字段”中创建。"
-          }
-        }
-      }
-    },
     "The folders above group the bases in the sidebar, as collections." : {
       "localizations" : {
         "de" : {
@@ -31021,46 +30261,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "顶层文件夹"
-          }
-        }
-      }
-    },
-    "Top Hit" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toptreffer"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mejor resultado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Meilleur résultat"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "トップヒット"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Melhor resultado"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最佳匹配"
           }
         }
       }
@@ -33021,46 +32221,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "视图"
-          }
-        }
-      }
-    },
-    "View Icon" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Symbol der Ansicht"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icono de la vista"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icône de la vue"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ビューのアイコン"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ícone da visualização"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "视图图标"
           }
         }
       }

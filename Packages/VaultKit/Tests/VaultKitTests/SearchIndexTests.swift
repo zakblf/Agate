@@ -23,6 +23,25 @@ import Testing
         #expect(item.properties["created"] != nil)
     }
 
+    @Test func notesInNoBaseAreIndexedAndNothingElseAtTheRoot() throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
+        #expect(store.relativePath(of: store.root).isEmpty)
+        let idea = try store.createNote(inBase: store.root, title: "Idea")
+        try Data("%PDF".utf8).write(to: store.root.appendingPathComponent("Lease.pdf"))
+        let index = try SearchIndex(url: nil)
+        #expect(try index.refreshAll(in: store))
+        #expect(try index.allItems(in: store).map(\.id) == ["Idea.md"])
+        #expect(try index.refreshAll(in: store) == false)
+        #expect(try index.search("idea", in: store).map(\.title) == ["Idea"])
+
+        // Given a base, it is listed there alone.
+        let moved = try store.moveItem(idea, toBase: store.inboxURL).url
+        try index.refreshAll(in: store)
+        #expect(try index.allItems(in: store).map(\.id) == ["Inbox/Idea.md"])
+        #expect(moved.lastPathComponent == "Idea.md")
+    }
+
     @Test func refreshPicksUpChangesAndDeletions() throws {
         let folder = try TemporaryFolder()
         let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))

@@ -53,7 +53,7 @@ enum CardFields {
     /// Draws the fields from the top left corner `x`, `y`, within `width`.
     static func draw(
         _ item: BaseItem, fields: [FieldDefinition], style: FieldStyle, x: CGFloat, y: CGFloat, width: CGFloat,
-        model: AppModel, images: ImageLoads?, dark: Bool, links: LinkTargets?
+        model: AppModel, dark: Bool, links: LinkTargets?
     ) {
         let maxX = x + width
         let gap = spacing(style)
@@ -72,7 +72,7 @@ enum CardFields {
                 y += nameHeight + nameSpacing
                 let height = CellDrawing.fieldHeight(field.type)
                 drawValue(
-                    value, item: item, field: field, model: model, images: images, dark: dark,
+                    value, field: field, model: model, dark: dark,
                     x: x, midY: y + height / 2, maxX: maxX, namesBox: false, links: links)
                 y += height + gap
             }
@@ -84,12 +84,12 @@ enum CardFields {
                 // A checkbox stands where the symbol is, its name after it.
                 if field.type == .checkbox {
                     drawValue(
-                        value, item: item, field: field, model: model, images: images, dark: dark,
+                        value, field: field, model: model, dark: dark,
                         x: x, midY: midY, maxX: maxX, namesBox: true, links: links)
                 } else {
                     CellDrawing.drawSymbol(field.type.symbol, size: symbolSize, color: .secondaryLabelColor, x: x, midY: midY)
                     drawValue(
-                        value, item: item, field: field, model: model, images: images, dark: dark,
+                        value, field: field, model: model, dark: dark,
                         x: x + symbolWidth, midY: midY, maxX: maxX, namesBox: false, links: links)
                 }
                 y += height + gap
@@ -102,12 +102,52 @@ enum CardFields {
                 for placed in laid.pieces where placed.line == index {
                     let start = x + placed.x
                     drawCompact(
-                        placed.piece, item: item, x: start, midY: midY, maxX: min(start + placed.piece.width, maxX),
-                        model: model, images: images, dark: dark, links: links)
+                        placed.piece, x: start, midY: midY, maxX: min(start + placed.piece.width, maxX),
+                        model: model, dark: dark, links: links)
                 }
                 lineTop += height + gap
             }
         }
+    }
+
+    // MARK: Large rows
+
+    /// Whether a large row of a List says the field on its gray line, with
+    /// the note's other texts, rather than on its own under it.
+    static func isPlain(_ type: FieldType) -> Bool {
+        switch type {
+        case .text, .date, .image, .link: true
+        default: false
+        }
+    }
+
+    static func plainText(_ item: BaseItem, _ field: FieldDefinition) -> String {
+        guard let value = ViewEngine.value(of: item, field: field.id) else { return "" }
+        return switch field.type {
+        case .date: dateLabel(value)
+        case .image: ImageSource.label(for: value.textValue ?? "")
+        default: value.nestedLine ?? value.textValue ?? ""
+        }
+    }
+
+    /// Whether a value is worth a place in a large row: a box left
+    /// unchecked and no star at all are not.
+    static func saysSomething(_ item: BaseItem, _ field: FieldDefinition) -> Bool {
+        guard let value = ViewEngine.value(of: item, field: field.id) else { return false }
+        switch field.type {
+        case .checkbox: return value.boolValue == true
+        case .rating: return value.stars > 0
+        default: return true
+        }
+    }
+
+    /// The size of the fields' values one after another on one line.
+    static func lineSize(_ item: BaseItem, fields: [FieldDefinition]) -> NSSize {
+        let pieces = pieces(of: item, fields)
+        guard !pieces.isEmpty else { return .zero }
+        return NSSize(
+            width: pieces.reduce(flowSpacing * CGFloat(pieces.count - 1)) { $0 + $1.width },
+            height: pieces.map(\.height).max() ?? 0)
     }
 
     /// Draws a List line's values side by side, `flowSpacing` apart, as
@@ -116,7 +156,7 @@ enum CardFields {
     /// at the end, so a value is never dropped unseen.
     static func drawList(
         _ item: BaseItem, fields: [FieldDefinition], end: CGFloat, maxWidth: CGFloat, midY: CGFloat,
-        model: AppModel, images: ImageLoads?, dark: Bool, links: LinkTargets?
+        model: AppModel, dark: Bool, links: LinkTargets?
     ) -> CGFloat {
         guard maxWidth > 0 else { return end }
         let all = pieces(of: item, fields, showsUnsetCheckboxes: true)
@@ -139,8 +179,8 @@ enum CardFields {
             let width = placed.piece.width
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(rect: NSRect(x: x, y: midY - 12, width: width, height: 24)).addClip()
-            drawCompact(placed.piece, item: item, x: x, midY: midY, maxX: x + width,
-                        model: model, images: images, dark: dark, links: links)
+            drawCompact(placed.piece, x: x, midY: midY, maxX: x + width,
+                        model: model, dark: dark, links: links)
             NSGraphicsContext.restoreGraphicsState()
         }
         return start
@@ -150,8 +190,8 @@ enum CardFields {
     private static let more = "…"
 
     private static func drawCompact(
-        _ piece: Piece, item: BaseItem, x: CGFloat, midY: CGFloat, maxX: CGFloat,
-        model: AppModel, images: ImageLoads?, dark: Bool, links: LinkTargets?
+        _ piece: Piece, x: CGFloat, midY: CGFloat, maxX: CGFloat,
+        model: AppModel, dark: Bool, links: LinkTargets?
     ) {
         if let label = piece.label {
             CellDrawing.chip(label, color: model.tagBaseColor(label), dark: dark, x: x, midY: midY, maxX: maxX)
@@ -164,7 +204,7 @@ enum CardFields {
             valueX += symbolWidth
         }
         drawValue(
-            piece.value, item: item, field: piece.field, model: model, images: images, dark: dark,
+            piece.value, field: piece.field, model: model, dark: dark,
             x: valueX, midY: midY, maxX: maxX, namesBox: true, links: links)
     }
 
@@ -175,7 +215,7 @@ enum CardFields {
     /// field's name after it when `namesBox`, as nothing else names it.
     @discardableResult
     private static func drawValue(
-        _ value: PropertyValue, item: BaseItem, field: FieldDefinition, model: AppModel, images: ImageLoads?, dark: Bool,
+        _ value: PropertyValue, field: FieldDefinition, model: AppModel, dark: Bool,
         x: CGFloat, midY: CGFloat, maxX: CGFloat, namesBox: Bool, links: LinkTargets?
     ) -> CGFloat {
         switch field.type {
@@ -187,7 +227,7 @@ enum CardFields {
                 field.name, font: CellDrawing.body, color: .secondaryLabelColor, x: box.maxX + boxSpacing, midY: midY, maxX: maxX)
         default:
             return CellDrawing.fieldValue(
-                value, item: item, field: field, model: model, images: images, dark: dark,
+                value, field: field, model: model, dark: dark,
                 x: x, midY: midY, maxX: maxX, onCard: true, links: links)
         }
     }
@@ -225,10 +265,10 @@ enum CardFields {
         case .date:
             return symbol + CellDrawing.width(of: dateLabel(value), font: CellDrawing.body)
         case .image:
-            return symbol + 28 + CellDrawing.width(of: ImageSource.label(for: value.textValue ?? ""), font: CellDrawing.body)
+            return symbol + CellDrawing.width(of: ImageSource.label(for: value.textValue ?? ""), font: CellDrawing.body)
         case .url:
             let text = value.textValue ?? ""
-            return symbol + CellDrawing.width(of: PropertyLink.url(for: text)?.host() ?? text, font: CellDrawing.body)
+            return symbol + CellDrawing.width(of: PropertyLink.label(for: text), font: CellDrawing.body)
         default:
             return symbol + CellDrawing.width(of: value.textValue ?? "", font: CellDrawing.body)
         }

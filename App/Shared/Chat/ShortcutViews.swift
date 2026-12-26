@@ -347,7 +347,7 @@ struct ShortcutEditor: View {
             .help(String(localized: "Change Icon"))
             .accessibilityLabel(String(localized: "Change Icon"))
             .popover(isPresented: $isPickingIcon, arrowEdge: .top) {
-                IconPicker(current: shortcut.icon, color: nil, choose: { icon in
+                IconPicker(current: shortcut.icon, choose: { icon in
                     shortcut.icon = icon
                     isPickingIcon = false
                 })

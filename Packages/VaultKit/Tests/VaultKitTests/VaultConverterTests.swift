@@ -57,7 +57,6 @@ import Testing
         #expect(plan.bases.map(\.name) == ["Notes", "Books", "SciFi", "Daily"])
         #expect(plan.bases.map(\.category) == [nil, "Books", "Books", nil])
         #expect(plan.bases.first { $0.name == "Daily" }?.isJournal == true)
-        #expect(plan.bases.map(\.color) == ["blue", "green", "yellow", "orange"])
         #expect(plan.noteCount == 6)
         #expect(plan.attachmentCount == 2)
         #expect(plan.templates.sorted() == ["Book", "Meeting"])
@@ -118,12 +117,29 @@ import Testing
         #expect(ratings.filter == [FilterRule(field: "status", op: .is, value: "Read")])
         #expect(!books.views.contains { $0.name == "Map" })
 
-        // Each base takes the palette's next color, as planned.
-        #expect(books.color == "green")
-        #expect(try store.baseConfig(at: store.root.appendingPathComponent("Notes")).color == "blue")
         let config = try store.vaultConfig()
         #expect(config.category(ofBase: "Books") == "Books")
         #expect(config.category(ofBase: "SciFi") == "Books")
+    }
+
+    @Test func whatIsImportedKeepsItsDates() throws {
+        let folder = try TemporaryFolder()
+        let source = try makeObsidianVault(in: folder)
+        let created = Date(timeIntervalSince1970: 1_600_000_000), modified = Date(timeIntervalSince1970: 1_650_000_000)
+        // A note rewritten on the way, one copied as it is, a picture.
+        let files = ["Books/Dune.md": "Books/Dune.md", "Books/Notes.md": "Books/Notes.md", "Attachments/dune.jpg": "Books/.assets/dune.jpg"]
+        for path in files.keys {
+            try FileManager.default.setAttributes(
+                [.creationDate: created, .modificationDate: modified], ofItemAtPath: source.appendingPathComponent(path).path)
+        }
+        let store = try VaultStore.create(at: folder.url.appendingPathComponent("Agate Vault"))
+        _ = try VaultConverter.convert(source, into: store)
+
+        for path in files.values {
+            let kept = try FileManager.default.attributesOfItem(atPath: store.root.appendingPathComponent(path).path)
+            #expect(kept[.creationDate] as? Date == created)
+            #expect(kept[.modificationDate] as? Date == modified)
+        }
     }
 
     @Test func aListOfOneValueKeepsAllItSays() {

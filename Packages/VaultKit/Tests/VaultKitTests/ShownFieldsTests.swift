@@ -32,7 +32,7 @@ struct ShownFieldsTests {
 
     @Test func eachLayoutShowsItsDefaults() {
         #expect(ShownFields.ids(for: ViewConfig(id: "l", name: "L", type: .list), config: config) == ["modified"])
-        #expect(ShownFields.ids(for: ViewConfig(id: "t", name: "T", type: .table), config: config) == ["author", "status", "cover", "rating"])
+        #expect(ShownFields.ids(for: ViewConfig(id: "t", name: "T", type: .table), config: config) == ["author", "status", "rating"])
         var cards = ViewConfig(id: "k", name: "K", type: .cards)
         cards.cover = "cover"
         #expect(ShownFields.ids(for: cards, config: config) == ["author", "status", "rating"])
@@ -49,8 +49,8 @@ struct ShownFieldsTests {
     @Test func togglingAFieldStartsFromWhatTheViewShows() {
         var view = ViewConfig(id: "t", name: "T", type: .table)
         view.toggleShown("status", config: config)
-        #expect(view.show == ["author", "cover", "rating"])
+        #expect(view.show == ["author", "rating"])
         view.toggleShown("modified", config: config)
-        #expect(view.show == ["author", "cover", "rating", "modified"])
+        #expect(view.show == ["author", "rating", "modified"])
     }
 }

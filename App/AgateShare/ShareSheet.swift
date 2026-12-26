@@ -35,6 +35,7 @@ struct ShareSheet: View {
                                 Task { if await model.save() { finish(true) } }
                             }
                             .buttonStyle(.borderedProminent)
+                            .accentTint()
                             // iOS keeps the label white whatever the tint: black
                             // on Ink in dark mode, the system's gray when disabled.
                             .foregroundStyle(model.canSave ? AnyShapeStyle(Theme.onAccent) : AnyShapeStyle(.tertiary))
@@ -44,7 +45,8 @@ struct ShareSheet: View {
                 }
         }
         .environment(\.fieldSupport, fieldSupport)
-        .tint(Theme.accent)
+        // Icons stay in the text's color, as in the app.
+        .tint(.primary)
         .alert("Couldn’t Save the Page", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } })
@@ -174,7 +176,7 @@ struct ShareSheet: View {
             } label: {
                 HStack(spacing: 6) {
                     if let base = model.base?.node {
-                        BaseIcon(color: color(of: base), icon: base.config?.icon ?? base.lock?.icon, size: 15)
+                        BaseIcon(icon: base.config?.icon ?? base.lock?.icon, size: 15)
                         Text(base.name)
                             .lineLimit(1)
                         if base.kind == .lockedBase {
@@ -196,10 +198,6 @@ struct ShareSheet: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
         .cardBackground(Theme.blockRadius)
-    }
-
-    private func color(of base: SidebarNode) -> Color {
-        BaseColor(name: model.config?.color ?? base.config?.color ?? base.lock?.color).color
     }
 
     /// A locked base still closed: its fields are sealed until Face ID.
@@ -302,6 +300,7 @@ private struct SavedConfirmation: View {
                     model.editSaved()
                 }
                 .buttonStyle(.borderedProminent)
+                .accentTint()
                 .foregroundStyle(Theme.onAccent)
             }
             .padding(.top, 6)

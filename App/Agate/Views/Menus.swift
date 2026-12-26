@@ -24,11 +24,25 @@ struct CategoryMenu: View {
     let name: String
 
     var body: some View {
-        Button("New Base in Collection…", systemImage: "square.stack") { model.sheet = .name(.newBase(in: name)) }
-        Divider()
-        Button("Rename…", systemImage: "pencil") { model.sheet = .name(.renameCategory(name)) }
-        Divider()
-        Button("Delete Collection", systemImage: "minus.circle", role: .destructive) { model.deleteCategory(name) }
+        MenuEntriesView(entries: model.collectionMenu(for: name))
+    }
+}
+
+extension AppModel {
+    /// What can be done with a collection, in the sidebar and in the
+    /// toolbar on Home.
+    func collectionMenu(for name: String) -> [MenuEntry] {
+        [
+            .action(String(localized: "New Base in Collection…"), "square.stack") { [weak self] in
+                self?.sheet = .name(.newBase(in: name))
+            },
+            .divider,
+            .action(String(localized: "Rename…"), "pencil") { [weak self] in self?.sheet = .name(.renameCategory(name)) },
+            .divider,
+            .action(String(localized: "Delete Collection"), "minus.circle", isDestructive: true) { [weak self] in
+                self?.deleteCategory(name)
+            },
+        ]
     }
 }
 
@@ -117,11 +131,11 @@ enum MenuIcon {
 
     private static var symbols: [SymbolKey: NSImage] = [:]
 
-    /// A base's emoji, or its symbol in its color.
+    /// A base's emoji, or its symbol in gray.
     static func base(_ base: SidebarNode, size: CGFloat = 14) -> NSImage {
         switch base.config?.iconChoice ?? .baseDefault {
         case .emoji(let text): emoji(text, size: size)
-        case .symbol(let name): symbol(name, color: BaseColor(name: base.config?.color).color, size: size)
+        case .symbol(let name): symbol(name, color: Theme.secondaryText, size: size)
         }
     }
 

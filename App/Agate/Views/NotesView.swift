@@ -74,13 +74,12 @@ struct NotesView: View {
 }
 
 extension ViewConfig {
-    /// The view as its notes are drawn: its name, icon and color show only in
+    /// The view as its notes are drawn: its name and icon show only in
     /// the toolbar and the menus, so renaming it redraws none of them.
     var drawn: ViewConfig {
         var view = self
         view.name = ""
         view.icon = nil
-        view.color = nil
         return view
     }
 }
@@ -445,28 +444,6 @@ final class ScrollEdgeFollower {
     }
 }
 
-/// Inside a SwiftUI scroll view, as Home's: makes the system's blur under
-/// the toolbar as transparent as the page, as the pages do.
-struct ScrollEdgeLineRemover: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Remover() }
-    func updateNSView(_ view: NSView, context: Context) {}
-
-    final class Remover: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let scrollView = enclosingScrollView { ScrollEdgeFollower.attach(to: scrollView) }
-            enclosingScrollView?.tuneScrollEdges()
-            // The blur is made when the scroll view next lays out.
-            DispatchQueue.main.async { [weak self] in self?.enclosingScrollView?.tuneScrollEdges() }
-        }
-
-        override func layout() {
-            super.layout()
-            enclosingScrollView?.tuneScrollEdges()
-        }
-    }
-}
-
 /// Keeps the system's blur under the toolbar as transparent as the page in
 /// every scroll view of a window, as the window comes to the front or goes
 /// behind, is resized, and turns light or dark: the system sets the blur
@@ -508,6 +485,7 @@ final class ScrollEdgeTuner {
         guard let content = window?.contentView else { return }
         func walk(_ view: NSView) {
             view.tuneScrollEdge()
+            (view as? NSScrollView)?.quietScrollers()
             for subview in view.subviews { walk(subview) }
         }
         walk(content)
@@ -540,6 +518,16 @@ extension NSView {
 extension NSScrollView {
     func tuneScrollEdges() {
         for view in subviews { view.tuneScrollEdge() }
+        quietScrollers()
+    }
+
+    /// The system's scrollers, thin and light: at their usual size, they
+    /// are the darkest thing on a page without lines.
+    func quietScrollers() {
+        for scroller in [verticalScroller, horizontalScroller].compactMap({ $0 }) where scroller.controlSize != .small {
+            scroller.controlSize = .small
+            scroller.alphaValue = 0.55
+        }
     }
 }
 

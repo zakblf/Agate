@@ -230,22 +230,22 @@ public final class SearchIndex: Sendable {
         return !changed.isEmpty || !removed.isEmpty
     }
 
-    /// Refreshes every base of the vault. Rows of bases that no longer exist
-    /// are dropped. Returns whether any row changed, so a caller that holds
+    /// Refreshes every base of the vault, and the notes in none, at its
+    /// root. Rows of bases that no longer exist are dropped. Returns whether any row changed, so a caller that holds
     /// the rows already need not read them all again.
     @discardableResult
     public func refreshAll(in store: VaultStore) throws -> Bool {
-        let bases = try store.sidebar(countItems: false).flatMap(\.allBases).filter(\.isBase)
+        let bases = [store.root] + (try store.sidebar(countItems: false).flatMap(\.allBases).filter(\.isBase).map(\.url))
         // The items are read once, by the caller, not base by base here.
         var changed = false
         for base in bases {
-            if try update(base: base.url, in: store) { changed = true }
+            if try update(base: base, in: store) { changed = true }
         }
-        let baseIDs = bases.map(\.id)
+        let baseIDs = bases.map(store.relativePath)
         let removed = try db.write { db in
             let placeholders = baseIDs.map { _ in "?" }.joined(separator: ",")
-            let filter = baseIDs.isEmpty ? "" : "WHERE base NOT IN (\(placeholders))"
-            let stale = try String.fetchAll(db, sql: "SELECT path FROM item \(filter)", arguments: StatementArguments(baseIDs))
+            let stale = try String.fetchAll(
+                db, sql: "SELECT path FROM item WHERE base NOT IN (\(placeholders))", arguments: StatementArguments(baseIDs))
             for path in stale {
                 try Self.delete(path: path, in: db)
             }
@@ -395,7 +395,7 @@ public final class SearchIndex: Sendable {
             try Row.fetchOne(db, sql: """
                 SELECT * FROM item WHERE title = ? COLLATE NOCASE
                 ORDER BY (base = ?) DESC, (kind = 'note') DESC, modified DESC LIMIT 1
-                """, arguments: [title, preferredBase ?? ""])
+                """, arguments: [title, preferredBase])
                 .map { Self.item(from: $0, store: store) }
         }
     }

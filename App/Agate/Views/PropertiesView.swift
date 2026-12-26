@@ -1,10 +1,10 @@
 import SwiftUI
 import VaultKit
 
-/// The fields block at the top of a note: when it was modified and made,
-/// the base's fields, then any other value its frontmatter holds, so
-/// nothing in the file is lost. Every change is written to the note's
-/// frontmatter. A property's name drags it up or down, and the eye at its
+/// The fields block at the top of a note: its base, when it was modified
+/// and made, the base's fields, then any other value its frontmatter
+/// holds, so nothing in the file is lost. Every change is written to the
+/// note's frontmatter. A property's name drags it up or down, and the eye at its
 /// right hides it from the base's notes; those hidden wait under the
 /// others, a click away.
 struct PropertiesView: View {
@@ -12,11 +12,14 @@ struct PropertiesView: View {
     let item: BaseItem
     /// The note's base, whose fields it shows.
     let base: SidebarNode?
+    /// The Image field shown as the note's banner, left out of the rows.
+    var banner: String?
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
         let values = document.note.frontmatter
-        PropertiesBlock(item: item, base: base, extraFields: extraFields) { field in
+        PropertiesBlock(item: item, base: base, extraFields: extraFields, banner: banner) { field in
             PropertyValue.isBlank(values[field.id])
         } editor: { field, startsEditing in
             FieldEditor(
@@ -31,7 +34,7 @@ struct PropertiesView: View {
 
     /// Values the note has for fields its base does not define.
     private var extraFields: [FieldDefinition] {
-        let known = Set((base?.config?.fields ?? []).map(\.id) + ["created"])
+        let known = Set((base?.config?.fields ?? []).map(\.id) + ["created", BannerPosition.key])
         return document.note.frontmatter.properties
             .filter { !known.contains($0.key) }
             .map(\.impliedField)
@@ -75,9 +78,10 @@ struct FilePropertiesView: View {
     }
 }
 
-/// A note's or file's properties, in the order its base keeps: when it
-/// was modified and made, and the base's fields that have a value, those
-/// hidden a click away under the others; then the values its base has no
+/// A note's or file's properties: its base, whose chevron folds the
+/// others, then, in the order the base keeps, when it was modified and
+/// made, and the base's fields that have a value, those hidden a click
+/// away under the others; then the values its base has no
 /// field for. The fields still empty wait folded in one line of buttons
 /// under the rows: a click on one brings its row back and starts editing
 /// it.
@@ -85,6 +89,8 @@ private struct PropertiesBlock<Editor: View>: View {
     let item: BaseItem
     let base: SidebarNode?
     let extraFields: [FieldDefinition]
+    /// The Image field shown as the note's banner, left out of the rows.
+    var banner: String?
     /// Whether the note has no value for the field.
     let isEmpty: (FieldDefinition) -> Bool
     /// The field's control; `true` when it should start editing at once.
@@ -93,43 +99,48 @@ private struct PropertiesBlock<Editor: View>: View {
     /// The empty fields given back their row on this note, the last one
     /// starting to edit.
     @State private var added: [String] = []
+    /// Whether the properties under the base show: the same for every note.
+    @AppStorage("showsProperties") private var showsProperties = true
 
     private var config: BaseConfig { base?.config ?? BaseConfig() }
 
     var body: some View {
         let _ = ChangeLog.isOn ? Self._printChanges() : ()
         let config = config
-        let ids = config.noteProperties
+        let ids = config.noteProperties.filter { $0 != banner }
         // An empty field has nothing to hide: hidden or not, it waits
         // with the others under the rows.
         let empty = ids.filter { id in
-            !BaseConfig.noteDates.contains(id) && !added.contains(id) && isEmpty(ViewEngine.field(id, in: config))
+            !BaseConfig.noteDates.contains(id) && !added.contains(id) && isEmpty(config.noteField(id))
         }
         let hidden = ids.filter { config.isHidden($0) && !empty.contains($0) && !added.contains($0) }
         let rows = ids.filter { id in
             !empty.contains(id) && (!config.isHidden(id) || showsHidden || added.contains(id))
         }
         VStack(alignment: .leading, spacing: PropertyRow.spacing) {
-            PropertyRows(ids: rows, base: base) { id in
-                if BaseConfig.noteDates.contains(id) {
-                    DateValue(date: id == "created" ? item.created : item.modified)
-                } else {
-                    editor(ViewEngine.field(id, in: config), added.last == id)
+            BaseRow(item: item, base: base, showsProperties: $showsProperties)
+            if showsProperties {
+                PropertyRows(ids: rows, base: base) { id in
+                    if BaseConfig.noteDates.contains(id) {
+                        DateValue(date: id == "created" ? item.created : item.modified)
+                    } else {
+                        editor(config.noteField(id), added.last == id)
+                    }
                 }
-            }
-            ForEach(extraFields) { field in
-                HStack(spacing: 12) {
-                    FieldName(field.name, symbol: field.symbol)
-                    editor(field, false)
+                ForEach(extraFields) { field in
+                    HStack(spacing: 12) {
+                        FieldName(field.name, symbol: field.symbol)
+                        editor(field, false)
+                    }
                 }
-            }
-            if !empty.isEmpty {
-                EmptyFields(fields: empty.map { ViewEngine.field($0, in: config) }) { id in
-                    withAnimation(Theme.motion) { added.append(id) }
+                if !empty.isEmpty {
+                    EmptyFields(fields: empty.map { config.noteField($0) }) { id in
+                        withAnimation(Theme.motion) { added.append(id) }
+                    }
                 }
-            }
-            if !hidden.isEmpty {
-                HiddenFieldsToggle(count: hidden.count, isShown: $showsHidden)
+                if !hidden.isEmpty {
+                    HiddenFieldsToggle(count: hidden.count, isShown: $showsHidden)
+                }
             }
         }
         .font(Theme.body)
@@ -139,6 +150,82 @@ private struct PropertiesBlock<Editor: View>: View {
         .onChange(of: Set(config.noteProperties.filter(config.isHidden))) { old, new in
             added.removeAll { new.subtracting(old).contains($0) }
         }
+    }
+}
+
+/// The first property of a note or file: the base it is in. A click lists
+/// the bases it can go to, where it stays open; the chevron at the end
+/// folds the properties under it. They show or go at once, as on iPhone:
+/// sliding, they would push the text along.
+private struct BaseRow: View {
+    @Environment(AppModel.self) private var model
+    let item: BaseItem
+    let base: SidebarNode?
+    @Binding var showsProperties: Bool
+
+    var body: some View {
+        let targets = model.moveTargets(for: item)
+        let choices = ([base].compactMap(\.self) + targets)
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        HStack(spacing: 12) {
+            FieldName(String(localized: "Base"), symbol: "square.stack")
+            Group {
+                // An item of a locked base stays there.
+                if targets.isEmpty {
+                    name
+                } else {
+                    Menu {
+                        ForEach(choices) { node in
+                            Toggle(isOn: Binding(get: { node.id == base?.id }, set: { isOn in
+                                if isOn { model.move(item, to: node, staysOpen: true) }
+                            })) {
+                                Label {
+                                    Text(node.name)
+                                } icon: {
+                                    Image(nsImage: MenuIcon.base(node))
+                                }
+                            }
+                        }
+                    } label: {
+                        name
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .accessibilityLabel("Base")
+                    .accessibilityValue(base?.name ?? String(localized: "No Base"))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                showsProperties.toggle()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(Theme.glyph)
+                    .foregroundStyle(Theme.secondaryText)
+                    .rotationEffect(.degrees(showsProperties ? 0 : -90))
+                    .animation(Theme.motion, value: showsProperties)
+                    .frame(width: 22, height: PropertyRow.height)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(showsProperties ? String(localized: "Hide Properties") : String(localized: "Show Properties"))
+            .accessibilityLabel(showsProperties ? String(localized: "Hide Properties") : String(localized: "Show Properties"))
+        }
+    }
+
+    private var name: some View {
+        HStack(spacing: 6) {
+            if let base {
+                BaseIcon(base: base, size: 14)
+                Text(base.name).lineLimit(1)
+            } else {
+                Text("Choose").foregroundStyle(Theme.tertiaryText)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: PropertyRow.height)
+        .contentShape(.rect)
     }
 }
 
@@ -245,7 +332,7 @@ private struct PropertyRows<Value: View>: View {
         let isDragged = draggedID == id
         let isHidden = config.isHidden(id)
         return HStack(spacing: 12) {
-            FieldName(ViewEngine.field(id, in: config))
+            FieldName(config.noteField(id))
                 .contentShape(.rect)
                 // In the window's space: the row moves under the pointer.
                 .gesture(
@@ -449,7 +536,7 @@ private struct FieldEditor: View {
             guard startsEditing else { return }
             switch field.type {
             case .select, .multiSelect, .date: isEditing = true
-            case .checkbox, .rating, .image: break
+            case .checkbox, .rating, .image, .url: break
             default: focusToken = 1
             }
         }
@@ -522,27 +609,17 @@ private struct FieldEditor: View {
                 }
             }
         case .url:
-            // The address to type, and an arrow that opens it, as on
-            // the iPhone.
-            HStack(spacing: 4) {
-                textField
-                if let url = PropertyLink.url(for: value?.textValue ?? "") {
-                    Link(destination: url) {
-                        Image(systemName: "arrow.up.right.square")
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.accent)
-                    .help("Open \(url.host() ?? url.absoluteString)")
-                    .pointerStyle(.link)
-                }
+            LinkField(name: field.name, value: value?.textValue, startsEditing: startsEditing) { text in
+                onChange(text.map { .text($0) })
             }
+            .id(note)
         default:
             textField
         }
     }
 
     private var textField: some View {
-        InlineTextField(text: value?.textValue ?? "", placeholder: placeholder, focusToken: focusToken) { text in
+        InlineTextField(text: value?.textValue ?? "", placeholder: String(localized: "Empty"), focusToken: focusToken) { text in
             onChange(text.isEmpty ? nil : ViewEngine.typedValue(text, for: field))
         }
         .id(note)
@@ -565,13 +642,9 @@ private struct FieldEditor: View {
         .padding(.horizontal, 8)
         .frame(maxWidth: 360, minHeight: 28, alignment: .leading)
         .contentShape(.rect)
-        .hoverHighlight()
+        // A chip stays in line with the other values, and the gray starts
+        // as far before it as it goes above it.
+        .hoverHighlight(leading: value != nil && field.type.hasOptions ? 4 : 0)
     }
 
-    private var placeholder: String {
-        switch field.type {
-        case .url: "https://"
-        default: String(localized: "Empty")
-        }
-    }
 }

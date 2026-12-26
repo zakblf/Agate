@@ -139,19 +139,23 @@ extension AppModel {
         }
     }
 
-    /// The bases a note can move to: every other unlocked base.
+    /// The bases a note can move to: every other unlocked base, any for a
+    /// note in none.
     func moveTargets(for item: BaseItem) -> [SidebarNode] {
-        guard base(of: item)?.kind == .base else { return [] }
-        return sidebar.flatMap(\.allBases).filter { $0.kind == .base && $0.id != base(of: item)?.id }
+        let baseID = baseID(of: item)
+        guard baseID.isEmpty || base(id: baseID)?.kind == .base else { return [] }
+        return sidebar.flatMap(\.allBases).filter { $0.kind == .base && $0.id != baseID }
     }
 
-    /// Moves a note or file to another base, with Undo.
-    func move(_ item: BaseItem, to base: SidebarNode) {
+    /// Moves a note or file to another base, with Undo. `staysOpen` shows it
+    /// again there, when the active window has it open.
+    func move(_ item: BaseItem, to base: SidebarNode, staysOpen: Bool = false) {
         guard let store, base.kind == .base else { return }
         let from = item.url.deletingLastPathComponent()
         guard from.standardizedFileURL != base.url.standardizedFileURL, self.base(of: item)?.kind != .lockedBase else { return }
         let source = item.url
         let target = base.url
+        let reopens = staysOpen && activeWindow?.selectedItemID == item.id
         moveFiles({ try store.moveItem(source, toBase: target) }) { [weak self] moved in
             guard let self else { return }
             let url = moved.url
@@ -164,6 +168,7 @@ extension AppModel {
                 await self.session?.reloadOpenDocuments(at: [url.path])
                 await self.reloadItems()
                 await self.refreshAll()
+                if reopens, let item = self.item(atPath: store.relativePath(of: url)) { self.open(item, inNewTab: false) }
             }
             offerUndo(String(localized: "Moved “\(item.title)” to \(base.name)"), action: String(localized: "Move Note")) { model in
                 guard let store = model.store else { return }
@@ -220,6 +225,7 @@ extension AppModel {
     /// An item by its path, for a note opened in its own window.
     func item(atPath path: String) -> BaseItem? {
         if let item = currentItem(id: path) { return item }
+        if let moved = movedNotes[path] { return item(atPath: moved) }
         guard let store, let index, let item = try? index.item(path: path, in: store) else { return nil }
         guard let lockID = item.lockID else { return item }
         var opened = item
@@ -246,7 +252,7 @@ extension AppModel {
     }
 
     /// Follows a `[[link]]` written in `source`: opens the note with that
-    /// title, or creates it next to `source` when there is none yet.
+    /// title, or creates it in the base of `source` when there is none yet.
     func openLink(_ inner: String, from source: URL) {
         guard let store, let index else { return }
         let title = WikiLinks.target(of: inner)
@@ -268,10 +274,12 @@ extension AppModel {
         }
     }
 
-    /// The note a `[[link]]` names when there is none yet, next to the note
-    /// it was written in.
-    private func createLinkedNote(titled title: String, in base: URL) {
-        guard let store, store.isBase(base) else { return }
+    /// The note a `[[link]]` names when there is none yet, in the base of
+    /// the note it was written in, or New Note's for a file in none.
+    private func createLinkedNote(titled title: String, in folder: URL) {
+        guard let store else { return }
+        let isInNoBase = store.relativePath(of: folder).isEmpty
+        guard let base = isInNoBase ? newNoteBase?.url : folder, store.isBase(base) else { return }
         let baseID = store.relativePath(of: base)
         do {
             let url = try store.createNote(inBase: base, title: title)

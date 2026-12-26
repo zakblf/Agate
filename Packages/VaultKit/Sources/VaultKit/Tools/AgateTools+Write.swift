@@ -252,7 +252,7 @@ extension AgateTools {
     func moveNote(_ arguments: ToolArguments) throws -> ToolValue {
         let url = try itemURL(arguments.requiredString("path"))
         let base = try baseURL(arguments.requiredString("base"))
-        if base.lastPathComponent == url.deletingLastPathComponent().lastPathComponent {
+        if store.relativePath(of: base) == store.relativePath(of: url.deletingLastPathComponent()) {
             throw ToolError.invalidArgument("base", "The note is in this base already.")
         }
         if try arguments.bool("dry_run", default: false) {
@@ -321,7 +321,7 @@ extension AgateTools {
                     ? "A note's title is its file's name: rename_note changes it."
                     : "“modified” is the file's date: it changes on its own.")
             }
-            if fields[key] == nil, key != "created", key != "tags" {
+            if fields[key] == nil, !["created", "tags", BannerPosition.key].contains(key) {
                 warnings.append("The base has no field “\(key)”: the value is kept in the note, but no view shows it.")
             }
             result.append((key, try propertyValue(given, key: key, field: fields[key], warnings: &warnings)))

@@ -65,7 +65,19 @@ extension MobileModel {
         return node(id: baseID).flatMap { config(of: $0) }
     }
 
+    /// Whether the file at `path` is at the vault's root, put there outside
+    /// Agate, which makes every note in a base.
+    func isInNoBase(_ path: String) -> Bool {
+        (path as NSString).deletingLastPathComponent.isEmpty
+    }
+
+    /// The item at `path` as its base lists it.
+    func item(atPath path: String) -> BaseItem? {
+        session?.content(of: (path as NSString).deletingLastPathComponent).items.first { $0.id == path }
+    }
+
     func baseName(ofItemAt path: String) -> String {
+        if isInNoBase(path) { return String(localized: "No Base") }
         let baseID = (path as NSString).deletingLastPathComponent
         if let node = node(id: baseID) { return displayName(node) }
         return (baseID as NSString).lastPathComponent
@@ -92,6 +104,11 @@ extension MobileModel {
         content(of: node)?.groups(view, by: field, config: config(of: node), includeEmptyOptions: includeEmptyOptions) ?? []
     }
 
+    /// Every base by its name, whatever its collection.
+    var basesByName: [SidebarNode] {
+        allBases.sorted { displayName($0).localizedStandardCompare(displayName($1)) == .orderedAscending }
+    }
+
     // MARK: Favorites and colors
 
     func isFavorite(_ node: SidebarNode) -> Bool {
@@ -113,6 +130,15 @@ extension MobileModel {
         }
     }
 
+    /// Puts a dragged favorite before another, or last.
+    func placeFavorite(_ id: String, before other: String?) async {
+        await updateVaultConfig { config in
+            config.favorites.removeAll { $0 == id }
+            let index = other.flatMap { config.favorites.firstIndex(of: $0) } ?? config.favorites.endIndex
+            config.favorites.insert(id, at: index)
+        }
+    }
+
     /// Changes `vault.json` as it is on disk, on the write queue in the
     /// order changed, and keeps what was written: two quick changes keep
     /// each other.
@@ -123,6 +149,7 @@ extension MobileModel {
         guard config != vaultConfig else { return }
         do {
             vaultConfig = try await VaultSession.updateVaultSettings(store: store, change)
+            rememberVaultIcon()
         } catch {
             show(error)
         }
@@ -145,11 +172,7 @@ extension MobileModel {
         return BaseColor.stable(for: tag).color
     }
 
-    /// A base's color and icon, which a locked base shows while closed.
-    func baseColor(_ node: SidebarNode) -> Color {
-        BaseColor(name: config(of: node)?.color ?? node.lock?.color).color
-    }
-
+    /// A base's icon, which a locked base shows while closed.
     func baseIcon(_ node: SidebarNode) -> String? {
         config(of: node)?.icon ?? node.lock?.icon
     }

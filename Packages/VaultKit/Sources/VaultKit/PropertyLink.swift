@@ -19,8 +19,16 @@ public enum PropertyLink {
         return url
     }
 
-    /// What a view shows of the value: the address's host, or the text.
+    /// The sign of what opens an address.
+    public static let symbol = "arrow.up.right"
+
+    /// What a view shows of the value: the site's name, without "www.",
+    /// the mail address, or the text.
     public static func label(for text: String) -> String {
-        url(for: text)?.host() ?? text
+        guard let url = url(for: text) else { return text }
+        guard let host = url.host() else {
+            return String(url.absoluteString.dropFirst("mailto:".count))
+        }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 }

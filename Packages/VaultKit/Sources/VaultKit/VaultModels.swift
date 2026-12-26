@@ -34,7 +34,7 @@ public struct SidebarNode: Sendable, Hashable, Identifiable {
     /// Number of items in a base; 0 for categories.
     public var itemCount: Int
     public var config: BaseConfig?
-    /// A locked base's icon, color and key, in clear; nil for a base the
+    /// A locked base's icon and key, in clear; nil for a base the
     /// first builds locked, which shows none of it.
     public var lock: BaseLock? = nil
 

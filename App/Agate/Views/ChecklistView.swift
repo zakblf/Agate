@@ -4,10 +4,13 @@ import VaultKit
 
 // MARK: - Controller
 
-/// The List view: one line per note. With a checkbox field, each line starts with a round
-/// box; checked notes move to the bottom, under "Done", or disappear if
-/// the view hides them. It is AppKit's list: only the lines on screen
-/// exist, each drawn in one pass.
+/// The List view: a note after the other, as on iPhone, at the view's row
+/// size. Large: its picture, its title, its texts and dates on a gray line,
+/// then its other values, wrapping. Compact: one line, the values at its
+/// end. With a checkbox field, each starts with a round box; checked notes
+/// move to the bottom, under "Done", or disappear if the view hides them.
+/// It is AppKit's list: only the lines on screen exist, each drawn in one
+/// pass.
 ///
 /// Feeds the list: the notes (to do, then the checked ones under
 /// "Done"), or the view's groups.
@@ -18,9 +21,22 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     static let inset = Theme.wellPadding
     /// Above the first line, and below the last.
     static let margin = Theme.wellPadding
+    /// A compact line's.
     static let rowHeight: CGFloat = 34
     static let spacing: CGFloat = 2
     static let boxSize: CGFloat = 18
+    /// A compact line's.
+    static let pictureSize: CGFloat = 24
+    /// A large row's: its picture, the room around what it shows, and
+    /// between its picture, its text and its values.
+    private static let largePicture = NSSize(width: 56, height: 74)
+    private static let largeRadius: CGFloat = 10
+    private static let largeInset: CGFloat = 10
+    private static let largeGap: CGFloat = 14
+    private static let textGap: CGFloat = 4
+    private static let pillsGap: CGFloat = 8
+    private static let largeTitle = NSFont.systemFont(ofSize: 14, weight: .semibold)
+    private static let largeText = NSFont.systemFont(ofSize: 12)
 
     /// What the checklist shows.
     struct Content: Equatable {
@@ -56,6 +72,21 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     private var showsDone = true
     private let images = ImageLoads()
 
+    /// What a large row shows, read once a change.
+    private struct LargeRow {
+        var picture: URL?
+        /// The texts and dates, on one line.
+        var text: String
+        /// The fields shown under it.
+        var pills: [FieldDefinition]
+        /// How wide and tall they are on one line.
+        var pillsSize: NSSize
+    }
+
+    private var largeRows: [String: LargeRow] = [:]
+    /// The width the large rows' heights were worked out for.
+    private var measuredWidth: CGFloat = 0
+
     init(model: AppModel, window: WindowModel) {
         self.model = model
         self.window = window
@@ -69,7 +100,14 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         NotificationCenter.default.addObserver(
             self, selector: #selector(clipViewScrolled(_:)), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView)
-        images.loaded = { [weak self] _ in self?.redrawRows() }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(tableResized(_:)), name: NSView.frameDidChangeNotification, object: table)
+        images.loaded = { [weak self] url in
+            guard let self else { return }
+            // One that failed gives its room back.
+            if CoverCache.shared.hasFailed(url) { self.coversChanged() } else { self.redrawRows() }
+        }
+        images.webImagesChanged = { [weak self] in self?.coversChanged() }
     }
 
     // MARK: Updates
@@ -77,7 +115,8 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     func update(_ content: Content, base: SidebarNode, selectedItemID: String?) {
         let isNewPlace = content.baseID != self.content?.baseID || content.view.id != self.content?.view.id
         let looksChanged = content.fields != self.content?.fields || content.tagColors != self.content?.tagColors
-            || content.checkbox != self.content?.checkbox
+            || content.checkbox != self.content?.checkbox || content.view.rowSize != self.content?.view.rowSize
+            || content.view.coverField(in: content.config) != self.content.flatMap { $0.view.coverField(in: $0.config) }
         self.base = base
         let oldSelection = self.selectedItemID
         self.selectedItemID = selectedItemID
@@ -86,6 +125,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
             return
         }
         self.content = content
+        largeRows = [:]
         if isNewPlace {
             showsDone = true
             lines = makeLines()
@@ -153,7 +193,10 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     private func apply(_ newLines: [Line], redrawAll: Bool) {
         let old = lines
         guard newLines != old else {
-            if redrawAll { redrawRows() }
+            if redrawAll {
+                measureRows()
+                redrawRows()
+            }
             return
         }
         lines = newLines
@@ -180,6 +223,73 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         table.enumerateAvailableRowViews { rowView, _ in rowView.needsDisplay = true }
     }
 
+    // MARK: Large rows
+
+    private var isLarge: Bool { (content?.view.rowSize ?? .large) == .large }
+
+    private func largeRow(_ item: BaseItem) -> LargeRow {
+        if let known = largeRows[item.id] { return known }
+        let present = CardFields.present(item, content?.fields ?? [])
+        let pills = present.filter { !CardFields.isPlain($0.type) && CardFields.saysSomething(item, $0) }
+        let row = LargeRow(
+            picture: coverURL(of: item),
+            text: present.filter { CardFields.isPlain($0.type) }.map { CardFields.plainText(item, $0) }
+                .filter { !$0.isEmpty }.joined(separator: " · "),
+            pills: pills, pillsSize: CardFields.lineSize(item, fields: pills))
+        largeRows[item.id] = row
+        return row
+    }
+
+    /// Where a large row's text starts, from the line's left edge.
+    private func largeTextStart(_ row: LargeRow) -> CGFloat {
+        let start = checkField == nil ? Self.largeInset : Self.titleOffset(hasBox: true)
+        if row.picture != nil { return start + Self.largePicture.width + Self.largeGap }
+        return checkField == nil ? Self.titleOffset(hasBox: false) : start
+    }
+
+    /// How tall the values under the text are, wrapped in the line's width.
+    private func pillsHeight(_ item: BaseItem, _ row: LargeRow, lineWidth: CGFloat) -> CGFloat {
+        let width = lineWidth - largeTextStart(row) - Self.titleOffset(hasBox: false)
+        guard row.pillsSize.width > width, width > 0 else { return row.pillsSize.height }
+        return CardFields.height(item, fields: row.pills, style: .compact, width: width)
+    }
+
+    private func textHeight(_ item: BaseItem, _ row: LargeRow, lineWidth: CGFloat) -> CGFloat {
+        var height = CellDrawing.lineHeight(Self.largeTitle)
+        if !row.text.isEmpty { height += Self.textGap + CellDrawing.lineHeight(Self.largeText) }
+        if !row.pills.isEmpty { height += Self.pillsGap + pillsHeight(item, row, lineWidth: lineWidth) }
+        return height
+    }
+
+    private func itemHeight(_ item: BaseItem) -> CGFloat {
+        guard isLarge else { return Self.rowHeight }
+        let row = largeRow(item)
+        let text = textHeight(item, row, lineWidth: Self.contentFrame(width: table.bounds.width).width)
+        return max(text, row.picture == nil ? 0 : Self.largePicture.height) + Self.largeInset * 2
+    }
+
+    /// Values wrap in a narrower page: the rows take their new heights.
+    @objc private func tableResized(_ notification: Notification) {
+        guard isLarge, table.bounds.width != measuredWidth else { return }
+        measureRows()
+    }
+
+    /// Some notes got a picture to show, or lost theirs.
+    private func coversChanged() {
+        largeRows = [:]
+        if isLarge { measureRows() }
+        redrawRows()
+    }
+
+    private func measureRows() {
+        measuredWidth = table.bounds.width
+        guard table.numberOfRows == lines.count, !lines.isEmpty else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<lines.count))
+        }
+    }
+
     // MARK: Geometry
 
     /// Where the lines are, across a row: the page's whole width, between
@@ -193,7 +303,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         switch line {
         case .top: return (0, Self.margin - Self.spacing, 0)
         case .header: return (16, Theme.smallControlHeight, 4)
-        case .item: return (0, Self.rowHeight, 0)
+        case .item(let item, _): return (0, itemHeight(item), 0)
         case .done(_, let hasOpen): return (hasOpen ? 16 : 0, Theme.controlHeight, 0)
         case .message: return (12, 16, 0)
         }
@@ -206,9 +316,9 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     }
 
     /// The round box of an item's line, in its row.
-    private func boxRect(rowWidth: CGFloat) -> NSRect {
+    private func boxRect(rowWidth: CGFloat, height: CGFloat) -> NSRect {
         let content = Self.contentFrame(width: rowWidth)
-        return NSRect(x: content.x + 12, y: (Self.rowHeight - Self.boxSize) / 2, width: Self.boxSize, height: Self.boxSize)
+        return NSRect(x: content.x + 12, y: (height - Self.boxSize) / 2, width: Self.boxSize, height: Self.boxSize)
     }
 
     // MARK: Drawing
@@ -247,9 +357,8 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     private func drawItem(_ item: BaseItem, isChecked: Bool, isHovered: Bool, in rect: NSRect, view: NSView) {
         let isSelected = item.id == selectedItemID
         if isSelected || isHovered {
-            (isSelected ? CellDrawing.accentFill : Palette.card).setFill()
-            // A capsule, its ends round.
-            NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+            (isSelected ? CellDrawing.accentFill : CellDrawing.hover).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: Theme.controlRadius, yRadius: Theme.controlRadius).fill()
         }
         let midY = rect.midY
         if checkField != nil {
@@ -260,12 +369,21 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
                 box, size: 15, weight: .light, color: boxColor, x: rect.minX + 12 + (Self.boxSize - boxWidth) / 2, midY: midY)
         }
 
-        let titleStart = rect.minX + Self.titleOffset(hasBox: checkField != nil)
+        if isLarge { return drawLarge(item, isChecked: isChecked, in: rect, view: view) }
+
+        var titleStart = rect.minX + Self.titleOffset(hasBox: checkField != nil)
+        if let picture = picture(of: item) {
+            let side = Self.pictureSize
+            // As far from the line's left edge as from its top, or after its box.
+            let x = checkField == nil ? rect.minX + (rect.height - side) / 2 : titleStart
+            CellDrawing.thumbnail(picture, in: NSRect(x: x, y: midY - side / 2, width: side, height: side), radius: 6)
+            titleStart = x + side + 9
+        }
         let end = rect.maxX - 16
         let fieldsWidth = max(0, (end - titleStart) * 0.6 - 12)
         let fieldsStart = CardFields.drawList(
             item, fields: content?.fields ?? [], end: end, maxWidth: fieldsWidth, midY: midY,
-            model: model, images: images, dark: CellDrawing.isDark(view), links: (view as? any DrawsLinks)?.links)
+            model: model, dark: CellDrawing.isDark(view), links: (view as? any DrawsLinks)?.links)
         let titleEnd = fieldsStart == end ? end : fieldsStart - 12
         // A note locked on its own carries its padlock after its title, as
         // in the Table; one of a locked base does not need it.
@@ -276,6 +394,52 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         if item.isLocked {
             CellDrawing.kindMark(item, color: .secondaryLabelColor, x: shownEnd, midY: midY)
         }
+    }
+
+    /// A large row: the picture on the left, then the title, the gray line
+    /// and the values, together in the middle of its height.
+    private func drawLarge(_ item: BaseItem, isChecked: Bool, in rect: NSRect, view: NSView) {
+        let row = largeRow(item)
+        let x = rect.minX + largeTextStart(row)
+        let end = rect.maxX - Self.titleOffset(hasBox: false)
+        if let url = row.picture {
+            let size = Self.largePicture
+            CellDrawing.thumbnail(
+                images.image(url, maxPixel: 300),
+                in: NSRect(x: x - Self.largeGap - size.width, y: rect.midY - size.height / 2, width: size.width, height: size.height),
+                radius: Self.largeRadius)
+        }
+        var y = rect.midY - textHeight(item, row, lineWidth: rect.width) / 2
+        let titleHeight = CellDrawing.lineHeight(Self.largeTitle)
+        let mark = item.isLocked ? CellDrawing.kindMarkWidth(item) : 0
+        let titleEnd = CellDrawing.text(
+            item.title, font: Self.largeTitle, color: isChecked ? .secondaryLabelColor : .labelColor,
+            x: x, midY: y + titleHeight / 2, maxX: end - mark, struckThrough: isChecked)
+        if item.isLocked {
+            CellDrawing.kindMark(item, color: .secondaryLabelColor, x: titleEnd, midY: y + titleHeight / 2)
+        }
+        y += titleHeight
+        if !row.text.isEmpty {
+            let height = CellDrawing.lineHeight(Self.largeText)
+            CellDrawing.text(
+                row.text, font: Self.largeText, color: Palette.secondaryText, x: x, midY: y + Self.textGap + height / 2, maxX: end)
+            y += Self.textGap + height
+        }
+        if !row.pills.isEmpty {
+            CardFields.draw(
+                item, fields: row.pills, style: .compact, x: x, y: y + Self.pillsGap, width: end - x,
+                model: model, dark: CellDrawing.isDark(view), links: (view as? any DrawsLinks)?.links)
+        }
+    }
+
+    private func coverURL(of item: BaseItem) -> URL? {
+        guard let base, let content, let field = content.view.coverField(in: content.config) else { return nil }
+        return CoverSource.shown(for: item, field: field, base: base, model: model)
+    }
+
+    /// The note's picture on a compact line, once it is decoded.
+    private func picture(of item: BaseItem) -> NSImage? {
+        coverURL(of: item).flatMap { images.image($0, maxPixel: 200) }
     }
 
     // MARK: Data source
@@ -348,7 +512,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         let rect = table.rect(ofRow: row)
         let content = Self.contentFrame(width: rect.width)
         let x = point.x - rect.minX
-        return point.y - rect.minY < Self.rowHeight && x >= content.x && x <= content.x + content.width ? row : nil
+        return point.y - rect.minY < metrics(lines[row]).height && x >= content.x && x <= content.x + content.width ? row : nil
     }
 
     func hover(at point: NSPoint?) {
@@ -383,7 +547,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         guard let index = itemRow(at: point), case .item(let item, let isChecked) = lines[index] else { return }
         let rect = table.rect(ofRow: index)
         let local = NSPoint(x: point.x - rect.minX, y: point.y - rect.minY)
-        if let checkField, boxRect(rowWidth: rect.width).insetBy(dx: -4, dy: -4).contains(local) {
+        if let checkField, boxRect(rowWidth: rect.width, height: itemHeight(item)).insetBy(dx: -4, dy: -4).contains(local) {
             model.setValue(.bool(!isChecked), field: checkField, for: item)
             return
         }

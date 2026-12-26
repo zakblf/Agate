@@ -57,51 +57,15 @@ extension AppModel {
     }
 }
 
-/// A small rounded picture of an image value, or a quiet sign when it
-/// cannot be shown.
-struct ImageThumb: View {
-    let url: URL?
-    var size: CGFloat = 22
-    @State private var image: NSImage?
-    @State private var failed = false
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: Theme.cellRadius)
-            .fill(Theme.fill)
-            .overlay {
-                if let image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else if failed {
-                    Image(systemName: "photo")
-                        .font(.system(size: size * 0.42))
-                        .foregroundStyle(Theme.tertiaryText)
-                }
-            }
-            .frame(width: size, height: size)
-            .clipShape(.rect(cornerRadius: Theme.cellRadius))
-            .task(id: url) {
-                image = nil
-                failed = false
-                guard let url else { failed = true; return }
-                image = CoverCache.shared.cached(url)
-                if image == nil { image = await CoverCache.shared.load(url, maxPixel: 200) }
-                failed = image == nil
-            }
-    }
-}
-
-/// The value of an Image field in a note or a table cell: its thumbnail
-/// and name. A click opens the editor; an image or a link can be dropped
-/// on it.
+/// The value of an Image field in a note or a table cell: its name, the
+/// picture being the note's banner. A click opens the editor; an image or
+/// a link can be dropped on it.
 struct ImageFieldControl: View {
     @Environment(AppModel.self) private var model
     let value: String?
     let base: URL
     /// An encrypted note's field, which takes links but no image file.
     var isLocked = false
-    var isCompact = false
     /// Changes when the table asks the cell to start editing.
     var editToken: Int?
     let onChange: (String?) -> Void
@@ -112,9 +76,8 @@ struct ImageFieldControl: View {
         Button { isEditing = true } label: {
             HStack(spacing: 8) {
                 if let value {
-                    ImageThumb(url: model.imageURL(for: value, in: base), size: isCompact ? 20 : 24)
                     Text(ImageSource.label(for: value))
-                        .foregroundStyle(isCompact ? Color.primary : Theme.secondaryText)
+                        .foregroundStyle(Theme.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 } else {
@@ -124,13 +87,14 @@ struct ImageFieldControl: View {
             }
             .padding(.horizontal, 8)
             .frame(minHeight: 28)
-            .background(isTargeted ? Theme.accentFill : .clear, in: .rect(cornerRadius: Theme.controlRadius))
+            .background(isTargeted ? Theme.accentFill : .clear, in: Theme.rowShape)
             .contentShape(.rect)
             .hoverHighlight()
         }
         .buttonStyle(.plain)
         .popover(isPresented: $isEditing, arrowEdge: .bottom) {
-            ImageValueEditor(value: value, base: base, isLocked: isLocked, close: { isEditing = false }, onChange: onChange)
+            ImageValueEditor(
+                value: value, base: base, isLocked: isLocked, close: { isEditing = false }, onChange: onChange)
         }
         .onChange(of: editToken) { _, token in if token != nil { isEditing = true } }
         .onDrop(of: [.fileURL, .url, .image], isTargeted: $isTargeted) { providers in
@@ -161,10 +125,6 @@ struct ImageValueEditor: View {
             TextField("Link or path", text: $draft, prompt: Text("https://… or /Users/…/image.jpg"))
                 .textFieldStyle(.gray)
                 .onSubmit(commit)
-            Text("A web link stays a link. A file from this Mac is copied into the base, so your iPhone sees it too.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Choose File…") { choose() }
                 if value != nil {

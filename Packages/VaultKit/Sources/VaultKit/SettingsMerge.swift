@@ -17,9 +17,11 @@ public enum SettingsMerge {
             merged.files[name] = meta
         }
         merged.icon = current.icon ?? other.icon
-        merged.color = current.color ?? other.color
         merged.encrypted = current.encrypted || other.encrypted
+        merged.banner = current.banner ?? other.banner
+        merged.bannerFills = current.bannerFills || other.bannerFills
         merged.notePanelWidth = current.notePanelWidth ?? other.notePanelWidth
+        merged.viewTabs = current.viewTabs ?? other.viewTabs
         merged.unknownKeys.add(other.unknownKeys)
         return merged
     }
@@ -27,6 +29,7 @@ public enum SettingsMerge {
     public static func merge(_ current: VaultConfig, with other: VaultConfig) -> VaultConfig {
         var merged = current
         merged.favorites += other.favorites.filter { !current.favorites.contains($0) }
+        merged.icon = current.icon ?? other.icon
         merged.tagColors.merge(other.tagColors) { mine, _ in mine }
         for category in other.categories {
             if let index = merged.categories.firstIndex(where: { $0.name == category.name }) {

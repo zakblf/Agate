@@ -137,9 +137,6 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
     /// An emoji or one of Apple's symbols picked for the view, as a base's
     /// `icon`; nil shows its layout's symbol.
     public var icon: String?
-    /// The color of the view's symbol, a `BaseColor` name as a base's
-    /// `color`; nil draws it in gray.
-    public var color: String?
     public var sort: [SortRule]?
     public var filter: [FilterRule]?
     /// Field ids shown in the view (columns, card lines…).
@@ -177,6 +174,11 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
     /// List, Cards and Kanban: how a note's fields show on its card;
     /// `nil` keeps the layout's default (`defaultFieldStyle`).
     public var fieldStyle: FieldStyle?
+    /// List only, on iPhone: how much room a note takes; `nil` is large.
+    public var rowSize: RowSize?
+    /// `false` once no cover is wanted; else a List and a Table show
+    /// `cover`'s, or the first Image field's (`coverField`).
+    public var showsImage: Bool?
 
     public init(
         id: String, name: String, type: ViewType,
@@ -186,13 +188,12 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
         widths: [String: Double]? = nil, showsTotals: Bool? = nil, coverSize: CoverSize? = nil,
         coverRatio: Double? = nil, coverFormat: CoverFormat? = nil, cardWidth: Double? = nil,
         showsContent: Bool? = nil, icon: String? = nil, cardsPerRow: Int? = nil, fieldStyle: FieldStyle? = nil,
-        color: String? = nil
+        rowSize: RowSize? = nil, showsImage: Bool? = nil
     ) {
         self.id = id
         self.name = name
         self.type = type
         self.icon = icon
-        self.color = color
         self.sort = sort
         self.filter = filter
         self.show = show
@@ -210,6 +211,25 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
         self.cardsPerRow = cardsPerRow
         self.showsContent = showsContent
         self.fieldStyle = fieldStyle
+        self.rowSize = rowSize
+        self.showsImage = showsImage
+    }
+
+    /// The field whose picture shows with each note, on its card or beside
+    /// its title; nil for none. The one picked, or in a List and a Table
+    /// the base's first Image field, unless the Table has it as a column.
+    public func coverField(in config: BaseConfig?) -> String? {
+        if type == .cards { return cover }
+        guard showsImage != false else { return nil }
+        if let cover { return cover }
+        guard let first = config?.firstImageField else { return nil }
+        return type == .table && show?.contains(first) == true ? nil : first
+    }
+
+    /// Picks the cover's field, or none, which another layout keeps.
+    public mutating func setCover(_ id: String?) {
+        cover = id
+        showsImage = id == nil ? false : nil
     }
 
     /// The fields' style when the view picks none: each name over its
@@ -361,6 +381,28 @@ public enum FieldStyle: String, Sendable, Hashable, Codable, CaseIterable {
     }
 }
 
+/// How a List shows a note on iPhone: its picture and its values over
+/// several lines (`large`), or on one, that scrolls (`compact`).
+public enum RowSize: String, Sendable, Hashable, Codable, CaseIterable {
+    case large, compact
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = RowSize(rawValue: raw) ?? .large
+    }
+}
+
+/// How a base shows its views on iPhone: tabs with their icons and names;
+/// the open one's name alone, as on the Mac; or a menu.
+public enum ViewTabsStyle: String, Sendable, Hashable, Codable, CaseIterable {
+    case names, icons, menu
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ViewTabsStyle(rawValue: raw) ?? .names
+    }
+}
+
 /// How tall card covers were, before `ViewConfig.coverRatio`.
 public enum CoverSize: String, Sendable, Hashable, Codable, CaseIterable {
     case small, medium, large
@@ -479,7 +521,6 @@ public struct NamedTemplate: Sendable, Hashable, Codable, Identifiable {
 public struct BaseConfig: Sendable, Hashable, Codable {
     public var version: Int
     public var icon: String?
-    public var color: String?
     public var fields: [FieldDefinition]
     /// What new notes can start from, the first one by default.
     public var templates: [NamedTemplate]
@@ -494,22 +535,29 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     /// fields and the note's dates. Nil for the dates first, then the
     /// fields; see `noteProperties`.
     public var propertyOrder: [String]?
+    /// The Image field a note shows across its top, as a banner; nil for
+    /// the first one, empty (`noBanner`) for none. See `bannerField`.
+    public var banner: String?
+    /// Whether every banner fills the width, a picture taller than wide
+    /// zoomed to it, rather than shown whole.
+    public var bannerFills = false
     /// The width of the note opened beside the base's views on the Mac,
     /// as last dragged; nil until it is.
     public var notePanelWidth: Double?
+    /// How the iPhone shows the base's views; nil for tabs with names.
+    public var viewTabs: ViewTabsStyle?
     /// What the file holds that this build doesn't know, kept to be written
     /// back (`UnknownKeys`).
     var unknownKeys = UnknownKeys()
 
     public init(
-        version: Int = 1, icon: String? = nil, color: String? = nil,
+        version: Int = 1, icon: String? = nil,
         fields: [FieldDefinition] = [], template: String? = nil,
         views: [ViewConfig] = [.defaultList], files: [String: FileMeta] = [:],
         encrypted: Bool = false
     ) {
         self.version = version
         self.icon = icon
-        self.color = color
         self.fields = fields
         self.templates = []
         self.views = views
@@ -519,11 +567,16 @@ public struct BaseConfig: Sendable, Hashable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case version, icon, color, fields, template, templates, views, files, encrypted, modifiedVisibility
-        case createdVisibility, propertyOrder, notePanelWidth
+        case version, icon, fields, template, templates, views, files, encrypted, modifiedVisibility
+        case createdVisibility, propertyOrder, banner, bannerFills, notePanelWidth, viewTabs
     }
 
     static let knownKeys = Set(CodingKeys.allCases.map(\.stringValue))
+
+    /// What earlier builds wrote for a base and its views, and this one no
+    /// longer reads: icons have no color. A file keeps it, as any key the
+    /// app doesn't know (`UnknownKeys`).
+    static let retiredKeys: Set<String> = ["color"]
 
     /// The default template's text. Kept as `template` in `base.json` too,
     /// so a build that knows only one template still starts notes from it.
@@ -544,9 +597,13 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         }
     }
 
+    /// Asks for a blank note, where nil is the default template.
+    public static let blankTemplateID = ""
+
     /// The template of that id, or the default one.
     public func template(id: String?) -> NamedTemplate? {
-        templates.first { $0.id == id } ?? templates.first
+        if id == Self.blankTemplateID { return nil }
+        return templates.first { $0.id == id } ?? templates.first
     }
 
     /// The name of a new note made from a template: the template's title
@@ -561,7 +618,6 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
-        color = try c.decodeIfPresent(String.self, forKey: .color)
         fields = try c.decodeIfPresent([FieldDefinition].self, forKey: .fields) ?? []
         var unknown = UnknownKeys()
         unknown.top = try UnknownKeys.top(of: decoder, known: Self.knownKeys)
@@ -605,7 +661,10 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         modifiedVisibility = try c.decodeIfPresent(FieldVisibility.self, forKey: .modifiedVisibility)
         createdVisibility = try c.decodeIfPresent(FieldVisibility.self, forKey: .createdVisibility)
         propertyOrder = try c.decodeIfPresent([String].self, forKey: .propertyOrder)
+        banner = try c.decodeIfPresent(String.self, forKey: .banner)
+        bannerFills = try c.decodeIfPresent(Bool.self, forKey: .bannerFills) ?? false
         notePanelWidth = try c.decodeIfPresent(Double.self, forKey: .notePanelWidth)
+        viewTabs = try c.decodeIfPresent(ViewTabsStyle.self, forKey: .viewTabs)
         unknownKeys = unknown
     }
 
@@ -614,7 +673,6 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(version, forKey: .version)
         try c.encodeIfPresent(icon, forKey: .icon)
-        try c.encodeIfPresent(color, forKey: .color)
         var fieldList = c.nestedUnkeyedContainer(forKey: .fields)
         for field in fields {
             if let extra = unknownKeys.fields[field.id] {
@@ -649,7 +707,10 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         try c.encodeIfPresent(modifiedVisibility, forKey: .modifiedVisibility)
         try c.encodeIfPresent(createdVisibility, forKey: .createdVisibility)
         try c.encodeIfPresent(propertyOrder, forKey: .propertyOrder)
+        try c.encodeIfPresent(banner, forKey: .banner)
+        if bannerFills { try c.encode(true, forKey: .bannerFills) }
         try c.encodeIfPresent(notePanelWidth, forKey: .notePanelWidth)
+        try c.encodeIfPresent(viewTabs, forKey: .viewTabs)
         try unknownKeys.encodeTop(to: encoder, known: Self.knownKeys)
     }
 
@@ -715,13 +776,48 @@ public struct BaseConfig: Sendable, Hashable, Codable {
         }
     }
 
+    /// Asks for no banner, where nil is the first Image field.
+    public static let noBanner = ""
+
+    /// The Image field whose picture a note shows as its banner: the one
+    /// picked, or the first; none when it is hidden or turned off.
+    public var bannerField: String? {
+        guard banner != Self.noBanner else { return nil }
+        let pictures = pictureFields.filter { !$0.isHidden }
+        return (pictures.first { $0.id == banner } ?? pictures.first)?.id
+    }
+
+    /// The fields that hold a picture: the Image ones, and a link or a text
+    /// a view takes its covers from, as many vaults keep them. Those are
+    /// Image fields too in a note.
+    public var pictureFields: [FieldDefinition] {
+        let covers = Set(views.compactMap(\.cover))
+        return fields.filter { $0.type == .image || covers.contains($0.id) }.map { field in
+            var field = field
+            field.type = .image
+            return field
+        }
+    }
+
+    /// A property as the base's notes show it.
+    public func noteField(_ id: String) -> FieldDefinition {
+        pictureFields.first { $0.id == id } ?? ViewEngine.field(id, in: self)
+    }
+
+    /// Shows a picture across the top of the base's notes: hidden from them,
+    /// it comes back.
+    public mutating func showAsBanner(_ id: String) {
+        banner = id
+        setHidden(false, id)
+    }
+
     /// The icon picked for the base, or the one it shows without it.
     public var iconChoice: IconChoice {
         IconChoice(icon) ?? .baseDefault
     }
 }
 
-/// What a base or a space is drawn with: an emoji, or one of Apple's
+/// What a base, a view or a vault is drawn with: an emoji, or one of Apple's
 /// symbols by its name. Both are one text, as `base.json`'s `icon`: a
 /// symbol's name is plain ASCII, as "book", where an emoji never is.
 public enum IconChoice: Sendable, Hashable {
@@ -730,11 +826,17 @@ public enum IconChoice: Sendable, Hashable {
 
     /// What a base shows until another icon is picked: a database.
     public static let baseDefault = IconChoice.symbol("cylinder.split.1x2")
+    /// What a vault shows until another icon is picked: a box.
+    public static let vaultDefault = IconChoice.symbol("archivebox")
 
     /// Nil for no text, or an empty one.
     public init?(_ text: String?) {
         guard let text, !text.isEmpty else { return nil }
         self = text.allSatisfy(\.isASCII) ? .symbol(text) : .emoji(text)
+    }
+
+    public var isEmoji: Bool {
+        if case .emoji = self { true } else { false }
     }
 
     /// The text kept for it.
@@ -751,6 +853,8 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     /// 2 since bases are all at the top of the vault, with categories
     /// kept here; 1 when group folders held them.
     public var version: Int
+    /// The vault's icon, as a base's (`IconChoice`): nil shows a box.
+    public var icon: String?
     /// Tag name → color name.
     public var tagColors: [String: String]
     /// Folder names of favorite bases.
@@ -775,11 +879,12 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     var unknownKeys = UnknownKeys()
 
     public init(
-        version: Int = 2, tagColors: [String: String] = [:], favorites: [String] = [],
+        version: Int = 2, icon: String? = nil, tagColors: [String: String] = [:], favorites: [String] = [],
         id: String? = nil, keyCheck: String? = nil, categories: [VaultCategory] = [], baseOrder: [String] = [],
         folderOrder: [String: [String]] = [:]
     ) {
         self.version = version
+        self.icon = icon
         self.tagColors = tagColors
         self.favorites = favorites
         self.id = id
@@ -792,15 +897,21 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     public var isEncryptionSetUp: Bool { id != nil && keyCheck != nil }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case version, tagColors, favorites, id, keyCheck, categories, baseOrder
+        case version, icon, tagColors, favorites, id, keyCheck, categories, baseOrder
         case folderOrder = "order"
     }
 
     static let knownKeys = Set(CodingKeys.allCases.map(\.stringValue))
 
+    /// What earlier builds wrote for a base and its views, and this one no
+    /// longer reads: icons have no color. A file keeps it, as any key the
+    /// app doesn't know (`UnknownKeys`).
+    static let retiredKeys: Set<String> = ["color"]
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
         tagColors = try c.decodeIfPresent([String: String].self, forKey: .tagColors) ?? [:]
         favorites = try c.decodeIfPresent([String].self, forKey: .favorites) ?? []
         id = try c.decodeIfPresent(String.self, forKey: .id)
@@ -814,6 +925,7 @@ public struct VaultConfig: Sendable, Hashable, Codable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(version, forKey: .version)
+        try c.encodeIfPresent(icon, forKey: .icon)
         try c.encode(tagColors, forKey: .tagColors)
         try c.encode(favorites, forKey: .favorites)
         try c.encodeIfPresent(id, forKey: .id)

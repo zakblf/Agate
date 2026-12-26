@@ -48,6 +48,17 @@ public enum ImageSource {
         return URL(fileURLWithPath: String(cString: dir))
     }
 
+    /// Whether a value is a picture, by its file's extension; or a web link
+    /// without one, whose key says so, as `cover`.
+    static func isImage(_ raw: String, namedBy key: String) -> Bool {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isWeb = text.hasPrefix("http://") || text.hasPrefix("https://")
+        if isWeb, let url = URL(string: text) { text = url.path }
+        text = label(for: text).components(separatedBy: "|")[0]
+        return VaultLayout.imageExtensions.contains((text as NSString).pathExtension.lowercased())
+            || isWeb && ["cover", "banner", "image", "picture", "poster", "thumbnail"].contains(key.lowercased())
+    }
+
     /// A short label for a value: the web site, or the file name.
     public static func label(for raw: String) -> String {
         let text = raw.trimmingCharacters(in: .whitespaces)

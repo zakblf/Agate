@@ -63,6 +63,9 @@ final class AppModel {
     @ObservationIgnored var saveTask: Task<Void, Never>?
     /// Opens a note in its own window; set by the main window, since menus
     /// cannot reach the scene's `openWindow`.
+    /// Where the notes and bases renamed or moved went, for the notes open
+    /// in a window of their own.
+    var movedNotes: [String: String] = [:]
     @ObservationIgnored var openNoteWindow: @MainActor (String) -> Void = { _ in }
     /// While the app quits, closing windows must not close their tabs.
     @ObservationIgnored var isTerminating = false
@@ -438,10 +441,13 @@ final class AppModel {
             if nodes != sidebar { sidebar = nodes }
             // Unreadable, still coming from iCloud maybe, it leaves those
             // shown.
-            if let config = try? store.vaultConfig(), config != vaultConfig { vaultConfig = config }
+            if let config = try? store.vaultConfig() {
+                if config != vaultConfig { vaultConfig = config }
+                rememberVaultIcon()
+            }
             // A base that is gone, deleted here or elsewhere, leaves Home.
             for window in windows {
-                if let id = window.selectedBaseID, basesByID[id] == nil { window.selectedBaseID = nil }
+                if let id = window.selectedBaseID, basesByID[id] == nil { window.openHome() }
             }
         } catch {
             show(error)
@@ -514,8 +520,14 @@ final class AppModel {
     func search(_ query: String) async -> [BaseItem] {
         guard let store, let index = session?.index else { return [] }
         return await Task.detached(priority: .userInitiated) {
-            (try? index.search(query, in: store, limit: 30)) ?? []
+            (try? index.search(query, in: store, limit: 60)) ?? []
         }.value
+    }
+
+    /// The vault's tags, the most used first, for the search's filters.
+    func tagCounts() async -> [TagCount] {
+        guard let index = session?.index else { return [] }
+        return await Task.detached(priority: .userInitiated) { (try? index.tagCounts()) ?? [] }.value
     }
 
     func refreshImageFiles() {
@@ -564,10 +576,12 @@ final class AppModel {
         }
     }
 
-    /// A visible note, PDF or image directly inside an open base.
+    /// A visible note, PDF or image directly inside an open base, or a note
+    /// in none.
     private func isNoteFile(_ url: URL, in store: VaultStore) -> Bool {
-        guard !url.lastPathComponent.hasPrefix("."), store.itemKind(of: url) != nil else { return false }
-        return base(id: store.relativePath(of: url.deletingLastPathComponent()))?.kind == .base
+        guard !url.lastPathComponent.hasPrefix("."), let kind = store.itemKind(of: url) else { return false }
+        let baseID = store.relativePath(of: url.deletingLastPathComponent())
+        return baseID.isEmpty ? kind == .note : base(id: baseID)?.kind == .base
     }
 
     private func isKnown(_ url: URL, in store: VaultStore) -> Bool {

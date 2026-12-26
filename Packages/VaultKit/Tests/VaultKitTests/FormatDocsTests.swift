@@ -104,9 +104,6 @@ import Testing
                     #expect(OpenMode(rawValue: open) != nil, "\(place): unknown open mode \(open)")
                 }
             }
-            if let color = object["color"] as? String {
-                #expect(Self.colors.contains(color), "\(place): unknown color \(color)")
-            }
 
             let fieldIDs = config.fields.map(\.id)
             #expect(Set(fieldIDs).count == fieldIDs.count, "\(place): two fields share an id")
@@ -185,7 +182,7 @@ import Testing
         }
     }
 
-    /// The colors the pages list, as `base.json` and `vault.json` keep them.
+    /// The colors the pages list, as `vault.json` keeps them.
     static let colors: Set<String> = ["orange", "red", "pink", "purple", "blue", "teal", "green", "yellow", "gray"]
 
     /// Records every key of `written` that `read`, the same settings

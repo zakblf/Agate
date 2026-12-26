@@ -43,39 +43,80 @@ SOLANA = """Solana transactions are made of instructions, each targeting a progr
 > Fees are paid by the first signer.
 """
 
-MIN_PDF = b"""%PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
-3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj
-trailer << /Root 1 0 R >>
-%%EOF
-"""
+
+def paper(title, author, lines):
+    """A one-page PDF laid out as a paper, for a first page that shows."""
+    def text(font, size, x, y, line):
+        line = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        return f"BT /{font} {size} Tf {x} {y} Td ({line}) Tj ET"
+
+    # Close enough to centered: a letter is about half its size wide.
+    page = [text("B", 20, 306 - len(title) * 4.9, 690, title), text("R", 12, 306 - len(author) * 2.8, 660, author)]
+    page.append(text("B", 12, 90, 615, "Abstract"))
+    page += [text("R", 12, 90, 592 - 17 * i, line) for i, line in enumerate(lines)]
+    content = "\n".join(page)
+    font = "<< /Type /Font /Subtype /Type1 /BaseFont /{} >>".format
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        "/Resources << /Font << /B 5 0 R /R 6 0 R >> >> >>",
+        f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+        font("Times-Bold"), font("Times-Roman"),
+    ]
+    out, offsets = "%PDF-1.4\n", []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n"
+    start = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n"
+    out += "".join(f"{offset:010} 00000 n \n" for offset in offsets)
+    out += f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n"
+    return out.encode("latin-1")
+
+
+PAPERS = {
+    "Bitcoin Whitepaper.pdf": paper("Notes on Bitcoin", "A demo paper", [
+        "Payments go straight from one person to another, with no bank in",
+        "between. The network agrees on the order they were made in, and",
+        "keeps them in a chain of blocks that is costly to write again.",
+        "As long as most of the work is honest, that chain is the longest,",
+        "and anyone can check it alone, from the first block to the last.",
+    ]),
+    "Ethereum Whitepaper.pdf": paper("Notes on Ethereum", "A demo paper", [
+        "A chain of blocks can hold more than payments: small programs",
+        "live in it too, each with its own account and its own memory.",
+        "Anyone can call one, every node runs it the same way, and the",
+        "caller pays for each step, which keeps a program from running",
+        "for ever.",
+    ]),
+}
 
 OLD_LAYOUT = False
 
 STRUCTURE = {
     "Knowledges": {
-        "Articles": ("blue", 12),
-        "Learn": ("green", 5),
-        "People": ("teal", 4),
-        "Docker": ("purple", 5),
-        "Health": ("green", 7),
-        "Reminders": ("yellow", 2),
+        "Articles": 12,
+        "Learn": 5,
+        "People": 4,
+        "Docker": 5,
+        "Health": 7,
+        "Reminders": 2,
     },
     "Finance": {
-        "Cryptocurrency": ("yellow", 0),
-        "Investment": ("yellow", 6),
+        "Cryptocurrency": 0,
+        "Investment": 6,
     },
     "Entertainments": {
-        "Reads": ("green", 9),
-        "Shows": ("red", 6),
-        "Games": ("purple", 4),
-        "Watchlist": ("orange", 8),
+        "Reads": 9,
+        "Shows": 6,
+        "Games": 4,
+        "Watchlist": 8,
     },
     "Projects": {
-        "Apps": ("pink", 3),
-        "Portfolio": ("purple", 2),
-        "Bot Trading": ("blue", 1),
+        "Apps": 3,
+        "Portfolio": 2,
+        "Bot Trading": 1,
     },
 }
 
@@ -90,10 +131,9 @@ def write_note(path, tags, body, created, modified):
     os.utime(path, (modified, modified))
 
 
-def base_json(color, fields=None):
+def base_json(fields=None):
     return {
         "version": 1,
-        "color": color,
         "fields": fields or [],
         "views": [
             {"id": "list", "name": "Files", "type": "list", "sort": [{"field": "modified", "dir": "desc"}]},
@@ -169,7 +209,6 @@ def make_reads(root, now):
     config = {
         "version": 1,
         "icon": "📚",
-        "color": "green",
         "fields": [
             {"id": "author", "name": "Author", "type": "text"},
             {"id": "status", "name": "Status", "type": "select", "options": ["To read", "Reading", "Done"]},
@@ -207,7 +246,6 @@ def make_reminders(root, now):
     config = {
         "version": 1,
         "icon": "⏰",
-        "color": "yellow",
         "fields": [
             {"id": "done", "name": "Done", "type": "checkbox"},
             {"id": "due", "name": "Due", "type": "date"},
@@ -237,18 +275,18 @@ def main(root):
     os.makedirs(os.path.join(root, ".agate"), exist_ok=True)
 
     for group, bases in STRUCTURE.items():
-        for base, (color, count) in bases.items():
+        for base, count in bases.items():
             folder = base_folder(root, base)
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, "base.json"), "w") as f:
-                json.dump(base_json(color), f, indent=2)
+                json.dump(base_json(), f, indent=2)
             for i in range(count):
                 write_note(os.path.join(folder, f"{base} note {i + 1}.md"), [],
                            "A short note used to fill the demo vault.\n", now - (i + 3) * day, now - (i + 3) * day)
 
     crypto = base_folder(root, "Cryptocurrency")
     # Tags are a field the user adds, like any other.
-    config = base_json("yellow", [
+    config = base_json([
         {"id": "tags", "name": "Tags", "type": "multiSelect"},
         {"id": "status", "name": "Status", "type": "select", "options": ["To read", "Reading", "Done"]},
         {"id": "rating", "name": "Rating", "type": "rating", "max": 5},
@@ -262,7 +300,7 @@ def main(root):
     for name, offset in [("Bitcoin Whitepaper.pdf", 2 * day), ("Ethereum Whitepaper.pdf", 3 * day)]:
         path = os.path.join(crypto, name)
         with open(path, "wb") as f:
-            f.write(MIN_PDF)
+            f.write(PAPERS[name])
         os.utime(path, (now - offset, now - offset))
     write_note(os.path.join(crypto, "Malleability is the ability for a third party.md"), ["Bitcoin", "Ethereum"],
                MALLEABILITY, now - 30 * day, now - 4 * day)

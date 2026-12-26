@@ -10,10 +10,11 @@ A vault is a folder, anywhere: in iCloud Drive to sync between the Mac and the i
 | A folder named `Name.lockedbase` | A locked base ([Locked notes and bases](locking.md)) |
 | `.agate/` | The vault's own settings and the items deleted a moment ago |
 | Any other folder | Ignored: not shown, never changed |
-| Files at the top | Ignored: a note must be in a base |
+| A `.md` file | A note in no base: it shows in Recent and in search, until it is moved to a base ([Notes](notes.md)) |
+| Any other file at the top | Ignored: a PDF or an image must be in a base |
 | Hidden files and folders (`.obsidian`, `.git`…) | Ignored |
 
-So a vault can be shared with another app, such as Obsidian: Agate only looks at the folders that have a `base.json`.
+So a vault can be shared with another app, such as Obsidian: Agate only looks at the folders that have a `base.json`, and at the notes beside them.
 
 ## Names
 
@@ -28,11 +29,12 @@ Names are compared without regard to case: `Dune.md` and `dune.md` are the same 
 
 ## `.agate/vault.json`
 
-The sidebar's settings: which bases are in which category, their order, the favorites and the colors of tags.
+The vault's settings: its icon, which bases are in which category, their order, the favorites and the colors of tags.
 
 ```json vault.json
 {
   "version": 2,
+  "icon": "books.vertical",
   "categories": [
     { "name": "Reading", "bases": ["Reads", "Articles"] },
     { "name": "Work", "bases": ["Projects"] }
@@ -46,6 +48,7 @@ The sidebar's settings: which bases are in which category, their order, the favo
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `version` | number | `2`. Version 1 kept bases inside group folders; Agate brings them to the top on opening. |
+| `icon` | text | What the vault is drawn with in the lists of vaults: an emoji, or the name of one of Apple's symbols, as a base's `icon`. Without one, a box (`archivebox`). |
 | `categories` | list | The sidebar's categories, in order. Each has a `name` and its `bases`, by folder name, in order. A base is in one category at most. |
 | `baseOrder` | list of names | The order of the bases in no category. Bases it doesn't name come after, by name. |
 | `favorites` | list of names | The bases shown on Home, by folder name. |
@@ -59,7 +62,7 @@ Missing keys take their default (empty), so a hand-written `vault.json` with onl
 
 ## Colors
 
-Bases, views and tags take one of nine colors, written by these names:
+Tags and choice values take one of nine colors, written by these names:
 
 | Name in the files | Shown as |
 | --- | --- |

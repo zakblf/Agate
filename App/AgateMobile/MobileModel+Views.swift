@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import VaultKit
 
-// A base's settings, changed from the Options sheet: its views, its
+// A base's settings, changed from the Options panel: its views, its
 // fields, the template of new notes and the colors of choice values.
 // They are shown at once and written to `base.json`, sealed for a locked
 // base.
@@ -76,12 +76,12 @@ extension MobileModel {
         phoneColumnsPerScreen[node.id + "/" + viewID] = count == 1 ? nil : count
     }
 
-    /// Moves a view left (-1) or right (1) among the base's views.
-    func moveView(_ id: String, of node: SidebarNode, by offset: Int) async {
+    /// Puts the base's views in the order of `ids`; one not among them, as
+    /// one made meanwhile, stays last.
+    func orderViews(_ ids: [String], of node: SidebarNode) async {
         await updateConfig(of: node) { config in
-            guard let index = config.views.firstIndex(where: { $0.id == id }),
-                  config.views.indices.contains(index + offset) else { return }
-            config.views.swapAt(index, index + offset)
+            let views = config.views
+            config.views = ids.compactMap { id in views.first { $0.id == id } } + views.filter { !ids.contains($0.id) }
         }
     }
 
@@ -127,16 +127,6 @@ extension MobileModel {
     /// Shows the start of each note's text in a view, or hides it.
     func toggleContent(in id: String, of node: SidebarNode) async {
         await updateView(id, of: node) { view in view.showsContent = !view.isContentShown }
-    }
-
-    /// Reorders the fields a view shows, as a list's move does.
-    func moveShown(from source: IndexSet, to destination: Int, in id: String, of node: SidebarNode) async {
-        let settings = config(of: node)
-        await updateView(id, of: node) { view in
-            var ids = ShownFields.fields(for: view, config: settings).map(\.id)
-            ids.move(fromOffsets: source, toOffset: destination)
-            view.show = ids
-        }
     }
 
     // MARK: Fields of a base

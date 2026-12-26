@@ -162,8 +162,11 @@ struct ImportPreviewSheet: View {
                             .background(Theme.card, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
                     }
                     if shown.depth >= 2 {
-                        CapsulePicker([false, true], selection: $showsFolders) { $0 ? String(localized: "Folders") : String(localized: "Bases") }
-                            .padding(.top, 20)
+                        TabStrip([
+                            TabItem(id: false, title: String(localized: "Bases"), icon: .symbol("square.stack")),
+                            TabItem(id: true, title: String(localized: "Folders"), icon: .symbol("folder")),
+                        ], selection: $showsFolders, inset: 0)
+                            .padding(.top, 16)
                     }
                     if showsFolders, shown.depth >= 2 {
                         folderTree
@@ -326,19 +329,18 @@ struct ImportPreviewSheet: View {
     }
 
     /// The folders picked, as a tree: a folder that becomes a base takes
-    /// its icon in its color, as in the list of bases; the others say in
-    /// gray whether they are a Folder or an Area property, or a collection.
+    /// a base's icon, as in the list of bases; the others say in gray
+    /// whether they are a Folder or an Area property, or a collection.
     private var folderTree: some View {
-        let colors = Dictionary(shown.bases.map { ($0.id, BaseColor(name: $0.color).color) }, uniquingKeysWith: { a, _ in a })
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             ForEach(shown.folders) { folder in
                 let base: String? = switch folder.role {
                 case .base(let id), .folder(let id): id
                 default: nil
                 }
                 HStack(spacing: 10) {
-                    if case .base(let id) = folder.role {
-                        BaseIcon(color: colors[id] ?? Theme.secondaryText, size: 16)
+                    if case .base = folder.role {
+                        BaseIcon(size: 16)
                             .frame(width: 20)
                     } else {
                         Image(systemName: "folder")
@@ -418,7 +420,7 @@ struct ImportPreviewSheet: View {
             get: { chosen.contains(base.id) },
             set: { isOn in if isOn { chosen.insert(base.id) } else { chosen.remove(base.id) } })) {
             HStack(spacing: 12) {
-                BaseIcon(color: BaseColor(name: base.color).color, size: 20)
+                BaseIcon(size: 20)
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(base.name)
@@ -548,7 +550,7 @@ struct ImportReportSheet: View {
             .navigationTitle("Import")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     CloseButton { dismiss() }
                 }
             }

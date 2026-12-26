@@ -190,8 +190,8 @@ struct BarKey: View {
     }
 }
 
-/// The glass panel over a keyboard bar, listing rows of 44 points: the
-/// blocks of the editor's "+", search's tags and bases. Four and a half
+/// The glass panel over the keyboard bar, listing rows of 44 points: the
+/// blocks of the "+". Four and a half
 /// rows show, so the next one says there are more.
 struct BarPanel<Content: View>: View {
     let rows: Int

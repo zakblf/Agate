@@ -9,6 +9,14 @@ struct MenuEntry {
     enum Icon {
         case symbol(String)
         case image(NSImage)
+
+        /// An icon picked for a view or a vault, a symbol in the menu's color.
+        @MainActor init(_ icon: IconChoice) {
+            self = switch icon {
+            case .emoji(let emoji): .image(MenuIcon.emoji(emoji))
+            case .symbol(let name): .symbol(name)
+            }
+        }
     }
 
     enum Kind {
@@ -178,7 +186,7 @@ private final class MenuAction: NSObject {
 extension AppModel {
     /// What can be done with a base: from a right click on it and the
     /// menu bar, whose copy also carries the shortcuts. The items find
-    /// their base again when chosen. Icon & Color shows its picker at
+    /// their base again when chosen. Icon shows its picker at
     /// `iconAnchor`, where the menu was opened; `.toolbar` shows it in
     /// the Options panel, as Fields and the template are.
     func baseMenu(for base: SidebarNode, isMenuBar: Bool = false, iconAnchor: IconPicking.Anchor = .toolbar) -> [MenuEntry] {
@@ -198,7 +206,7 @@ extension AppModel {
                 act { $0.toggleFavorite($1) }))
             entries.append(.divider)
             entries.append(.action(String(localized: "Rename Base…"), "pencil", act { $0.sheet = .name(.renameFolder($1)) }))
-            entries.append(.action(String(localized: "Icon & Color…"), "face.smiling", act { model, base in
+            entries.append(.action(String(localized: "Icon…"), "face.smiling", act { model, base in
                 if iconAnchor == .toolbar {
                     model.showOptions(.icon, of: base)
                 } else {
@@ -239,7 +247,9 @@ extension AppModel {
             entries.append(.action(String(localized: "Remove Lock"), "lock.open") { [weak self] in self?.removeLock(item) })
         } else {
             if !inNoteWindow {
-                entries.append(.action(String(localized: "Open in New Tab"), "plus.square.on.square") { [weak self] in self?.open(item, inNewTab: true) })
+                if base(of: item) != nil {
+                    entries.append(.action(String(localized: "Open in New Tab"), "plus.square.on.square") { [weak self] in self?.open(item, inNewTab: true) })
+                }
                 entries.append(.action(String(localized: "Open in New Window"), "macwindow.badge.plus") { [weak self] in self?.openInNewWindow(item) })
             }
             if item.kind != .note, !item.isLocked {
@@ -251,7 +261,7 @@ extension AppModel {
                 MenuEntry(title: base.name, icon: .image(MenuIcon.base(base)), kind: .action { [weak self] in self?.move(item, to: base) })
             }
             entries.append(.submenu(String(localized: "Move To"), "arrow.right.square", isEnabled: !targets.isEmpty, targets))
-            if item.kind == .note, !item.isLocked {
+            if item.kind == .note, !item.isLocked, base(of: item) != nil {
                 entries.append(.action(String(localized: "Use as Template"), "doc.badge.gearshape") { [weak self] in self?.useAsTemplate(item) })
             }
             if item.kind == .note, !item.isInLockedBase, !item.isClosed {

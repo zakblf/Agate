@@ -127,8 +127,7 @@ extension AgateTools {
 
     // MARK: Checks
 
-    static let reservedFieldIDs: Set<String> = ["title", "created", "modified"]
-    static let colors: Set<String> = ["orange", "red", "pink", "purple", "blue", "teal", "green", "yellow", "gray"]
+    static let reservedFieldIDs: Set<String> = ["title", "created", "modified", BannerPosition.key]
 
     /// Settings given as JSON, read as the app reads a `base.json`, with
     /// what is wrong in them thrown and what is odd as warnings.
@@ -167,11 +166,12 @@ extension AgateTools {
             throw ToolError.invalidArgument("settings", "Agate can't read them: \(Self.describe(error)). The format is at \(formatDocs)/bases.md.")
         }
 
-        // Keys Agate doesn't know: most likely typos.
+        // Keys Agate doesn't know: most likely typos, but for those of
+        // earlier builds.
         let unknown = config.unknownKeys
-        var keys = unknown.top.keys.filter { $0 != "$schema" }.map { "“\($0)”" }
+        var keys = unknown.top.keys.filter { $0 != "$schema" && !BaseConfig.retiredKeys.contains($0) }.map { "“\($0)”" }
         keys += unknown.fields.flatMap { id, extra in extra.keys.map { "“\($0)” in field \(id)" } }
-        keys += unknown.views.flatMap { id, extra in extra.keys.map { "“\($0)” in view \(id)" } }
+        keys += unknown.views.flatMap { id, extra in extra.keys.filter { !BaseConfig.retiredKeys.contains($0) }.map { "“\($0)” in view \(id)" } }
         keys += unknown.templates.flatMap { id, extra in extra.keys.map { "“\($0)” in template \(id)" } }
         keys += unknown.sorts.keys.map { "a sort rule Agate can't read in view \($0)" }
         keys += unknown.filters.keys.map { "a filter rule Agate can't read in view \($0)" }
@@ -203,10 +203,8 @@ extension AgateTools {
             if let checkbox = view.checkbox, let field = fields[checkbox], field.type != .checkbox {
                 errors.append("\(name) checks its notes with “\(checkbox)”, a \(field.type.rawValue) field: it must be a checkbox.")
             }
-            if let color = view.color, !colors.contains(color) { warnings.append("\(name) has the color “\(color)”, which Agate doesn't have.") }
         }
         if config.views.isEmpty { warnings.append("The base has no views: Agate shows its notes in a default list.") }
-        if let color = config.color, !colors.contains(color) { warnings.append("The base has the color “\(color)”, which Agate doesn't have.") }
         if config.encrypted { errors.append("“encrypted” must stay false: a base is locked in Agate, which seals it.") }
         var templateIDs = Set<String>()
         for template in config.templates where !templateIDs.insert(template.id).inserted {

@@ -131,28 +131,35 @@ extension ToggleStyle where Self == BoxToggleStyle {
 /// One of a few options, as the view tabs show it: a gray capsule, the
 /// option chosen on a lighter one that slides to the next. Small, its
 /// options are set in small type.
-struct CapsulePicker<Value: Hashable>: View {
+struct CapsulePicker<Value: Hashable, OptionMenu: View>: View {
     let options: [Value]
     @Binding var selection: Value
     /// Each option's width; nil fits each to its title.
     var optionWidth: CGFloat?
     var help: ((Value) -> String)?
+    /// Whether the options share all the room there is, each symbol then
+    /// before its title.
+    var isWide = false
     /// Each option's symbol, shown in place of its title.
     var symbol: ((Value) -> String)?
+    /// Each option's menu, on a right click.
+    let menu: (Value) -> OptionMenu
     let title: (Value) -> String
     @Environment(\.controlSize) private var controlSize
     @Namespace private var namespace
 
     init(
-        _ options: [Value], selection: Binding<Value>, optionWidth: CGFloat? = nil,
+        _ options: [Value], selection: Binding<Value>, optionWidth: CGFloat? = nil, isWide: Bool = false,
         help: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
-        title: @escaping (Value) -> String
+        menu: @escaping (Value) -> OptionMenu, title: @escaping (Value) -> String
     ) {
         self.options = options
         _selection = selection
         self.optionWidth = optionWidth
+        self.isWide = isWide
         self.help = help
         self.symbol = symbol
+        self.menu = menu
         self.title = title
     }
 
@@ -163,10 +170,11 @@ struct CapsulePicker<Value: Hashable>: View {
                 Button {
                     withAnimation(Theme.motion) { selection = option }
                 } label: {
-                    Group {
+                    HStack(spacing: 5) {
                         if let symbol {
                             Image(systemName: symbol(option))
-                        } else {
+                        }
+                        if symbol == nil || isWide {
                             Text(title(option))
                                 .monospacedDigit()
                                 .lineLimit(1)
@@ -176,6 +184,7 @@ struct CapsulePicker<Value: Hashable>: View {
                     .foregroundStyle(isOn ? .primary : .secondary)
                     .padding(.horizontal, isSmall ? 7 : 10)
                     .frame(width: optionWidth, height: isSmall ? 18 : 24)
+                    .frame(maxWidth: isWide ? .infinity : nil)
                     .background {
                         if isOn {
                             ChosenPill()
@@ -185,6 +194,7 @@ struct CapsulePicker<Value: Hashable>: View {
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
+                .contextMenu { menu(option) }
                 .help(help?(option) ?? "")
                 .accessibilityLabel(help?(option) ?? title(option))
                 .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -195,6 +205,18 @@ struct CapsulePicker<Value: Hashable>: View {
     }
 
     private var isSmall: Bool { controlSize == .small || controlSize == .mini }
+}
+
+extension CapsulePicker where OptionMenu == EmptyView {
+    init(
+        _ options: [Value], selection: Binding<Value>, optionWidth: CGFloat? = nil, isWide: Bool = false,
+        help: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
+        title: @escaping (Value) -> String
+    ) {
+        self.init(
+            options, selection: selection, optionWidth: optionWidth, isWide: isWide, help: help, symbol: symbol,
+            menu: { _ in EmptyView() }, title: title)
+    }
 }
 
 /// Under the option chosen in a segmented choice: a white capsule that
@@ -355,4 +377,28 @@ struct ArrowButton: View {
         .help(title)
         .accessibilityLabel(title)
     }
+}
+
+/// Where a button's menu opens, AppKit's, so all of the button answers a
+/// click.
+@MainActor
+final class MenuPlace {
+    weak var view: NSView?
+
+    func open(_ entries: [MenuEntry]) {
+        guard let view else { return }
+        MenuBuilder.menu(entries).popUp(positioning: nil, at: NSPoint(x: -8, y: -5), in: view)
+    }
+}
+
+struct MenuPlaceView: NSViewRepresentable {
+    let place: MenuPlace
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        place.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { place.view = view }
 }

@@ -109,14 +109,27 @@ import Testing
         let store = try VaultStore.makeTestVault(at: folder.url.appendingPathComponent("V"))
         let file = store.inboxURL.appendingPathComponent(VaultLayout.baseConfigFile)
         try FileIO.write(#"{ "version": 1, "views": [{ "id": "a", "name": "A", "type": "list", "filter": [{ "field": "x", "op": "matches" }] }] }"#, to: file)
-        let written = try await VaultSession.updateBaseSettings(at: store.inboxURL, store: store) { $0.color = "red" }
-        #expect(written.color == "red")
+        let written = try await VaultSession.updateBaseSettings(at: store.inboxURL, store: store) { $0.icon = "book" }
+        #expect(written.icon == "book")
         #expect(written.views.map(\.id) == ["a"])
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] ?? [:]
         let views = json["views"] as? [[String: Any]] ?? []
         let filters = views.first?["filter"] as? [[String: Any]] ?? []
         #expect(filters.map { $0["op"] as? String } == ["matches"])
-        #expect(json["color"] as? String == "red")
+        #expect(json["icon"] as? String == "book")
+    }
+
+    /// Bases and views had a color in earlier builds: it stays in the file,
+    /// and is no mistake to point out.
+    @Test func theColorsOfEarlierBuildsStayInTheFile() throws {
+        let old = #"{ "version": 1, "icon": "book", "color": "green", "views": [{ "id": "a", "name": "A", "type": "list", "color": "blue" }] }"#
+        var config = try JSONCoding.decode(BaseConfig.self, from: Data(old.utf8))
+        config.icon = "star"
+        let json = try Self.written(config)
+        #expect(json["icon"] as? String == "star")
+        #expect(json["color"] as? String == "green")
+        let views = json["views"] as? [[String: Any]] ?? []
+        #expect(views.first?["color"] as? String == "blue")
     }
 
     @Test func theVaultsUnknownKeysStayThroughTheAppsWrites() throws {
@@ -146,7 +159,7 @@ import Testing
             filter: [FilterRule(field: "title", op: .contains, value: "a")], show: ["title"], groupBy: "s",
             cover: "c", checkbox: "d", hideChecked: true, open: .full, widths: ["title": 100], showsTotals: true,
             coverSize: .small, coverRatio: 0.5, coverFormat: .square, cardWidth: 200, showsContent: true,
-            icon: "star", cardsPerRow: 3, fieldStyle: .inline, color: "blue")
+            icon: "star", cardsPerRow: 3, fieldStyle: .inline, rowSize: .compact, showsImage: false)
         #expect(try keys(view) == ViewConfig.knownKeys)
         let field = FieldDefinition(id: "f", name: "F", type: .rating, options: ["a"], max: 5, visibility: .never)
         #expect(try keys(field) == FieldDefinition.knownKeys)

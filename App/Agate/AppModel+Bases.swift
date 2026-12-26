@@ -6,9 +6,14 @@ import VaultKit
 extension AppModel {
     // MARK: Lookup
 
-    /// The base an item belongs to.
+    /// The base an item belongs to; nil for a note in none.
     func base(of item: BaseItem) -> SidebarNode? {
-        base(id: (item.id as NSString).deletingLastPathComponent)
+        base(id: baseID(of: item))
+    }
+
+    /// The name to show beside an item for where it is.
+    func baseName(of item: BaseItem) -> String {
+        baseID(of: item).isEmpty ? String(localized: "No Base") : base(of: item)?.name ?? baseID(of: item)
     }
 
     /// A base or a category of the sidebar by its id.
@@ -31,11 +36,12 @@ extension AppModel {
         sidebar.flatMap(\.allBases).filter(\.isOpen)
     }
 
-    /// The base New Note writes to: the open one, or on Home the base of
-    /// the most recent note, or the first base.
+    /// The base New Note writes to: the open one, or on Home the one shown
+    /// last, else the base of the note changed last, or the first base.
     var newNoteBase: SidebarNode? {
         if let base = selectedBase { return base.isOpen ? base : nil }
-        if let recent = recentItems.first, let base = base(of: recent), base.isOpen { return base }
+        if let shown = activeWindow?.pageBase, shown.isOpen { return shown }
+        if let last = recentItems.lazy.compactMap({ self.base(of: $0) }).first(where: \.isOpen) { return last }
         return openBases.first
     }
 
@@ -81,6 +87,7 @@ extension AppModel {
             // A favorite or a tag's color reads no file back.
             ownWrites[store.vaultConfigURL.path] = Date()
             vaultConfig = try VaultSession.updateVaultSettingsNow(store: store, change)
+            rememberVaultIcon()
         } catch {
             show(error)
         }
@@ -93,7 +100,7 @@ extension AppModel {
     func createBase(named name: String, in category: String?) {
         guard let store else { return }
         do {
-            let url = try store.createBase(named: name, config: BaseConfig(color: BaseColor.next(after: sidebar).rawValue))
+            let url = try store.createBase(named: name)
             if let category {
                 updateVaultConfig { $0.add(base: url.lastPathComponent, to: category) }
             }
@@ -151,10 +158,6 @@ extension AppModel {
                 }
             }
         }
-    }
-
-    func setColor(_ color: BaseColor, for base: SidebarNode) {
-        updateConfig(of: base) { $0.color = color.rawValue }
     }
 
     /// Sets the emoji or the symbol shown for a base, or goes back to the

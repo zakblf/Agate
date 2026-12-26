@@ -43,76 +43,130 @@ struct GroupHeader: View {
 
 // MARK: Table
 
-/// Rows and columns, the title column scrolling with the others, one way
-/// at a time as on the board: across or down, never on a slant. Only the rows on screen are made,
-/// so a base of thousands of notes opens as fast as a short one. Grouped
-/// when the view has a "group by" field, each group under its header.
+/// Rows and columns, the title column scrolling with the others, one way at
+/// a time as on the board: across or down, never on a slant. Only the rows
+/// on screen are made, so a base of thousands of notes opens as fast as a
+/// short one. Grouped when the view has a "group by" field, each group under
+/// its header.
 struct TableLayout: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
-    let node: SidebarNode
+    /// Nil in Recent, whose notes are from every base.
+    let node: SidebarNode?
     let view: ViewConfig
     let config: BaseConfig?
     let items: [BaseItem]
+    /// Each note's base, in a column after its title, in Recent.
+    var source: ((BaseItem) -> NoteSource?)?
+    /// What pulling the rows down does. Given here, never set on the table
+    /// with `refreshable`: the columns' scroll view would take it, and with
+    /// it every drag down at the top of the rows.
+    let refresh: @MainActor @Sendable () async -> Void
+
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
+    @State private var slide = TableSlide()
 
     // Rows and columns grow with the text size picked in iOS, up to
     // `Theme.cardTypeLimit`, where the base's screen stops the text.
-    @ScaledMetric(relativeTo: .subheadline) private var rowHeight: CGFloat = 46
-    @ScaledMetric(relativeTo: .subheadline) private var titleWidth: CGFloat = 160
     @ScaledMetric(relativeTo: .caption) private var headerHeight: CGFloat = 36
     @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
 
+    private var rowHeight: CGFloat { 50 * scale }
+    /// Wide enough for a title, narrow enough to leave the other columns in
+    /// sight.
+    private var titleColumn: CGFloat { min(182 * scale, 240) }
+
     var body: some View {
-        let fields = ShownFields.fields(for: view, config: config)
-        // Wide enough for a title, narrow enough to leave the other
-        // columns in sight.
-        let titleColumn = min(titleWidth, 240)
-        ScrollView([.horizontal, .vertical]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                row(width: titleColumn) {
-                    header(String(localized: "Title"), width: titleColumn)
-                } cells: {
-                    ForEach(fields) { field in
-                        header(field.name, width: Self.width(of: field) * scale)
-                    }
-                }
-                if let groupBy = view.groupBy {
-                    ForEach(model.groups(of: node, view: view, by: groupBy, includeEmptyOptions: false)) { group in
-                        row(width: titleColumn) {
-                            GroupHeader(value: group.value, field: ViewEngine.field(groupBy, in: config), count: group.items.count)
-                                .padding(.leading, Theme.margin - 6)
-                                .frame(height: headerHeight)
-                        } cells: {
-                            ForEach(fields) { field in
-                                Color.clear.frame(width: Self.width(of: field) * scale, height: headerHeight)
-                            }
-                        }
-                        rows(group.items, fields: fields, titleColumn: titleColumn)
-                    }
-                } else {
-                    rows(items, fields: fields, titleColumn: titleColumn)
-                }
-                if view.showsTotals == true {
-                    row(width: titleColumn) {
-                        totalCell(ColumnTotal.count(items.count), width: titleColumn, weight: .medium)
-                    } cells: {
-                        ForEach(fields) { field in
-                            totalCell(ColumnTotal.text(of: items, field: field), width: Self.width(of: field) * scale)
-                        }
-                    }
-                }
-            }
-            .padding(.bottom, 12)
-            .background(DirectionalLock())
-        }
-        .scrollIndicators(.hidden, axes: .horizontal)
+        GeometryReader { proxy in table(in: proxy) }
     }
 
-    private func rows(_ items: [BaseItem], fields: [FieldDefinition], titleColumn: CGFloat) -> some View {
+    private func table(in proxy: GeometryProxy) -> some View {
+        let viewport = proxy.size.width
+        let fields = ShownFields.fields(for: view, config: config)
+        let columns = fields.reduce(source == nil ? 0 : Self.baseWidth) { $0 + Self.width(of: $1) } * scale
+        let picture = view.coverField(in: config)
+        // A table of few columns fills the page.
+        let width = max(titleColumn + columns, viewport)
+        // One scroll view for each way, as a page of the App Store with its
+        // rows: the system gives each drag to one of them. In a single one
+        // going both ways, a slanted drag slid the columns, and one it held
+        // back seemed not to answer. The one that goes down is inside, for
+        // its rows to be made as they come.
+        return ScrollView(.horizontal) {
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    headerRow(fields: fields, width: width)
+                    if let node, let groupBy = view.groupBy {
+                        ForEach(model.groups(of: node, view: view, by: groupBy, includeEmptyOptions: false)) { group in
+                            row(width: width) {
+                                GroupHeader(value: group.value, field: ViewEngine.field(groupBy, in: config), count: group.items.count)
+                                    .padding(.leading, Theme.margin - 6)
+                                    .frame(height: headerHeight)
+                                    .padding(.top, 12)
+                            } cells: {
+                                EmptyView()
+                            }
+                            rows(group.items, fields: fields, picture: picture, width: width)
+                        }
+                    } else {
+                        rows(items, fields: fields, picture: picture, width: width)
+                    }
+                    if view.showsTotals == true {
+                        row(width: width) {
+                            totalCell(ColumnTotal.count(items.count), width: titleColumn, inset: Theme.margin, weight: .medium)
+                        } cells: {
+                            if source != nil { Color.clear.frame(width: Self.baseWidth * scale, height: headerHeight) }
+                            ForEach(fields) { field in
+                                totalCell(ColumnTotal.text(of: items, field: field), width: Self.width(of: field) * scale)
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, 12)
+            }
+            // The room the bars take, given back to the rows, which go under them.
+            .safeAreaPadding(.top, proxy.safeAreaInsets.top)
+            .safeAreaPadding(.bottom, proxy.safeAreaInsets.bottom)
+            .scrollBounceBehavior(.always, axes: .vertical)
+            .refreshable { await refresh() }
+            .frame(width: width)
+            .modifier(IndicatorInSight(slide: slide, hidden: width - viewport))
+        }
+        .scrollIndicators(.hidden, axes: .horizontal)
+        // A table as wide as the page doesn't move sideways.
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { slide.x = $1 }
+        // The keyboard's room too, which the rows are given with the bars'.
+        .ignoresSafeArea(edges: .vertical)
+    }
+
+    private func headerRow(fields: [FieldDefinition], width: CGFloat) -> some View {
+        row(width: width) {
+            header(String(localized: "Title"), symbol: "textformat", width: titleColumn, inset: Theme.margin)
+        } cells: {
+            if source != nil {
+                header(String(localized: "Base"), symbol: "cylinder.split.1x2", width: Self.baseWidth * scale)
+            }
+            ForEach(fields) { field in
+                header(field.name, symbol: field.type.symbol, width: Self.width(of: field) * scale)
+            }
+        }
+    }
+
+    private func rows(_ items: [BaseItem], fields: [FieldDefinition], picture: String?, width: CGFloat) -> some View {
         ForEach(items) { item in
-            row(width: titleColumn) {
-                titleCell(item, width: titleColumn)
+            row(width: width) {
+                titleCell(item, picture: picture, width: titleColumn)
             } cells: {
+                if let source {
+                    Group {
+                        if let source = source(item) { SourceLine(source: source).font(.footnote) } else { Color.clear }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(width: Self.baseWidth * scale, height: rowHeight, alignment: .leading)
+                    .contentShape(.rect)
+                    .onTapGesture { router.open(.note(item.id)) }
+                }
                 ForEach(fields) { field in
                     cell(item, field)
                 }
@@ -126,21 +180,33 @@ struct TableLayout: View {
     ) -> some View {
         HStack(spacing: 0) {
             title()
-                .frame(width: width, alignment: .leading)
-                .overlay(alignment: .trailing) {
-                    Rectangle().fill(Theme.border).frame(width: Theme.hairline)
-                }
-            HStack(spacing: 0) {
-                cells()
-            }
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.hairline) }
+                .frame(width: titleColumn, alignment: .leading)
+            cells()
         }
+        .frame(width: width, alignment: .leading)
     }
 
-    private func titleCell(_ item: BaseItem, width: CGFloat) -> some View {
-        HStack(spacing: 5) {
+    /// The note's picture; none while it is on the web and web images are
+    /// off.
+    private func picture(of item: BaseItem, in field: String?) -> URL? {
+        guard let node else { return model.recentCover(item, loadsWeb: loadsWebImages) }
+        guard let field,
+              let url = CoverSource.url(for: item, field: field, base: node.url, model: model)
+        else { return nil }
+        return url.isFileURL || loadsWebImages ? url : nil
+    }
+
+    private func titleCell(_ item: BaseItem, picture field: String?, width: CGFloat) -> some View {
+        let picture = picture(of: item, in: field)
+        let side: CGFloat = 36 * scale
+        return HStack(spacing: 5) {
+            if let picture {
+                RowPicture(url: picture, size: CGSize(width: side, height: side), radius: Theme.smallRadius)
+                    .id(picture)
+                    .padding(.trailing, 4)
+            }
             Text(item.title)
-                .font(.subheadline.weight(.medium))
+                .font(.subheadline.weight(.semibold))
                 .nameLines()
             KindMark(item: item)
             if model.isPending(item) {
@@ -149,31 +215,37 @@ struct TableLayout: View {
                     .foregroundStyle(Theme.tertiaryText)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.leading, Theme.margin)
+        .padding(.trailing, 10)
         .frame(width: width, height: rowHeight, alignment: .leading)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.hairline) }
         .contentShape(.rect)
         .onTapGesture { router.open(.note(item.id)) }
         .contextMenu { ItemActionButtons(item: item) }
     }
 
-    private func totalCell(_ text: String?, width: CGFloat, weight: Font.Weight = .regular) -> some View {
+    private func totalCell(
+        _ text: String?, width: CGFloat, inset: CGFloat = 12, weight: Font.Weight = .regular
+    ) -> some View {
         Text(text ?? "")
             .font(.footnote.weight(weight).monospacedDigit())
             .foregroundStyle(Theme.secondaryText)
             .lineLimit(1)
-            .padding(.horizontal, 12)
+            .padding(.leading, inset)
+            .padding(.trailing, 12)
             .frame(width: width, height: headerHeight, alignment: .leading)
     }
 
-    private func header(_ title: String, width: CGFloat) -> some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.secondaryText)
-            .lineLimit(1)
-            .padding(.horizontal, 12)
-            .frame(width: width, height: headerHeight, alignment: .leading)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.hairline) }
+    private func header(_ title: String, symbol: String? = nil, width: CGFloat, inset: CGFloat = 12) -> some View {
+        HStack(spacing: 5) {
+            if let symbol { Image(systemName: symbol).font(.caption2.weight(.semibold)).accessibilityHidden(true) }
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(Theme.secondaryText)
+        .padding(.leading, inset)
+        .padding(.trailing, 12)
+        .frame(width: width, height: headerHeight, alignment: .leading)
     }
 
     @ViewBuilder
@@ -227,6 +299,8 @@ struct TableLayout: View {
         .clipped()
     }
 
+    private static let baseWidth: CGFloat = 150
+
     static func width(of field: FieldDefinition) -> CGFloat {
         switch field.type {
         case .checkbox: 84
@@ -240,65 +314,23 @@ struct TableLayout: View {
     }
 }
 
-/// Makes the scroll view it sits in scroll one way at a time, across or
-/// down, as the board does: SwiftUI has no setting for it, and UIKit's
-/// own directional lock still lets a slanted drag go both ways. Each drag
-/// picks its way from where the finger first goes, and the table keeps to
-/// it until the drag and its glide end.
-private struct DirectionalLock: UIViewRepresentable {
-    func makeUIView(context: Context) -> LockView { LockView() }
-    func updateUIView(_ view: LockView, context: Context) {}
+/// How far a table's columns have slid. Read by its scroll indicator alone:
+/// the rows are not made again as they slide.
+@MainActor
+@Observable
+private final class TableSlide {
+    var x: CGFloat = 0
+}
 
-    final class LockView: UIView {
-        private enum Axis { case across, down }
-        private weak var scroll: UIScrollView?
-        private var observation: NSKeyValueObservation?
-        private var axis: Axis?
-        /// Where the scroll view was when the drag began.
-        private var start = CGPoint.zero
+/// Keeps the indicator of a table wider than the page at the page's edge,
+/// not at the last column's.
+private struct IndicatorInSight: ViewModifier {
+    let slide: TableSlide
+    /// The width of the table past the page's.
+    let hidden: CGFloat
 
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            var view = superview
-            while let current = view, !(current is UIScrollView) { view = current.superview }
-            guard let found = view as? UIScrollView, found !== scroll else { return }
-            scroll?.panGestureRecognizer.removeTarget(self, action: #selector(panned(_:)))
-            scroll = found
-            found.isDirectionalLockEnabled = true
-            found.panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
-            observation = found.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
-                MainActor.assumeIsolated { self?.hold(scroll) }
-            }
-        }
-
-        @objc private func panned(_ pan: UIPanGestureRecognizer) {
-            guard let scroll, pan.state == .began else { return }
-            start = scroll.contentOffset
-            let velocity = pan.velocity(in: scroll)
-            let moved = pan.translation(in: scroll)
-            let dx = abs(velocity.x) + abs(moved.x)
-            let dy = abs(velocity.y) + abs(moved.y)
-            // Only one way to go: no need to choose.
-            let wide = scroll.contentSize.width > scroll.bounds.width
-            let tall = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
-                > scroll.bounds.height
-            axis = !wide ? .down : !tall ? .across : dx > dy ? .across : .down
-        }
-
-        /// Puts back the way the drag does not go.
-        private func hold(_ scroll: UIScrollView) {
-            guard let axis else { return }
-            guard scroll.isTracking || scroll.isDragging || scroll.isDecelerating else {
-                self.axis = nil
-                return
-            }
-            var offset = scroll.contentOffset
-            switch axis {
-            case .across: offset.y = start.y
-            case .down: offset.x = start.x
-            }
-            if offset != scroll.contentOffset { scroll.contentOffset = offset }
-        }
+    func body(content: Content) -> some View {
+        content.contentMargins(.trailing, min(max(hidden - slide.x, 0), max(hidden, 0)), for: .scrollIndicators)
     }
 }
 
@@ -308,8 +340,6 @@ private struct DirectionalLock: UIViewRepresentable {
 /// largest text sizes.
 struct CardsLayout: View {
     @Environment(MobileModel.self) private var model
-    @Environment(Router.self) private var router
-    @Environment(\.dynamicTypeSize) private var typeSize
     let node: SidebarNode
     let view: ViewConfig
     let config: BaseConfig?
@@ -336,14 +366,35 @@ struct CardsLayout: View {
     }
 
     private func grid(_ items: [BaseItem], fields: [FieldDefinition]) -> some View {
-        let columns = typeSize.isAccessibilitySize ? 1 : model.cardsPerRow(view.id, in: node)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns),
-                         alignment: .leading, spacing: 12) {
+        CardGrid(items: items, columns: model.cardsPerRow(view.id, in: node)) { item in
+            ItemCard(
+                item: item, fields: fields,
+                cover: CoverSource.url(for: item, field: view.cover, base: node.url, model: model),
+                view: view, isUniform: true)
+        }
+    }
+}
+
+/// Notes as cards side by side, a tap opening one: one to a row at the
+/// largest text sizes.
+struct CardGrid<Card: View>: View {
+    @Environment(Router.self) private var router
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let items: [BaseItem]
+    let columns: Int
+    @ViewBuilder let card: (BaseItem) -> Card
+
+    var body: some View {
+        let column = GridItem(.flexible(), spacing: 12, alignment: .top)
+        LazyVGrid(
+            columns: Array(repeating: column, count: typeSize.isAccessibilitySize ? 1 : columns),
+            alignment: .leading, spacing: 12
+        ) {
             ForEach(items) { item in
                 Button {
                     router.open(.note(item.id))
                 } label: {
-                    ItemCard(item: item, fields: fields, node: node, view: view, isUniform: true)
+                    card(item)
                 }
                 .buttonStyle(.pressable)
                 .contextMenu { ItemActionButtons(item: item) }
@@ -352,40 +403,31 @@ struct CardsLayout: View {
     }
 }
 
-/// A note as a card, as on the Mac: a soft gray surface without border or
+/// A note as a card: the page's own color inside a thin line, without
 /// shadow, a cover at the top, rounded and set inside the card's edge,
-/// the title on up to two lines, the start of its text on up to three
+/// the title on up to two lines, the start of its text on up to four
 /// when there is no cover, then the fields that have a value, in the
-/// view's style. Compact cards, on the board, have a smaller margin and
-/// no text. Uniform cards, in the Cards view, take the height of the
-/// line's tallest card, and keep the room of a cover they lack, empty.
+/// view's style. Compact cards, on the board, have a smaller margin.
+/// Uniform cards, in the Cards view, take the height of the line's
+/// tallest card. A note without a cover starts with its title.
 struct ItemCard: View {
     @Environment(MobileModel.self) private var model
     let item: BaseItem
     let fields: [FieldDefinition]
-    let node: SidebarNode
+    let cover: URL?
     let view: ViewConfig
+    /// Its base and its date, in Recent.
+    var source: NoteSource?
     var compact = false
     var isUniform = false
 
     var body: some View {
-        let cover = CoverSource.url(for: item, field: view.cover, base: node.url, model: model)
-        let keepsEmptyCover = cover == nil && isUniform && view.cover != nil
-        let keepsCover = cover != nil || keepsEmptyCover
         let inset: CGFloat = compact ? 7 : 8
-        let coverRadius = Theme.coverRadius
         VStack(alignment: .leading, spacing: 0) {
             if let cover {
                 CardCover(url: cover, aspect: view.coverAspect, isWhole: view.coverFormat == .original)
-                    .clipShape(.rect(cornerRadius: coverRadius, style: .continuous))
+                    .coverShape(cover)
                     .padding([.horizontal, .top], inset)
-            } else if keepsEmptyCover {
-                Theme.fill
-                    .aspectRatio(1 / view.coverAspect, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(.rect(cornerRadius: coverRadius, style: .continuous))
-                    .padding([.horizontal, .top], inset)
-                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -402,13 +444,14 @@ struct ItemCard: View {
                             .foregroundStyle(Theme.tertiaryText)
                     }
                 }
-                if view.isContentShown && !keepsCover && !item.excerpt.isEmpty {
+                if view.isContentShown && cover == nil && !item.excerpt.isEmpty {
                     Text(item.excerpt)
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
                         .lineLimit(4)
                         .lineSpacing(3)
                 }
+                if let source { SourceLine(source: source).font(.caption) }
                 let present = CardFields.present(item, fields)
                 if !present.isEmpty {
                     CardFields(item: item, fields: present, style: view.shownFieldStyle)
@@ -419,10 +462,27 @@ struct ItemCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxHeight: isUniform ? .infinity : nil, alignment: .top)
-        .background(Theme.card)
-        .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
-        .lifted()
-        .contentShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+        .cardOutline()
+    }
+}
+
+extension View {
+    /// A cover's rounded corners inside a card, and, for a PDF, whose paper
+    /// is as white as the page, its edge.
+    func coverShape(_ url: URL) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.coverRadius, style: .continuous)
+        return clipShape(shape)
+            .overlay { if PDFCover.isPDF(url) { shape.strokeBorder(Theme.border, lineWidth: Theme.lineWidth) } }
+    }
+
+    /// What a note's card is drawn on: the page's own color inside a thin
+    /// line.
+    func cardOutline() -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+        return background(Theme.page)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.lineWidth) }
+            .contentShape(shape)
     }
 }
 
@@ -491,35 +551,38 @@ struct KanbanLayout: View {
     /// A card of a column, which the board's column lists. Held, it shows
     /// its menu; dragged, it moves to another column, as on the Mac.
     private func card(_ item: BaseItem, field: FieldDefinition, fields: [FieldDefinition]) -> some View {
-        Button {
+        let cover = CoverSource.url(for: item, field: view.cover, base: node.url, model: model)
+        return Button {
             router.open(.note(item.id))
         } label: {
-            ItemCard(item: item, fields: fields, node: node, view: view, compact: true)
+            ItemCard(item: item, fields: fields, cover: cover, view: view, compact: true)
         }
         .buttonStyle(.plain)
         .draggable(item.id) {
-            ItemCard(item: item, fields: [], node: node, view: view, compact: true)
+            ItemCard(item: item, fields: [], cover: cover, view: view, compact: true)
                 .frame(width: 220)
                 .environment(model)
         }
         .contextMenu {
             if item.takesValues {
-                // Named and drawn as the field the board is split by, its
-                // column checked.
-                Picker(selection: Binding(
-                    get: { ViewEngine.value(of: item, field: field.id)?.textValue ?? "" },
-                    set: { option in
-                        Task { await model.setValue(option.isEmpty ? nil : .text(option), field: field.id, for: item) }
-                    })
-                ) {
-                    ForEach(field.options ?? [], id: \.self) { option in
-                        Text(option).tag(option)
+                // Named and drawn as the field the board is split by, its column
+                // checked. Its own menu around the picker: a picker in the
+                // menu style has every choice disabled here.
+                Menu(field.name, systemImage: field.type.symbol) {
+                    Picker(field.name, selection: Binding(
+                        get: { ViewEngine.value(of: item, field: field.id)?.textValue ?? "" },
+                        set: { option in
+                            Task { await model.setValue(option.isEmpty ? nil : .text(option), field: field.id, for: item) }
+                        })
+                    ) {
+                        ForEach(field.options ?? [], id: \.self) { option in
+                            Text(option).tag(option)
+                        }
+                        Text("No \(field.name)").tag("")
                     }
-                    Text("No \(field.name)").tag("")
-                } label: {
-                    Label(field.name, systemImage: field.type.symbol)
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
-                .pickerStyle(.menu)
             }
             ItemActionButtons(item: item)
         }
@@ -562,135 +625,5 @@ struct KanbanLayout: View {
         if let path = await model.createNote(in: node, title: title, properties: properties) {
             router.open(.note(path))
         }
-    }
-}
-
-// MARK: Checklist
-
-/// The List view: one line per note, without a background, as on the
-/// Mac. With a checkbox field, each line starts with a round box; checked
-/// notes go last, or away when the view hides them. Grouped when the view
-/// has a "group by" field.
-struct ChecklistLayout: View {
-    @Environment(MobileModel.self) private var model
-    @Environment(Router.self) private var router
-    let node: SidebarNode
-    let view: ViewConfig
-    let config: BaseConfig?
-    let items: [BaseItem]
-
-    /// The checkbox field each line starts with; nil for none.
-    private var checkField: String? {
-        view.layout == .checklist ? view.checkField(in: config) : nil
-    }
-
-    private func isChecked(_ item: BaseItem) -> Bool {
-        guard let checkField else { return false }
-        return ViewEngine.value(of: item, field: checkField)?.boolValue == true
-    }
-
-    /// Unchecked first, then checked unless the view hides them.
-    private func ordered(_ items: [BaseItem]) -> [BaseItem] {
-        let open = items.filter { !isChecked($0) }
-        return view.hideChecked == true ? open : open + items.filter(isChecked)
-    }
-
-    var body: some View {
-        let ordered = ordered(items)
-        List {
-            if let groupBy = view.groupBy {
-                ForEach(model.groups(of: node, view: view, by: groupBy, includeEmptyOptions: false)) { group in
-                    let shown = self.ordered(group.items)
-                    if !shown.isEmpty {
-                        Section {
-                            rows(shown)
-                        } header: {
-                            GroupHeader(value: group.value, field: ViewEngine.field(groupBy, in: config), count: shown.count)
-                        }
-                    }
-                }
-            } else {
-                rows(ordered)
-            }
-            // Every item checked and hidden. A base without notes shows
-            // the empty state instead (see BaseViewContent).
-            if ordered.isEmpty, !items.isEmpty {
-                Text(verbatim: String(localized: "All done."))
-                    .font(Theme.body)
-                    .foregroundStyle(Theme.secondaryText)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .contentMargins(.vertical, 6, for: .scrollContent)
-    }
-
-    private func rows(_ items: [BaseItem]) -> some View {
-        let fields = ShownFields.fields(for: view, config: config)
-        return ForEach(items) { item in
-            row(item, fields: fields)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 0, leading: Theme.margin, bottom: 0, trailing: Theme.margin))
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    ItemActionButtons(item: item, isSwipe: true)
-                }
-        }
-    }
-
-    private func row(_ item: BaseItem, fields: [FieldDefinition]) -> some View {
-        let checked = isChecked(item)
-        return HStack(spacing: 12) {
-            if let checkField {
-                Button {
-                    Task { await model.setValue(.bool(!checked), field: checkField, for: item) }
-                } label: {
-                    if checked {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.title3)
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(Theme.onAccent, Theme.accent)
-                            .contentTransition(.symbolEffect(.replace))
-                    } else {
-                        Image(systemName: "circle")
-                            .font(.title3)
-                            .foregroundStyle(Theme.tertiaryText)
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                }
-                .buttonStyle(.plain)
-                .disabled(!item.takesValues)
-                .accessibilityLabel(Text(verbatim: checked ? String(localized: "Uncheck") : String(localized: "Check")))
-            }
-
-            Button {
-                router.open(.note(item.id))
-            } label: {
-                HStack(spacing: 10) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(item.title)
-                            .font(.callout)
-                            .strikethrough(checked)
-                            .foregroundStyle(checked ? Theme.secondaryText : Color.primary)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        // A note locked on its own carries its padlock, as
-                        // in the Table and on cards.
-                        if item.isLocked { KindMark(item: item) }
-                    }
-                    Spacer(minLength: 0)
-                    let present = CardFields.present(item, fields, showsUnsetCheckboxes: true)
-                    if !present.isEmpty {
-                        CardFields(item: item, fields: present, style: .compact, singleLine: true)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(minHeight: Theme.buttonSize)
     }
 }

@@ -16,14 +16,16 @@ extension MobileModel {
         guard let store else { return [] }
         return (router?.path ?? []).compactMap { route in
             switch route {
+            case .recent: return nil
             case .base(let id):
                 guard let base = node(id: id), base.kind == .base else { return nil }
                 return MentionPicker.Option(base)
             case .note(let path):
                 let url = store.url(forRelativePath: movedPath(path))
                 let path = store.relativePath(of: url)
+                let baseID = (path as NSString).deletingLastPathComponent
                 guard let kind = ItemKind(fileExtension: url.pathExtension), kind != .locked,
-                      node(id: (path as NSString).deletingLastPathComponent)?.kind == .base else { return nil }
+                      baseID.isEmpty || node(id: baseID)?.kind == .base else { return nil }
                 return MentionPicker.Option(
                     mention: ChatMention(id: path, name: store.title(of: url), isBase: false), icon: .symbol(kind.symbol))
             }
@@ -57,7 +59,7 @@ extension MobileModel {
     /// bar: opened again, it is about that note.
     private func openFromChat(_ path: String) {
         showsChat = false
-        if router?.path.last != .note(path) { router?.open(.note(path)) }
+        if router?.path.last == .note(path) { tab = .home } else { open(.note(path)) }
     }
 
     /// Deletes a chat, a new one in its place where it showed; Undo puts it
@@ -89,14 +91,19 @@ extension MobileModel {
     func pathMoved(from old: String, to new: String) {
         guard old != new else { return }
         moves.append((old, new))
+        // While the old name can't be another note's yet.
+        updatePages()
         ChatShortcuts.shared.remapPaths { Self.path($0, movedFrom: old, to: new) }
     }
 
     /// Where a note a screen was opened on is now.
-    private func movedPath(_ path: String) -> String {
+    func movedPath(_ path: String) -> String {
         guard !moves.isEmpty, let store,
               !FileManager.default.fileExists(atPath: store.url(forRelativePath: path).path) else { return path }
-        return moves.reduce(path) { Self.path($0, movedFrom: $1.old, to: $1.new) }
+        // A name can have been taken again since: the last note to leave it
+        // is the one meant.
+        return moves[(moves.lastIndex { $0.old == path } ?? 0)...]
+            .reduce(path) { Self.path($0, movedFrom: $1.old, to: $1.new) }
     }
 
     private static func path(_ path: String, movedFrom old: String, to new: String) -> String {
@@ -108,6 +115,6 @@ extension MobileModel {
 extension BaseIcon {
     /// A base the chat can name, never a locked one.
     init(base: SidebarNode, size: CGFloat) {
-        self.init(color: BaseColor(name: base.config?.color).color, icon: base.config?.icon, size: size)
+        self.init(icon: base.config?.icon, size: size)
     }
 }

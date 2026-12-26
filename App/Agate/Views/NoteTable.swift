@@ -29,6 +29,7 @@ class NoteTable: NSTableView {
         scrollView.documentView = self
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
+        scrollView.quietScrollers()
         scrollView.backgroundColor = background
         scrollView.drawsBackground = background != .clear
         scrollView.contentView.postsBoundsChangedNotifications = true

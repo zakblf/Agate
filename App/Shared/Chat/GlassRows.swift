@@ -14,6 +14,9 @@ enum GlassRows {
     static let searchHeight: CGFloat = 36
     static let buttonSize: CGFloat = 26
     static let font = Theme.body
+    static let chosen = Theme.pressed
+    /// Under the pointer, beside what is chosen: lighter than it.
+    static let hover = Theme.hover
     #else
     static let width: CGFloat = 270
     static let searchWidth: CGFloat = 370
@@ -24,11 +27,11 @@ enum GlassRows {
     static let searchHeight: CGFloat = 44
     static let buttonSize: CGFloat = 36
     static let font = Theme.chat
+    static let chosen = Theme.fill
+    static let hover = Theme.fill.opacity(0.6)
     #endif
     /// Around the search's capsule.
     static let searchRadius = searchHeight / 2 + padding
-    /// Under the pointer, beside what is chosen: lighter than it.
-    static var hover: Color { Theme.fill.opacity(0.6) }
 }
 
 /// The look of every menu of glass, the chat's lists as what Settings › AI
@@ -42,7 +45,7 @@ extension View {
             .padding(.leading, 10)
             .padding(.trailing, endsWithButton ? 5 : 10)
             .frame(height: GlassRows.rowHeight)
-            .background(isLit ? Theme.fill : isHovered ? GlassRows.hover : .clear, in: .rect(cornerRadius: GlassRows.radius - GlassRows.padding, style: .continuous))
+            .background(isLit ? GlassRows.chosen : isHovered ? GlassRows.hover : .clear, in: .rect(cornerRadius: GlassRows.radius - GlassRows.padding, style: .continuous))
             .contentShape(.rect)
     }
 

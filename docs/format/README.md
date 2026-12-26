@@ -10,7 +10,7 @@ Agate keeps everything in plain files, in a folder you own: notes are Markdown, 
 | --- | --- |
 | [The vault](vault.md) | The folder, its bases and categories, `.agate/vault.json` |
 | [Notes](notes.md) | Note files, their properties (frontmatter), tags, links, images |
-| [Bases](bases.md) | A base's folder and its `base.json`: icon, color, templates, PDFs and images |
+| [Bases](bases.md) | A base's folder and its `base.json`: icon, templates, PDFs and images |
 | [Fields](fields.md) | The ten field types and the shape of their values |
 | [Views](views.md) | List, Cards, Table, and the board and checklist they become; sorts, filters, groups |
 | [Locked notes and bases](locking.md) | What encryption writes to disk, and what never to touch |
@@ -31,11 +31,12 @@ My Vault/
 │   ├── Lease.pdf           a PDF or an image is an item too
 │   └── .assets/
 │       └── dune.jpg        images shown in the base's notes
-└── Journal.lockedbase/     a locked base: encrypted, never edit
+├── Journal.lockedbase/     a locked base: encrypted, never edit
+└── Idea.md                 a note in no base yet
 ```
 
 - A **base** is a folder at the top of the vault that holds a `base.json`. A folder without one is not shown.
-- A **note** is a `.md` file directly inside a base. Its title is its file name. Its values are in a YAML frontmatter block at the top, each under the id of the base's field.
+- A **note** is a `.md` file directly inside a base, or at the top of the vault for one in no base yet. Its title is its file name. Its values are in a YAML frontmatter block at the top, each under the id of the base's field.
 - A base is **flat**: files in its subfolders are not part of it, except images in `.assets/`.
 - `base.json` says which **fields** a base has and how its **views** show its notes. Notes can hold other values too; the base's fields are the ones the views show and edit.
 - Anything **locked** (`.locked`, `.lockedbase`, a `agate-locked` block) is encrypted: read around it, never change it.

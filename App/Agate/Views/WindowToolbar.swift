@@ -6,8 +6,8 @@ import VaultKit
 /// The toolbar of a main window, the same whatever it shows: the sidebar's
 /// button, the vault switcher, then the window's tabs, Back and Forward
 /// at the start of their bar; on the right, the open base's views, one click each,
-/// then Options, whose panel lists the views and sets the open one and its
-/// base, at the end of the views' bar; New Note in a bar of its own; then
+/// then Options, whose bubble sets what the window shows, at the end of the
+/// views' bar; New Note in a bar of its own; then
 /// Search. Locking and unlocking
 /// everything is in the vault switcher's menu.
 ///
@@ -15,8 +15,8 @@ import VaultKit
 /// width is given by constraints before it moves any item into the
 /// overflow menu, which SwiftUI's toolbar items cannot ask for. The tabs
 /// narrow first, then the views; nothing else goes into it. Each item
-/// follows the window itself and is only disabled on Home, so a click on a
-/// base or a view redraws the items that change and lays nothing out again.
+/// follows the window itself, so a click on a base or a view redraws the
+/// items that change and lays nothing out again.
 @MainActor
 final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuDelegate {
     private static let sidebar = NSToolbarItem.Identifier("Agate.sidebar")
@@ -59,14 +59,12 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     /// Offers web images when the view's covers are on the web.
     private var webImages: NSToolbarItem?
     private weak var viewsBar: ViewsToolbarView?
-    /// The views' menu, while it shows.
-    private var viewsPopover: MenuPanel?
     private weak var optionsButton: OptionsButton?
-    /// The Options panel, while it shows.
-    private var optionsPopover: MenuPanel?
-    /// When the panel last closed: the click on the button that closes
-    /// it must not open it again.
-    private var optionsClosedAt = Date.distantPast
+    /// The bubble of Options, while it shows.
+    private var optionsPopover: NSPopover?
+    /// The press on the button that closed the bubble: its end must not
+    /// open it again.
+    private var optionsClosingPress: Int?
 
     init(window windowModel: WindowModel) {
         self.windowModel = windowModel
@@ -103,11 +101,9 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         }
         followVault()
         followNavigation()
-        followHome()
         followNewNote()
         followOptions()
         followViews()
-        followRenaming()
         followWebImages()
         followChat()
     }
@@ -121,7 +117,6 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             self.keyObserver = nil
         }
         optionsPopover?.close()
-        viewsPopover?.close()
         if let window, window.toolbar === toolbar { window.toolbar = nil }
     }
 
@@ -265,12 +260,13 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             item.visibilityPriority = .high
             optionsButton = button
             options = item
-            followHome()
             showVaultItems(model.isVaultOpen)
             return item
         case Self.newNote:
-            // A click makes a note from the default template; the menu,
-            // shown once the base has other templates, offers them.
+            // A click makes a note from the default template, on Home in the
+            // base shown last; held, its menu offers the base's other
+            // templates, the other bases, and what else can be made. No
+            // arrow for it.
             let item = NSMenuToolbarItem(itemIdentifier: identifier)
             item.image = Self.symbol("square.and.pencil", String(localized: "New Note"))
             item.label = String(localized: "New Note")
@@ -280,12 +276,13 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             item.target = self
             item.action = #selector(createNote)
             item.visibilityPriority = .high
+            item.showsIndicator = false
             let menu = NSMenu()
             menu.delegate = self
             item.menu = menu
             newNote = item
             followNewNote()
-            followHome()
+            showVaultItems(model.isVaultOpen)
             return item
         case Self.search:
             let item = button(identifier, symbol: "magnifyingglass", label: String(localized: "Search"), help: String(localized: "Search notes and commands (⌘K)"), action: #selector(showSearch))
@@ -342,23 +339,65 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     }
 
     @objc private func createNote() {
-        model.createNote(in: windowModel.selectedBase)
+        model.createNote(in: model.newNoteBase)
     }
 
     @objc private func createNoteFromTemplate(_ sender: NSMenuItem) {
-        model.createNote(in: windowModel.selectedBase, templateID: sender.representedObject as? String)
+        model.createNote(in: model.newNoteBase, templateID: sender.representedObject as? String)
     }
 
-    /// New Note's menu: one line for each template of the open base.
+    @objc private func createNoteInBase(_ sender: NSMenuItem) {
+        guard let base = (sender.representedObject as? String).flatMap(model.base(id:)) else { return }
+        model.createNote(in: base)
+    }
+
+    @objc private func createBase() {
+        windowModel.sheet = .name(.newBase(in: nil))
+    }
+
+    @objc private func createCollection() {
+        windowModel.sheet = .name(.newCategory)
+    }
+
+    /// New Note's menu: the base it writes to, with that base's templates
+    /// when it has several, the other bases, the favorites first, then New
+    /// Base and New Collection.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        for template in windowModel.selectedBase?.config?.templates ?? [] {
-            let item = NSMenuItem(title: template.name, action: #selector(createNoteFromTemplate(_:)), keyEquivalent: "")
+        func add(_ title: String, _ image: NSImage?, _ action: Selector?, _ value: String? = nil, to menu: NSMenu) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
-            item.representedObject = template.id
-            item.image = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
+            item.representedObject = value
+            item.image = image
             menu.addItem(item)
+            return item
         }
+        func symbol(_ name: String) -> NSImage? { NSImage(systemSymbolName: name, accessibilityDescription: nil) }
+        if let base = model.newNoteBase {
+            _ = add(String(localized: "New Note in \(base.name)"), symbol("square.and.pencil"), #selector(createNote), to: menu)
+            let templates = base.config?.templates ?? []
+            if templates.count > 1 {
+                for template in templates {
+                    _ = add(template.name, symbol("doc.text"), #selector(createNoteFromTemplate(_:)), template.id, to: menu)
+                }
+            }
+            let others = model.openBases.filter { $0.id != base.id }
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            if !others.isEmpty {
+                let bases = NSMenu()
+                let favorites = others.filter(model.isFavorite)
+                for group in [favorites, others.filter { !model.isFavorite($0) }] where !group.isEmpty {
+                    if !bases.items.isEmpty { bases.addItem(.separator()) }
+                    for other in group {
+                        _ = add(other.name, MenuIcon.base(other), #selector(createNoteInBase(_:)), other.id, to: bases)
+                    }
+                }
+                add(String(localized: "New Note In…"), symbol("square.stack"), nil, to: menu).submenu = bases
+            }
+            menu.addItem(.separator())
+        }
+        _ = add(String(localized: "New Base…"), symbol("square.stack"), #selector(createBase), to: menu)
+        _ = add(String(localized: "New Collection…"), symbol("rectangle.stack.badge.plus"), #selector(createCollection), to: menu)
     }
 
     @objc private func saveViewSort() {
@@ -398,10 +437,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     }
 
     @objc private func toggleOptions() {
-        viewsPopover?.close()
+        let press = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp ? $0.eventNumber : nil }
+        defer { optionsClosingPress = nil }
         if optionsPopover != nil {
             windowModel.optionsPath = []
-        } else if Date().timeIntervalSince(optionsClosedAt) > 0.3 {
+        } else if press == nil || press != optionsClosingPress {
             windowModel.optionsPath = [.root]
         }
     }
@@ -422,10 +462,10 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     }
 
     private func showVaultItems(_ isOpen: Bool) {
-        for item in [sidebarItem, vaultItem, tabsItem, options, searchItem].compactMap(\.self) where item.isHidden == isOpen {
+        for item in [sidebarItem, vaultItem, tabsItem, options, newNote, searchItem].compactMap(\.self) where item.isHidden == isOpen {
             item.isHidden = !isOpen
         }
-        // The Options panel closes with the vault it was for.
+        // Options close with the vault they were for.
         if !isOpen, !windowModel.optionsPath.isEmpty { windowModel.optionsPath = [] }
         // With a vault open, Back and Forward are in the tabs' bar.
         if let navigationItem, navigationItem.isHidden != isOpen { navigationItem.isHidden = isOpen }
@@ -445,31 +485,6 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         tabsView?.forward.isEnabled = forward
     }
 
-    /// Home shows Options, for its own settings, and Search: New Note
-    /// acts on a base.
-    private func followHome() {
-        let isHome = withObservationTracking {
-            windowModel.selectedBaseID == nil
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in self?.followHome() }
-        }
-        showHome(isHome)
-    }
-
-    private func showHome(_ isHome: Bool) {
-        for item in [newNote].compactMap(\.self) where item.isHidden != isHome {
-            item.isHidden = isHome
-        }
-        // Hide one of the two spaces around New Note so Home keeps the same
-        // single gap between Options and Search as on a base.
-        if let newNote, let index = toolbar.items.firstIndex(of: newNote), index > 0 {
-            let space = toolbar.items[index - 1]
-            if space.itemIdentifier == .space, space.isHidden != isHome {
-                space.isHidden = isHome
-            }
-        }
-    }
-
     /// Shows the window's place at once, before the tasks that follow it
     /// run: the window shows first, and its items would change as it
     /// shows.
@@ -477,13 +492,14 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         tabsView?.bar.update()
         viewsBar?.update()
         showViews(isViewsShown)
-        showHome(windowModel.selectedBaseID == nil)
     }
 
-    /// The views show on a base, hidden on Home.
+    /// The views show on a base, the kinds of notes on Recent, and on Home
+    /// the collections, if there are any.
     private var isViewsShown: Bool {
-        // On Home, the kinds of notes the wall shows.
-        if windowModel.selectedBaseID == nil { return model.isVaultOpen }
+        if windowModel.selectedBaseID == nil {
+            return model.isVaultOpen && (windowModel.isRecentOpen || model.homeFilters.count > 1)
+        }
         return windowModel.showsViews && !windowModel.viewNames.isEmpty
     }
 
@@ -501,7 +517,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     private func followWebImages() {
         let isShown = withObservationTracking {
             guard WebImagesOffer.shared.isOpen, windowModel.selectedBaseID != nil,
-                  let base = windowModel.pageBase, let field = windowModel.currentView?.cover
+                  let base = windowModel.pageBase, let view = windowModel.currentView, let field = view.coverField(in: base.config)
             else { return false }
             return windowModel.items.prefix(24).contains { item in
                 CoverSource.url(for: item, field: field, base: base, model: model).map { !$0.isFileURL } ?? false
@@ -532,43 +548,6 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
 
     private func showViews(_ isShown: Bool) {
         if let views, views.isHidden == isShown { views.isHidden = !isShown }
-        if !isShown { viewsPopover?.close() }
-    }
-
-    /// A view just added, or picked for Rename, has its name typed in the
-    /// views' menu, under the views, unless Options › Views shows them.
-    private func followRenaming() {
-        let id = withObservationTracking {
-            windowModel.renamingViewID
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in self?.followRenaming() }
-        }
-        if id != nil, viewsPopover == nil, windowModel.optionsPath.last != .views { showViews(tries: 10) }
-    }
-
-    /// The views' menu under the views, once they are in the window.
-    private func showViews(tries: Int = 0) {
-        guard viewsPopover == nil else { return }
-        guard let button = viewsBar, button.window != nil, views?.isHidden == false else {
-            if tries > 0 {
-                Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .milliseconds(50))
-                    self?.showViews(tries: tries - 1)
-                }
-            }
-            return
-        }
-        let closer = PanelCloser()
-        let panel = MenuPanel(ViewsPanel { closer.close() }
-            .padding(.vertical, 5)
-            .environment(model).environment(windowModel)
-            // macOS rings the focused control in its nearest orange, not the
-            // accent: the panel's rows show the focus with their gray instead.
-            .focusEffectDisabled())
-        closer.panel = panel
-        panel.didClose = { [weak self] in self?.viewsDidClose() }
-        viewsPopover = panel
-        panel.show(below: button)
     }
 
     /// The chat's button, with a vault open and AI on.
@@ -582,43 +561,33 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     }
 
     private func followNewNote() {
-        let (isOn, templates) = withObservationTracking {
-            (windowModel.canCreateNote, windowModel.selectedBase?.config?.templates.count ?? 0)
+        let isOn = withObservationTracking {
+            windowModel.canCreateNote
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.followNewNote() }
         }
         newNote?.isEnabled = isOn
-        if let item = newNote as? NSMenuToolbarItem, item.showsIndicator != (templates > 1) {
-            item.showsIndicator = templates > 1
-        }
     }
 
-    /// The Options panel, under its button, at the page the window keeps.
+    /// The bubble of Options, under its button, at the page the window keeps.
     private func followOptions() {
         let isOpen = withObservationTracking {
             !windowModel.optionsPath.isEmpty
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.followOptions() }
         }
-        // A view's pages show in the views' menu, opened for them.
-        if isOpen, windowModel.optionsInViews {
-            if viewsPopover == nil { showViews(tries: 10) }
-            return
-        }
-        if isOpen, optionsPopover == nil {
-            windowModel.optionsInViews = false
+        if isOpen {
             showOptions(tries: 10)
-        } else if !isOpen, let popover = optionsPopover {
-            optionsPopover = nil
-            popover.close()
+        } else {
+            optionsPopover?.close()
         }
     }
 
-    /// Shows the panel once its button is in the window: a menu item can
-    /// open it as it opens a base from Home, where the button is hidden.
+    /// Shows the bubble once its button is in the window: a menu item can
+    /// open it as it opens a vault or a window, before the button is there.
     private func showOptions(tries: Int) {
         guard !windowModel.optionsPath.isEmpty, optionsPopover == nil else { return }
-        guard let button = optionsButton, button.window != nil, options?.isHidden == false else {
+        guard let button = optionsButton, let window = button.window, options?.isHidden == false else {
             if tries > 0 {
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(for: .milliseconds(50))
@@ -629,57 +598,34 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             }
             return
         }
-        // No taller than the room under the button, in the window.
-        var room = CGFloat.greatestFiniteMagnitude
-        if let window = button.window {
-            let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
-            let bottom = max(window.frame.minY, window.screen?.visibleFrame.minY ?? window.frame.minY)
-            room = max(200, frame.minY - bottom - Self.panelMargin)
-        }
-        let panel = MenuPanel(BoundedPanel(maxHeight: room).environment(model).environment(windowModel))
-        panel.didClose = { [weak self] in self?.optionsDidClose() }
-        optionsPopover = panel
-        panel.show(below: button)
-        unfocus(panel)
+        // No taller than the room under the button, on the screen.
+        let bottom = window.screen?.visibleFrame.minY ?? window.frame.minY
+        let top = window.convertToScreen(button.convert(button.bounds, to: nil)).minY
+        let room = max(240, top - bottom - Self.optionsMargin)
+        let content = OptionsController(model: model, window: windowModel, room: room)
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = content
+        popover.delegate = self
+        optionsPopover = popover
+        // Under the button, whose own top is up or down as it is flipped.
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: button.isFlipped ? .maxY : .minY)
+        // Nothing to type in takes the focus as the bubble opens, but the
+        // icons' search, meant to be typed in at once.
+        if windowModel.optionsPath.last != .icon { content.view.window?.makeFirstResponder(nil) }
     }
 
-    /// The panel opens with nothing to type in focused: AppKit would put
-    /// the view's name field in edit mode. The icon page's search is meant
-    /// to be typed in at once.
-    private func unfocus(_ panel: MenuPanel) {
-        guard windowModel.optionsPath.last != .icon else { return }
-        let unfocus: @MainActor @Sendable () -> Void = { [weak panel] in
-            if let panel, panel.firstResponder is NSText { panel.makeFirstResponder(nil) }
-        }
-        unfocus()
-        // SwiftUI can hand the field the focus once the panel is shown.
-        DispatchQueue.main.async(execute: unfocus)
-    }
+    /// What the bubble leaves under it and takes for its title.
+    private static let optionsMargin: CGFloat = 70
 
-    /// The margin kept under the panel, above the screen's bottom.
-    private static let panelMargin: CGFloat = 24
-
-    private func viewsDidClose() {
-        viewsPopover = nil
-        if windowModel.optionsInViews {
-            windowModel.optionsInViews = false
-            if !windowModel.optionsPath.isEmpty { windowModel.optionsPath = [] }
-        }
-    }
-
-    private func optionsDidClose() {
+    /// As it starts to close, so a click on the button opens a new one
+    /// without waiting for the last to be gone.
+    func popoverWillClose(_ notification: Notification) {
+        guard notification.object as? NSPopover === optionsPopover else { return }
         optionsPopover = nil
-        optionsClosedAt = Date()
+        optionsClosingPress = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? $0.eventNumber : nil }
         if !windowModel.optionsPath.isEmpty { windowModel.optionsPath = [] }
     }
-}
-
-/// Lets the views' menu close itself, once a view is picked: the panel
-/// is made after what it shows.
-@MainActor
-private final class PanelCloser {
-    weak var panel: MenuPanel?
-    func close() { panel?.close() }
 }
 
 /// A toolbar button that follows the window itself and is disabled on
@@ -830,29 +776,5 @@ private final class HoverTextButton: NSButton {
     private func restyle() {
         let fill = isHovered ? effectiveAppearance.resolved(CellDrawing.hover) : .clear
         capsule.backgroundColor = fill.cgColor
-    }
-}
-
-/// The Options panel, scrolling once taller than `maxHeight`.
-private struct BoundedPanel: View {
-    let maxHeight: CGFloat
-
-    var body: some View {
-        // No scroll view unless the page is taller than the room: macOS
-        // 26's scroll view keeps a band along its top, for its edge's blur,
-        // that took the clicks on the page's first lines.
-        ViewThatFits(in: .vertical) {
-            OptionsInspector()
-            ScrollView(.vertical) {
-                OptionsInspector()
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollEdgeEffectHidden(true, for: .all)
-        }
-        .frame(maxHeight: maxHeight)
-        .fixedSize(horizontal: true, vertical: true)
-        // macOS rings the focused control in its nearest orange, not the
-        // accent: the panel's rows show the focus with their gray instead.
-        .focusEffectDisabled()
     }
 }

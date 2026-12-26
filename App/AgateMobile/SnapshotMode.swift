@@ -21,12 +21,13 @@ enum ScriptedRun {
 /// screenshot`, then launches the app again for the next one. Light or
 /// dark is the simulator's own setting.
 ///
-/// The screens: `home`, `bases`, `search`, Reads as a `list`, `table`,
+/// The screens: `home`, `recent`, `tabs` (four of them), `search`, Reads as a `list`, `table`,
 /// `cards` or `kanban`, Reminders as a `checklist` or a
 /// `table-checkboxes`, `empty` (Cryptocurrency, once the script has
 /// emptied its folder), `note` (Dune), `note-edit` (Dune, its last line
 /// written in, the keyboard up), `note-checkbox` (a reminder),
-/// `options` and `options-fields` over Reads, `settings`, `icon` (Reads'
+/// the pages of Options over Reads, as `options-fields` or `options-sort`
+/// (their menus open under a finger only), `settings`, `icon` (Reads'
 /// icon), `lock`, `import` (an import's report), `conflict` (the banner),
 /// `welcome`, and the chat over Reads: `chat` (empty), `chat-none` (no
 /// model), `chat-answer`, `chat-mention`, `chat-shortcuts`, `chat-models`,
@@ -46,8 +47,8 @@ enum SnapshotMode {
     /// Whether AI is on, in a scripted run.
     private static let hasAI = ProcessInfo.processInfo.environment["AGATE_AI"] != "off"
 
-    /// Where a screen is: its tab, what the Bases tab shows on top of its
-    /// list, the base's view, and the page of Options open over it.
+    /// Where a screen is: its tab, what is open over Home, the base's view,
+    /// and the pages of Options open over it.
     private struct Scene {
         var tab: AppTab = .home
         var path: [Route] = []
@@ -57,32 +58,46 @@ enum SnapshotMode {
 
     private static let current: Scene? = screen.map(scene(named:))
 
+    /// The pages of Options each screen opens, the last one shown.
+    private static let optionsPages: [String: [OptionsPage]] = [
+        "options": [.base],
+        "options-views": [.base, .views],
+        "options-view": [.base, .view("cards")],
+        "options-fields": [.fields],
+        "options-sort": [.sort],
+        "options-sortrule": [.sort, .sortRule(0)],
+        "options-filter": [.filter],
+        "options-basefields": [.baseFields],
+        "options-field": [.baseFields, .field("status")],
+        "options-type": [.baseFields, .field("status"), .fieldType("status")],
+        "options-templates": [.templates],
+        "options-icon": [.viewIcon],
+    ]
+
     private static func scene(named name: String) -> Scene {
         switch name {
-        case "bases", "rename":
-            Scene(tab: .bases)
+        case "recent", "options-recent":
+            Scene(path: [.recent])
         case "search":
             Scene(tab: .search)
         case "list", "table", "cards", "kanban":
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: name))
+            Scene(path: [.base("Reads")], view: (base: "Reads", id: name))
         case "checklist":
-            Scene(tab: .bases, path: [.base("Reminders")], view: (base: "Reminders", id: "checklist"))
+            Scene(path: [.base("Reminders")], view: (base: "Reminders", id: "checklist"))
         case "table-checkboxes":
             // The view is added by `run`, the first time.
-            Scene(tab: .bases, path: [.base("Reminders")], view: (base: "Reminders", id: "table"))
+            Scene(path: [.base("Reminders")], view: (base: "Reminders", id: "table"))
         case "empty":
-            Scene(tab: .bases, path: [.base("Cryptocurrency")], view: (base: "Cryptocurrency", id: "list"))
+            Scene(path: [.base("Cryptocurrency")], view: (base: "Cryptocurrency", id: "list"))
         case "note", "note-edit":
-            Scene(tab: .bases, path: [.base("Reads"), .note("Reads/Dune.md")])
+            Scene(path: [.base("Reads"), .note("Reads/Dune.md")])
         case "note-checkbox":
-            Scene(tab: .bases, path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
-        case "options":
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [])
+            Scene(path: [.base("Reminders"), .note("Reminders/Pay the electricity bill.md")])
+        case let name where optionsPages[name] != nil:
+            Scene(path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: optionsPages[name])
         case let name where name.hasPrefix("chat") || name == "settings-ai":
-            // Its panel, about what Bases shows.
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "table"))
-        case "options-fields":
-            Scene(tab: .bases, path: [.base("Reads")], view: (base: "Reads", id: "cards"), options: [.fields])
+            // Its panel, about the base open.
+            Scene(path: [.base("Reads")], view: (base: "Reads", id: "table"))
         default:
             // Home, and what opens over it.
             Scene()
@@ -91,12 +106,8 @@ enum SnapshotMode {
 
     /// The tab the app opens on.
     static var tab: AppTab { current?.tab ?? .home }
-    /// The screens the Bases tab opens with on top of its list.
-    static var basesPath: [Route] { current?.path ?? [] }
-    /// Whether a base's screen opens with its Options.
-    static var opensOptions: Bool { current?.options != nil }
-    /// The pages of Options open at first, past its first.
-    static var optionsPath: [OptionsPage] { current?.options ?? [] }
+    /// The screens open over Home.
+    static var path: [Route] { current?.path ?? [] }
 
     /// Opens the demo vault and what the screen needs on top of the tabs.
     @MainActor
@@ -117,13 +128,27 @@ enum SnapshotMode {
         if let view = current?.view, let node = model.node(id: view.base) {
             model.selectView(view.id, in: node)
         }
+        if let pages = current?.options, let first = pages.first {
+            model.options.open("Reads", at: first, then: Array(pages.dropFirst()))
+        }
         switch screen {
+        case "options-home":
+            model.options.open(.home)
+        case "options-recent":
+            model.options.open(.recent)
+        case "tabs":
+            for route in [Route.base("Reads"), .note("Reads/Dune.md"), .note("Reminders/Pay the electricity bill.md")] {
+                try? await Task.sleep(for: .seconds(1.5))
+                model.openInNewTab(route)
+            }
+            try? await Task.sleep(for: .seconds(1.5))
+            model.showTabs()
         case "settings":
             model.showsSettings = true
         case "icon":
             model.basePrompt = .icon("Reads")
         case "rename":
-            // The Bases tab, its capsule over it.
+            // Home, its capsule over it.
             model.basePrompt = .rename("Reads")
         case "lock":
             model.isAppLocked = true

@@ -13,7 +13,6 @@ A base `Reads` with an author, a status, a rating and a cover, shown as a list, 
 {
   "version": 1,
   "icon": "📚",
-  "color": "green",
   "fields": [
     { "id": "author", "name": "Author", "type": "text" },
     { "id": "status", "name": "Status", "type": "select", "options": ["To read", "Reading", "Done"] },
@@ -73,7 +72,6 @@ A `Tasks` base shown as a checklist of what's left, and as a board by priority.
 {
   "version": 1,
   "icon": "checklist",
-  "color": "orange",
   "fields": [
     { "id": "done", "name": "Done", "type": "checkbox" },
     { "id": "priority", "name": "Priority", "type": "select", "options": ["High", "Normal", "Low"] },

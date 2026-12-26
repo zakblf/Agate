@@ -1,13 +1,11 @@
-import AppKit
 import SwiftUI
 import VaultKit
 
-// MARK: Template
+// MARK: Templates
 
-/// What each new note of the base starts with: a value for each field,
-/// then the text. Saved as it changes, as note text with its frontmatter.
-/// A base's templates, the default one first with a star, each with the
-/// start of its text. A click opens one on its own page.
+/// A base's templates, what a new note of it can start from: the default
+/// one first with a star, each with the start of its text. A click opens
+/// one on its own page.
 struct TemplatesPage: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -15,26 +13,29 @@ struct TemplatesPage: View {
 
     var body: some View {
         let templates = base.config?.templates ?? []
-        VStack(alignment: .leading, spacing: 0) {
-            PanelHint(text: templates.isEmpty
-                ? String(localized: "New notes in \(base.name) start empty. A template gives them properties and text to start from.")
-                : String(localized: "New Note starts from the starred template. Its menu offers the others."))
-                .padding(.top, 4)
-                .padding(.bottom, 6)
-            ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
-                TemplateRow(template: template, isDefault: index == 0) {
-                    window.optionsPath.append(.templateEditor(template.id))
-                }
-                .contextMenu {
-                    if index > 0 {
-                        Button("Use by Default") { model.makeDefaultTemplate(template.id, in: base) }
+        OptionsForm {
+            if !templates.isEmpty {
+                OptionsSection {
+                    ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
+                        TemplateRow(template: template, isDefault: index == 0)
+                            .contextMenu {
+                                if index > 0 {
+                                    Button("Use by Default", systemImage: "star") { model.makeDefaultTemplate(template.id, in: base) }
+                                }
+                                Button("Delete Template", systemImage: "trash", role: .destructive) {
+                                    model.deleteTemplate(template.id, in: base)
+                                }
+                            }
                     }
-                    Button("Delete Template", role: .destructive) { model.deleteTemplate(template.id, in: base) }
                 }
             }
-            PanelRow(title: String(localized: "New Template"), symbol: "plus") {
-                let id = model.addTemplate(to: base)
-                window.optionsPath.append(.templateEditor(id))
+            OptionsSection(hint: templates.isEmpty
+                ? String(localized: "New notes in \(base.name) start empty. A template gives them properties and text to start from.")
+                : String(localized: "New Note starts from the starred template. Its menu offers the others.")
+            ) {
+                ActionLine(String(localized: "New Template"), symbol: "plus") {
+                    window.optionsPath.append(.templateEditor(model.addTemplate(to: base)))
+                }
             }
         }
     }
@@ -42,39 +43,42 @@ struct TemplatesPage: View {
 
 /// A template's name, a star on the default one, and the start of what
 /// it holds.
-struct TemplateRow: View {
+private struct TemplateRow: View {
+    @Environment(WindowModel.self) private var window
     let template: NamedTemplate
     let isDefault: Bool
-    let open: () -> Void
 
     var body: some View {
-        Button(action: open) {
-            PanelLine(symbol: "doc.text") {
+        Button {
+            window.optionsPath.append(.templateEditor(template.id))
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "doc.text")
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
                         Text(template.name)
-                            .lineLimit(1)
                         if isDefault {
                             Image(systemName: "star.fill")
-                                .font(.system(size: 8, weight: .bold))
+                                .font(Theme.glyph)
                                 .foregroundStyle(Theme.star)
                                 .accessibilityLabel("Default")
                         }
                     }
                     Text(preview)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .foregroundStyle(Theme.secondaryText)
                 }
-                .padding(.vertical, 4)
+                .lineLimit(1)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(Theme.glyph)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.tertiaryText)
             }
+            .contentShape(.rect)
         }
-        .buttonStyle(PanelButtonStyle())
-        .help("Edit \(template.name)")
+        .buttonStyle(.plain)
     }
 
     /// The values it sets, then its first lines, on one line.
@@ -91,9 +95,10 @@ struct TemplateRow: View {
     }
 }
 
-/// One template, in lines as the rest of the panel: its name and what new
-/// notes are called, the value it gives each property, then its text,
-/// with the title, the day or the time to insert where the cursor is.
+/// One template: its name and what new notes are called, the value it
+/// gives each property, then its text, with the title, the day or the time
+/// to insert where the cursor is. Saved as it changes, as note text with
+/// its frontmatter.
 struct TemplateEditorPage: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
@@ -109,101 +114,84 @@ struct TemplateEditorPage: View {
 
     var body: some View {
         let fields = base.config?.fields ?? []
-        let isDefault = base.config?.templates.first?.id == id
-        VStack(alignment: .leading, spacing: 0) {
-            PanelSection(title: String(localized: "Template"))
-            PanelLine(symbol: "doc.text") {
-                Text("Name")
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                InlineTextField(text: template?.name ?? "", placeholder: String(localized: "Template Name"), alignment: .trailing) { name in
-                    model.renameTemplate(id, to: name, in: base)
-                }
-                .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 8)
-            PanelLine(symbol: "textformat") {
-                Text("Note Title")
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                InlineTextField(text: template?.title ?? "", placeholder: String(localized: "Untitled"), alignment: .trailing) { pattern in
-                    model.setTemplateTitle(id, to: pattern, in: base)
-                }
-                .foregroundStyle(.secondary)
-                Menu {
-                    Button("Date") { appendToTitle(NoteTemplate.dateToken) }
-                    Button("Time") { appendToTitle(NoteTemplate.timeToken) }
+        OptionsForm {
+            OptionsSection {
+                LabeledContent {
+                    InlineTextField(text: template?.name ?? "", placeholder: String(localized: "Template Name"), alignment: .trailing) { name in
+                        model.renameTemplate(id, to: name, in: base)
+                    }
                 } label: {
-                    Image(systemName: "plus.circle")
+                    Label("Name", systemImage: "doc.text")
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-                .help("Add the day or the time to the title")
+                LabeledContent {
+                    HStack(spacing: 6) {
+                        InlineTextField(text: template?.title ?? "", placeholder: String(localized: "Untitled"), alignment: .trailing) { pattern in
+                            model.setTemplateTitle(id, to: pattern, in: base)
+                        }
+                        insertMenu(String(localized: "Add the day or the time to the title")) {
+                            Button("Date") { appendToTitle(NoteTemplate.dateToken) }
+                            Button("Time") { appendToTitle(NoteTemplate.timeToken) }
+                        }
+                    }
+                } label: {
+                    Label("Note Title", systemImage: "textformat")
+                }
             }
-            .padding(.horizontal, 8)
             if !fields.isEmpty {
-                PanelSection(title: String(localized: "Properties"))
-                PanelScroll(isLong: fields.count > 8, height: 260) {
+                OptionsSection(title: String(localized: "Properties")) {
                     ForEach(fields) { field in
-                        PanelLine(symbol: field.symbol) {
-                            Text(field.name)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
+                        LabeledContent {
                             TemplateValue(field: field, value: Binding(
                                 get: { note.frontmatter[field.id] },
                                 set: { value in
                                     note.frontmatter[field.id] = value
                                     save()
                                 }))
+                        } label: {
+                            Label(field.name, systemImage: field.symbol)
                         }
-                        .padding(.horizontal, 8)
                     }
                 }
             }
-            HStack {
-                PanelSection(title: String(localized: "Text"))
-                Spacer()
-                Menu {
-                    Button("Title") { inserter.insert(NoteTemplate.titleToken) }
-                    Button("Date") { inserter.insert(NoteTemplate.dateToken) }
-                    Button("Time") { inserter.insert(NoteTemplate.timeToken) }
-                } label: {
-                    Label("Insert", systemImage: "plus")
-                        .font(.caption.weight(.semibold))
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-                .padding(.trailing, 10)
-                .padding(.top, 6)
-                .help("Insert the new note's title, day or time")
-            }
-            PlainTextEditor(text: $text, inserter: inserter)
-                .frame(height: 140)
-                .padding(2)
-                .background(Theme.fill, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
-                .padding(.horizontal, 8)
-            PanelDivider()
-            if !isDefault {
-                PanelRow(title: String(localized: "Use by Default"), symbol: "star") {
-                    model.makeDefaultTemplate(id, in: base)
+            OptionsSection(title: String(localized: "Text")) {
+                PlainTextEditor(text: $text, inserter: inserter)
+                    .frame(height: 140)
+                HStack {
+                    Text("Insert")
+                    Spacer()
+                    insertMenu(String(localized: "Insert the new note's title, day or time")) {
+                        Button("Title") { inserter.insert(NoteTemplate.titleToken) }
+                        Button("Date") { inserter.insert(NoteTemplate.dateToken) }
+                        Button("Time") { inserter.insert(NoteTemplate.timeToken) }
+                    }
                 }
             }
-            PanelRow(title: String(localized: "Delete Template"), isDestructive: true) {
-                saveTask?.cancel()
-                isLoaded = false
-                window.optionsPath = OptionsPage.template.path
-                model.deleteTemplate(id, in: base)
+            OptionsSection {
+                if base.config?.templates.first?.id != id {
+                    ActionLine(String(localized: "Use by Default"), symbol: "star") { model.makeDefaultTemplate(id, in: base) }
+                }
+                ActionLine(String(localized: "Delete Template"), symbol: "trash", isDestructive: true) {
+                    saveTask?.cancel()
+                    isLoaded = false
+                    window.optionsPath = OptionsPage.template.path
+                    model.deleteTemplate(id, in: base)
+                }
             }
         }
         .onAppear(perform: load)
         .onChange(of: text) { _, _ in scheduleSave() }
         .onDisappear(perform: save)
+    }
+
+    /// A small + with what it can insert.
+    private func insertMenu<Items: View>(_ help: String, @ViewBuilder items: () -> Items) -> some View {
+        Menu("Insert", systemImage: "plus.circle", content: items)
+            .labelStyle(.iconOnly)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(help)
     }
 
     private func appendToTitle(_ token: String) {
@@ -240,10 +228,10 @@ struct TemplateEditorPage: View {
     }
 }
 
-/// A property's value in a template, on the right of its line as the
-/// panel shows values: a menu for a choice, a switch for a box, a menu of
+/// A property's value in a template, on the right of its line: a menu for
+/// a choice, a switch for a box, a menu of
 /// stars, or text typed in place.
-struct TemplateValue: View {
+private struct TemplateValue: View {
     let field: FieldDefinition
     @Binding var value: PropertyValue?
 

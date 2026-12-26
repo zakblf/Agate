@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 /// A vault the Home switcher moves to, as the Mac's sidebar keeps them:
 /// a bookmark of the folder picked in the Files browser (the only one iOS
@@ -12,9 +13,13 @@ struct SavedVault: Codable, Hashable, Identifiable {
     var path: String
     /// The name given in Settings, in place of the folder's.
     var title: String?
+    /// The icon in its `vault.json` when it was last read, for the lists of
+    /// vaults, which show it while another vault is open.
+    var icon: String?
 
     var folderName: String { (path as NSString).lastPathComponent }
     var name: String { title ?? folderName }
+    var iconChoice: IconChoice { IconChoice(icon) ?? .vaultDefault }
 
     /// The picked folder, where its bookmark finds it now.
     func scope() -> URL? {

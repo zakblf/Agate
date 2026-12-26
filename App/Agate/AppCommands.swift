@@ -189,6 +189,8 @@ private struct GoCommands: View {
         Button("Home") { model.openHome(inNewTab: false) }
             .keyboardShortcut("h", modifiers: [.command, .shift])
             .disabled(!model.isVaultOpen)
+        Button("Recent") { model.openRecent() }
+            .disabled(!model.isVaultOpen)
         Divider()
         Button("Next Tab") { model.selectAdjacentTab(1) }
             .keyboardShortcut("]", modifiers: [.command, .shift])

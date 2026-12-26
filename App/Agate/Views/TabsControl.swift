@@ -3,7 +3,7 @@ import VaultKit
 
 /// The window's tabs on the left of the toolbar, as in Safari's compact
 /// layout: the toolbar draws the item as one Liquid Glass bar; inside it,
-/// the tab in front sits on a lighter capsule, the others are their icon
+/// the tab in front sits on a gray capsule, the others are their icon
 /// and title, separated by a thin line, lit under the pointer, where their
 /// ✕ shows. A click picks a tab, a drag moves it along the others, and the
 /// + at the end opens one. Back and Forward start the bar, as in Safari:
@@ -498,30 +498,30 @@ private final class TabView: NSView {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { updateCapsule() }
 
-    /// The tab in front on a capsule a little lighter than the bar, as a
-    /// segmented control's selection; another under the pointer on a
-    /// fainter one; a dragged tab lifted, with a shadow.
+    /// The tab in front on a capsule of light gray, as the open view; another
+    /// under the pointer on a fainter one; a dragged tab lifted, on white
+    /// with a shadow.
     private func updateCapsule() {
         let appearance = effectiveAppearance
         let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let fill: NSColor
-        if isActive || isLifted {
-            fill = isDark ? NSColor(white: 1, alpha: isPressed ? 0.2 : 0.15) : PageTint.drawnChosenWhite.withAlphaComponent(isPressed ? 0.8 : 1)
+        if isLifted {
+            fill = isDark ? NSColor(white: 1, alpha: 0.15) : PageTint.drawnChosenWhite
+        } else if isActive {
+            fill = appearance.resolved(Palette.pressed)
         } else if isPressed {
-            fill = appearance.resolved(.labelColor).withAlphaComponent(0.1)
+            fill = appearance.resolved(Palette.pressed)
         } else if isHovered {
-            fill = appearance.resolved(.labelColor).withAlphaComponent(0.06)
+            fill = appearance.resolved(Palette.hover)
         } else {
             fill = .clear
         }
         capsule.backgroundColor = fill.cgColor
         capsule.shadowColor = NSColor.black.cgColor
-        // The tab in front stands out by its shadow and a fine edge, as
-        // `ChosenPill`.
-        capsule.shadowOpacity = isLifted ? 0.25 : (isActive ? (isDark ? 0.3 : 0.16) : 0)
-        capsule.shadowRadius = isLifted ? 6 : 2
-        capsule.shadowOffset = CGSize(width: 0, height: isLifted ? -2 : -1)
-        capsule.borderWidth = isActive || isLifted ? 0.5 : 0
+        capsule.shadowOpacity = isLifted ? 0.25 : 0
+        capsule.shadowRadius = 6
+        capsule.shadowOffset = CGSize(width: 0, height: -2)
+        capsule.borderWidth = isLifted ? 0.5 : 0
         capsule.borderColor = (isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.06)).cgColor
         layer?.zPosition = isLifted ? 1 : 0
     }
@@ -596,14 +596,14 @@ extension NSAppearance {
     }
 }
 
-/// A tab's icon: Home's house, or its base's icon.
+/// A tab's icon: Home's house, Recent's clock, or its base's icon.
 struct TabIcon: Equatable {
-    private let choice: IconChoice?
+    private let choice: IconChoice
 
     @MainActor
     init(place: Place, app: AppModel) {
         guard let baseID = place.baseID else {
-            choice = nil
+            choice = .symbol(place.isRecent == true ? "clock" : "house")
             return
         }
         choice = app.base(id: baseID)?.config?.iconChoice ?? .baseDefault
@@ -612,8 +612,6 @@ struct TabIcon: Equatable {
     @MainActor
     var image: NSImage? {
         switch choice {
-        case nil:
-            Self.symbol("house")
         case .symbol(let name):
             Self.symbol(name) ?? Self.symbol(IconChoice.baseDefault.text)
         case .emoji(let emoji):

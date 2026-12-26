@@ -16,7 +16,6 @@ struct MarkdownTextView<Header: View>: UIViewRepresentable {
     /// properties.
     var header: Header
     /// How far the text has scrolled, from the top of the header.
-    var onScroll: (CGFloat) -> Void = { _ in }
     /// Saves pasted image data (PNG or JPEG, with its extension) and
     /// returns the Markdown to insert, or nil to insert nothing.
     var pasteImage: (Data, String) async -> String?
@@ -40,14 +39,16 @@ struct MarkdownTextView<Header: View>: UIViewRepresentable {
         view.backgroundColor = .clear
         view.font = MarkdownStyler.bodyFont
         view.textColor = .label
-        // The caret and the selection take the window's tint, the accent,
-        // and follow it when it changes (`tintColorDidChange`).
+        // The caret and the selection take the accent, and follow it when it
+        // changes (`AccentChoice.apply`).
+        view.tintColor = AccentChoice.current.color
         view.autocapitalizationType = .sentences
         view.smartDashesType = .no
         view.smartQuotesType = .no
         view.alwaysBounceVertical = true
         view.keyboardDismissMode = .interactive
-        view.topEdgeEffect.style = .soft
+        view.topEdgeEffect.isHidden = true
+        view.bottomEdgeEffect.isHidden = true
         view.textContainerInset = UIEdgeInsets(top: 12, left: 16, bottom: 120, right: 16)
         view.textContainer.lineFragmentPadding = 0
         view.adjustsFontForContentSizeCategory = true
@@ -192,10 +193,6 @@ struct MarkdownTextView<Header: View>: UIViewRepresentable {
             } else if MarkdownStyler.opensOnClick(url) {
                 UIApplication.shared.open(url)
             }
-        }
-
-        func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            parent.onScroll(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -869,9 +866,8 @@ final class PastingTextView: UITextView {
     /// A view for each diagram shown, under the first line of its block.
     private func layoutDiagrams() {
         var blocks: [(location: Int, source: String)] = []
-        let text = textStorage.string as NSString
-        if text.length > 0, text.range(of: "mermaid", options: [.literal, .caseInsensitive]).location != NSNotFound {
-            textStorage.enumerateAttribute(.markdownDiagram, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+        if textStorage.length > 0, MarkdownScan.of(textStorage).contains(.mermaid) {
+            textStorage.enumerateAttribute(.markdownDiagram, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
                 if let source = value as? String { blocks.append((range.location, source)) }
             }
         }

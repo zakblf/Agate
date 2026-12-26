@@ -44,16 +44,17 @@ struct ConflictMergeView: View {
                 title: theirsTitle, lines: theirs, tint: .green,
                 isKept: choices == nil || choice != .mine)
             if let choices {
-                Picker("Keep", selection: Binding(
+                CapsulePicker(NoteConflict.Choice.allCases, selection: Binding(
                     get: { choices.wrappedValue[id] ?? .mine },
                     set: { choices.wrappedValue[id] = $0 }
-                )) {
-                    Text("This Version").tag(NoteConflict.Choice.mine)
-                    Text("The Other").tag(NoteConflict.Choice.theirs)
-                    Text("Both").tag(NoteConflict.Choice.both)
+                )) { choice in
+                    switch choice {
+                    case .mine: String(localized: "This Version")
+                    case .theirs: String(localized: "The Other")
+                    case .both: String(localized: "Both")
+                    }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .frame(maxWidth: .infinity)
                 .padding(8)
             }
         }

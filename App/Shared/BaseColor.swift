@@ -6,13 +6,13 @@ import AppKit
 import UIKit
 #endif
 
-/// The colors a base or a tag can take, on Mac and iPhone: the eight
+/// The colors a tag or a choice can take, on Mac and iPhone: the eight
 /// colors of the brand (BRAND.md), at the same values as the accents, and
 /// Lagoon, a ninth color at their lightness, for labels only. They are
 /// labels, not actions, so they stay apart from the accent chosen in
 /// Settings.
 ///
-/// The raw value is what is stored in `base.json` and `vault.json`: the
+/// The raw value is what is stored in `vault.json`: the
 /// names of the system colors they replace, so a color picked in an earlier
 /// version stays picked.
 enum BaseColor: String, CaseIterable, Identifiable {
@@ -72,10 +72,6 @@ enum BaseColor: String, CaseIterable, Identifiable {
         #endif
     }
 
-    init(name: String?) {
-        self = name.flatMap(BaseColor.init(rawValue:)) ?? .blue
-    }
-
     /// A color that depends only on the text, so a tag keeps its color until
     /// one is chosen for it. The order must not change, or every tag would
     /// change color.
@@ -83,12 +79,5 @@ enum BaseColor: String, CaseIterable, Identifiable {
         let palette: [BaseColor] = [.orange, .blue, .purple, .green, .pink, .teal, .red, .yellow]
         let sum = text.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7fffffff }
         return palette[sum % palette.count]
-    }
-
-    /// The first palette color not used yet by a base, for new bases.
-    static func next(after sidebar: [SidebarNode]) -> BaseColor {
-        let used = Set(sidebar.flatMap(\.allBases).compactMap(\.config?.color))
-        return [BaseColor.blue, .green, .yellow, .orange, .purple, .pink, .teal, .red]
-            .first { !used.contains($0.rawValue) } ?? .blue
     }
 }

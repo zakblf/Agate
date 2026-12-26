@@ -52,7 +52,7 @@ import Testing
         try Data("%PDF-SECRET".utf8).write(to: pdf)
         let lockedPDF = try Locker(store: first, key: vaultKey).lockItem(at: pdf).url
 
-        let base = try first.createBase(named: "Health", config: BaseConfig(icon: "heart", color: "red"))
+        let base = try first.createBase(named: "Health", config: BaseConfig(icon: "heart"))
         let bloodTest = try first.createNote(inBase: base, title: "Blood test")
         var results = try first.readNote(at: bloodTest)
         results.body = "Iron low"
@@ -105,7 +105,7 @@ import Testing
         let baseHere = same(lockedBase, from: first.root, in: copy)
         let baseKey = try #require(try Locker.wrappedKey(of: baseHere, store: second)).open(with: typed)
         let locker = Locker(store: second, key: baseKey)
-        #expect(try locker.header(ofLockedBase: baseHere).config.color == "red")
+        #expect(try locker.header(ofLockedBase: baseHere).config.icon == "heart")
         let items = try locker.items(inLockedBase: baseHere)
         #expect(items.map(\.title) == ["Blood test"])
         let read = try locker.readNote(at: try #require(items.first).url)

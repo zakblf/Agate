@@ -254,7 +254,7 @@ private struct ShareBaseRow: View {
     var body: some View {
         Toggle(isOn: Binding(get: { settings.isOffered(place) }, set: { settings.setOffered($0, place) })) {
             HStack(spacing: 8) {
-                BaseIcon(color: BaseColor(name: config?.color ?? node.lock?.color).color, icon: config?.icon ?? node.lock?.icon)
+                BaseIcon(icon: config?.icon ?? node.lock?.icon)
                 Text(node.name)
                 if node.kind == .lockedBase {
                     Image(systemName: "lock.fill")

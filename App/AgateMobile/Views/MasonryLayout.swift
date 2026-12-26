@@ -3,7 +3,7 @@ import SwiftUI
 /// Columns of different heights, as a gallery lays out pictures at their
 /// own shape: each child, as wide as a column, goes under the shortest
 /// column so far, the next one along when two are as short: the pictures
-/// of ⌘K.
+/// of the search.
 struct MasonryLayout: Layout {
     var columns: Int
     var spacing: CGFloat

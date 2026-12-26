@@ -119,7 +119,7 @@ extension AgateTools {
     ]
     static let baseArgument: ToolValue = ["type": "string", "description": "The base's name: its folder at the top of the vault."]
     static let pathArgument: ToolValue = [
-        "type": "string", "description": "The note's path, relative to the vault: its base's folder then its file, like \"Books/Dune.md\".",
+        "type": "string", "description": "The note's path, relative to the vault: its base's folder then its file, like \"Books/Dune.md\", or its file alone for a note in no base.",
     ]
 
     static func schema(_ properties: [String: ToolValue], required: [String] = []) -> ToolValue {
@@ -141,7 +141,6 @@ extension AgateTools {
                 if let category { base["category"] = .string(category) }
                 if let config = node.config {
                     if let icon = config.icon { base["icon"] = .string(icon) }
-                    if let color = config.color { base["color"] = .string(color) }
                     base["fields"] = .array(config.fields.map(Self.field))
                     base["views"] = .array(config.views.map { Self.view($0, config: config, detailed: false) })
                 } else {
@@ -232,10 +231,11 @@ extension AgateTools {
         var result: [String: ToolValue] = [
             "path": .string(store.relativePath(of: url)),
             "title": .string(store.title(of: url)),
-            "base": .string(url.deletingLastPathComponent().lastPathComponent),
             "kind": .string(file.kind.rawValue),
             "modified": ToolValue(file.modified),
         ]
+        let base = store.relativePath(of: url.deletingLastPathComponent())
+        if !base.isEmpty { result["base"] = .string(base) }
         switch file.kind {
         case .note:
             let data = try FileIO.read(url)
@@ -407,8 +407,9 @@ extension AgateTools {
 
     // MARK: Shapes
 
+    /// The base an item is in; empty for a note in none.
     static func baseName(of item: BaseItem) -> String {
-        String(item.id.split(separator: "/").first ?? "")
+        (item.id as NSString).deletingLastPathComponent
     }
 
     /// What every list of items gives of each.
@@ -416,9 +417,10 @@ extension AgateTools {
         var summary: [String: ToolValue] = [
             "path": .string(item.id),
             "title": .string(item.title),
-            "base": .string(baseName(of: item)),
             "modified": ToolValue(item.modified),
         ]
+        let base = baseName(of: item)
+        if !base.isEmpty { summary["base"] = .string(base) }
         if item.kind != .note { summary["kind"] = .string(item.kind.rawValue) }
         if item.isLocked { summary["locked"] = true }
         return summary

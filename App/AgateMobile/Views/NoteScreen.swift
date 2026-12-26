@@ -113,11 +113,6 @@ struct NoteScreen: View {
         return item.isLocked && !item.isInLockedBase && !item.isLegacyLocked
     }
 
-    /// How many buttons the bar holds at the right: More, then the lock
-    /// and the conflict when they show.
-    private var trailingButtons: Int {
-        1 + (showsLockButton ? 1 : 0) + (hasConflict && readableDocument != nil ? 1 : 0)
-    }
     private var isEncrypted: Bool { itemPath.hasSuffix("." + VaultLayout.lockedNoteExtension) }
 
     var body: some View {
@@ -131,11 +126,7 @@ struct NoteScreen: View {
             case .note(let document):
                 NoteEditor(
                     document: document, config: model.config(forItemAt: itemPath), path: itemPath,
-                    trailingButtons: trailingButtons,
-                    unlock: { await unlock() }
-                ) { newPath in
-                    currentPath = newPath
-                }
+                    unlock: { await unlock() })
             case .image(let image):
                 // Its title, extension and values on top, then the
                 // picture, scrolling as one page, as a note does.
@@ -197,11 +188,7 @@ struct NoteScreen: View {
                         Button("Edit Properties", systemImage: "pencil") { showsFieldsOrder = true }
                         Divider()
                     }
-                    if let item = currentItem {
-                        ItemActionButtons(item: item) { dismiss() }
-                    }
                     if let document = readableDocument {
-                        Divider()
                         Button("Version History", systemImage: "clock.arrow.circlepath") { showsHistory = true }
                         if hasConflict {
                             Button("Resolve Conflict", systemImage: "arrow.triangle.merge") { showsConflict = true }
@@ -211,6 +198,10 @@ struct NoteScreen: View {
                                 Button(format.title) { NoteScreens.export(document, as: format, model: model) }
                             }
                         }
+                        Divider()
+                    }
+                    if let item = currentItem {
+                        ItemActionButtons(item: item) { dismiss() }
                     }
                 } label: {
                     Image(systemName: "ellipsis")
@@ -218,10 +209,19 @@ struct NoteScreen: View {
                 .accessibilityLabel("More")
             }
         }
+        // One already read shows from the page's first frame, which slides in
+        // whole rather than with a spinner.
+        .onAppear {
+            guard case .loading = content, !isEncrypted, let store = model.store,
+                  let document = model.session?.readyDocument(at: store.url(forRelativePath: itemPath)) else { return }
+            content = .note(document)
+        }
         // Again when its key comes or goes, or a conversion moves it.
         .task(id: "\(itemPath)|\(model.keyring.ids.sorted())") {
             await load()
         }
+        // Renamed or moved, here, from its menu or by an Undo.
+        .onChange(of: model.moves.count) { currentPath = model.movedPath(itemPath) }
         .onChange(of: model.changeCount) {
             closeIfGone()
             checkConflict()
@@ -253,9 +253,7 @@ struct NoteScreen: View {
     /// The item as the base lists it, for the actions menu. Trashing or
     /// locking it closes the screen, since the file moves.
     private var currentItem: BaseItem? {
-        let baseID = (itemPath as NSString).deletingLastPathComponent
-        let listed = model.session?.content(of: baseID).items.first { $0.id == itemPath }
-        if let listed { return listed }
+        if let listed = model.item(atPath: itemPath) { return listed }
         guard let store = model.store else { return nil }
         let url = store.url(forRelativePath: itemPath)
         return BaseItem(
@@ -336,33 +334,37 @@ struct NoteScreen: View {
 }
 
 /// Title, properties and the Markdown editor of one note, scrolling as
-/// one page. Once the title is under the bar, it shows small in the bar.
+/// one page.
 private struct NoteEditor: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
     @Bindable var document: NoteDocument
     let config: BaseConfig?
     let path: String
-    /// How many buttons the bar holds at the right, which the title in the
-    /// bar leaves room for: wider, it pushed them into the bar's own
-    /// "…" menu, More then a menu inside it.
-    var trailingButtons = 1
     let unlock: () async -> Void
-    let onRename: (String) -> Void
     @State private var title = ""
-    /// Whether the large title has scrolled under the bar.
-    @State private var isTitleHidden = false
+    /// Whether it was just made: its title takes the keyboard.
+    @State private var isNew = false
+    /// The title being given to the file, which the next change waits for.
+    @State private var renaming: Task<Void, Never>?
     /// Bumped when the header changes height, so the text moves with it.
     @State private var headerHeight: CGFloat = 0
-    @State private var pageWidth: CGFloat = 402
+    /// A banner's picture that could not be read.
+    @State private var failedBanner: URL?
+    /// The banner comes and goes with web images.
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
-    /// How far the text scrolls before the title is under the bar.
-    private static let titleBottom: CGFloat = 44
+    /// 16:9 on most iPhones.
+    private static let bannerHeight: CGFloat = 208
 
-    /// The title's width in the bar: the page less Back on the left and
-    /// the buttons on the right, each about 44 points in their glass.
-    private var titleWidth: CGFloat {
-        pageWidth - Theme.margin * 2 - 52 - 12 - (52 + CGFloat(trailingButtons - 1) * 44) - 12
+    /// The picture across the top, from the base's Image field; none for a
+    /// note sealed whole, as on a card.
+    private var banner: NoteBannerSource? {
+        let folder = document.url.deletingLastPathComponent()
+        guard document.url.pathExtension != VaultLayout.lockedNoteExtension else { return nil }
+        return NoteBannerSource(document.note.frontmatter, config: config, failed: failedBanner) {
+            model.imageURL(for: $0, in: folder)
+        }
     }
 
     var body: some View {
@@ -372,24 +374,18 @@ private struct NoteEditor: View {
                 // usual, its text stays sealed until it is unlocked.
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        NoteHeader(document: document, config: config, path: path, title: $title, commit: commitTitle)
+                        header
                         SealedText(unlock: unlock)
                     }
                 }
             } else {
                 MarkdownTextView(
                     document: document,
-                    header: NoteHeader(document: document, config: config, path: path, title: $title, commit: commitTitle)
+                    header: header
                         .environment(model)
                         .environment(\.fieldSupport, FieldSupport(model))
                         .environment(router)
                         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 },
-                    onScroll: { offset in
-                        let hidden = offset > Self.titleBottom
-                        if hidden != isTitleHidden {
-                            withAnimation(Theme.motion) { isTitleHidden = hidden }
-                        }
-                    },
                     pasteImage: { data, ext in await pasteImage(data, extension: ext) },
                     imageBase: document.lockID != nil ? nil : document.url.deletingLastPathComponent(),
                     // A locked note shows no image: a web one would be kept
@@ -400,48 +396,82 @@ private struct NoteEditor: View {
                     },
                     completeLink: { model.linkCompletions(for: $0) }
                 )
-                // The text scrolls under the bar, which blurs it softly, as
-                // in a base: the title in the bar has nothing behind it.
+                // The text scrolls under the bar, as in a base.
                 .ignoresSafeArea(.container, edges: .top)
             }
         }
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
-        .toolbar {
-            // On the left, right after Back, as a base's name is.
-            ToolbarItem(placement: .topBarLeading) {
-                Text(document.title)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .frame(width: max(60, titleWidth), alignment: .leading)
-                    .opacity(isTitleHidden ? 1 : 0)
-                    .offset(y: isTitleHidden ? 0 : 8)
-                    .accessibilityHidden(!isTitleHidden)
-            }
-            .sharedBackgroundVisibility(.hidden)
+        .onAppear {
+            isNew = model.madeNote?.path == path
+            model.madeNote = nil
+            // Untitled until it is given one: the field is left empty.
+            title = isNew && document.title.hasPrefix(L10n.untitled) ? "" : document.title
         }
-        .onAppear { title = document.title }
+        // Back while the title is still being typed: the field keeps its
+        // focus as the page goes, so the note is named here.
+        .onDisappear { commitTitle() }
     }
 
-    private func commitTitle() {
+    private var header: some View {
+        VStack(spacing: 0) {
+            let banner = banner
+            if let banner {
+                BannerHeader(
+                    document: document, field: config?.noteField(banner.field), url: banner.url,
+                    height: Self.bannerHeight, fills: config?.bannerFills ?? false, onFail: { failedBanner = banner.url })
+                    .padding(.horizontal, Theme.margin)
+                    .padding(.top, 4)
+            }
+            noteHeader(banner: banner?.field)
+        }
+    }
+
+    private func noteHeader(banner: String?) -> some View {
+        NoteHeader(
+            document: document, config: config, path: path, title: $title, isNew: isNew, banner: banner,
+            commit: { commitTitle() },
+            chooseBase: { base in
+                Task {
+                    // Under the name just typed.
+                    await commitTitle().value
+                    guard let store = model.store,
+                          let item = model.item(atPath: store.relativePath(of: document.url)) else { return }
+                    await model.move(item, to: base)
+                }
+            })
+    }
+
+    @discardableResult
+    private func commitTitle() -> Task<Void, Never> {
+        let previous = renaming
+        let task = Task {
+            await previous?.value
+            await rename()
+        }
+        renaming = task
+        return task
+    }
+
+    private func rename() async {
+        // In the Trash since, it keeps the name it had.
+        guard FileManager.default.fileExists(atPath: document.url.path) else { return }
+        model.typedTitle = nil
         let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty, clean != document.title else {
-            title = document.title
+        guard !clean.isEmpty else {
+            // A new note may still be given one.
+            if !isNew { title = document.title }
+            return
+        }
+        guard clean != document.title else {
+            title = clean
             return
         }
         if document.isLocked {
             document.setLockedTitle(clean)
             return
         }
-        let url = document.url
-        Task {
-            // The model writes pending edits first and moves the document.
-            guard let renamed = await model.rename(at: url, to: clean), let store = model.store else {
-                title = document.title
-                return
-            }
-            title = document.title
-            onRename(store.relativePath(of: renamed))
-        }
+        // The model writes pending edits first and moves the document.
+        _ = await model.rename(at: document.url, to: clean)
+        title = document.title
     }
 
     private func pasteImage(_ data: Data, extension ext: String) async -> String? {
@@ -460,18 +490,61 @@ private struct NoteEditor: View {
     }
 }
 
-/// The top of a note, above its text: its title, its base and the
-/// Properties switch, then its properties.
+/// The banner of a note, with what its menu does: the picture is changed
+/// in a small sheet, as an Image property's.
+private struct BannerHeader: View {
+    let document: NoteDocument
+    let field: FieldDefinition?
+    let url: URL
+    let height: CGFloat
+    let fills: Bool
+    let onFail: () -> Void
+    @State private var isChanging = false
+
+    var body: some View {
+        NoteBanner(
+            url: url, height: height, fills: fills,
+            position: Binding(
+                get: { document.note.frontmatter.bannerPosition },
+                set: { document.setProperty(BannerPosition.key, $0.map { .text($0.rawValue) }) }),
+            onFail: onFail,
+            change: { isChanging = true },
+            remove: { if let field { document.setProperty(field.id, nil) } })
+        .sheet(isPresented: $isChanging) {
+            if let field {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(field.name).font(.headline)
+                    FieldEditor(field: field, value: document.note.frontmatter[field.id], startsEditing: true) { value in
+                        document.setProperty(field.id, value)
+                        isChanging = false
+                    }
+                    .padding(12)
+                    .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
+                    .environment(\.imageFieldBase, document.lockID == nil ? document.url.deletingLastPathComponent() : nil)
+                }
+                .padding(20)
+                .fittedSheet()
+            }
+        }
+    }
+}
+
+/// The top of a note, above its text: its title, then its base and its
+/// properties, which fold under it.
 private struct NoteHeader: View {
     @Environment(MobileModel.self) private var model
     @Bindable var document: NoteDocument
     let config: BaseConfig?
     let path: String
     @Binding var title: String
+    let isNew: Bool
+    /// The Image field shown as a banner above it.
+    var banner: String?
     let commit: () -> Void
+    let chooseBase: (SidebarNode) -> Void
     @AppStorage("showsProperties") private var showsProperties = true
     @FocusState private var titleFocused: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var made = Date()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -480,10 +553,14 @@ private struct NoteHeader: View {
                 .focused($titleFocused)
                 .submitLabel(.done)
                 .onSubmit(commit)
+                .onChange(of: isNew, initial: true) { _, isNew in
+                    if isNew { titleFocused = true }
+                }
                 .onChange(of: titleFocused) { _, focused in
                     if !focused { commit() }
                 }
                 .onChange(of: title) { _, newValue in
+                    if titleFocused, !document.isLocked { model.typedTitle = (document.url, newValue) }
                     // A Return in the vertical field ends the title.
                     if newValue.contains("\n") {
                         title = newValue.replacingOccurrences(of: "\n", with: "")
@@ -491,79 +568,38 @@ private struct NoteHeader: View {
                     }
                 }
                 .padding(.horizontal, Theme.margin)
-                .padding(.top, 4)
+            .padding(.top, banner == nil ? 4 : 16)
 
-            // At the largest text sizes, the Properties switch goes under
-            // the base's name.
-            let isStacked = typeSize.isAccessibilitySize
-            let line = isStacked
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(spacing: 6))
-            line {
+            HStack(spacing: 6) {
                 if document.lockID != nil {
                     Label("Encrypted", systemImage: document.isSealed ? "lock.fill" : "lock.open")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(Theme.secondaryText)
-                    if !isStacked {
-                        Text("·").foregroundStyle(Theme.tertiaryText)
-                    }
                 }
-                Text(model.baseName(ofItemAt: path))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.secondaryText)
                 BacklinksMenu(path: path, title: document.title)
-                if !isStacked {
-                    Spacer()
-                }
-                PropertiesSwitch(isOn: $showsProperties)
             }
             .padding(.horizontal, Theme.margin)
             .padding(.top, 6)
 
-            if showsProperties {
-                PropertiesEditor(document: document, config: config, maxHeight: nil, path: path)
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.top, 10)
+            VStack(alignment: .leading, spacing: 0) {
+                // A note in no base has nothing to fold.
+                BaseRow(path: path, showsProperties: model.isInNoBase(path) ? nil : $showsProperties, choose: chooseBase)
+                if showsProperties {
+                    PropertiesEditor(document: document, config: config, maxHeight: nil, path: path, banner: banner, made: isNew ? made : nil)
+                }
             }
+            .padding(.horizontal, Theme.margin)
+            .padding(.top, 6)
         }
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// Shows or folds the properties. They show or go at once, nothing sliding
-/// as they show; as they go, the text slides up into the room. Animated
-/// here, the rows and the line under them would slide inside the header.
-private struct PropertiesSwitch: View {
-    @Binding var isOn: Bool
-
-    var body: some View {
-        Button {
-            isOn.toggle()
-        } label: {
-            HStack(spacing: 4) {
-                Text("Properties")
-                Image(systemName: "chevron.down")
-                    .rotationEffect(.degrees(isOn ? 0 : -90))
-                    .animation(Theme.motion, value: isOn)
-            }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(Theme.secondaryText)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-            .frame(minHeight: Theme.pillHeight)
-            // As tall as its text, whatever the line above offers.
-            .fixedSize(horizontal: false, vertical: true)
-            .background(Theme.fill, in: .capsule)
-        }
-        .buttonStyle(StillButtonStyle())
-    }
-}
-
 /// The top of a PDF or an image, as on the Mac: its title with its
-/// extension ("PDF", "PNG"), its base and the Properties switch, then its
-/// values, which fold as a note's do. A file of a locked base has no
-/// `base.json` of its own to keep values in, so it shows none.
+/// extension ("PDF", "PNG"), its base, then its values, which fold as a
+/// note's do. A file of a locked base has no `base.json` of its own to
+/// keep values in, so it shows none.
 private struct FileHeader: View {
     @Environment(MobileModel.self) private var model
     let item: BaseItem
@@ -572,7 +608,6 @@ private struct FileHeader: View {
     /// How tall the values grow before they scroll; nil grows with them.
     var maxHeight: CGFloat?
     @AppStorage("showsProperties") private var showsProperties = true
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var hasProperties: Bool { !item.isInLockedBase }
 
@@ -587,29 +622,16 @@ private struct FileHeader: View {
             .padding(.horizontal, Theme.margin)
             .padding(.top, 4)
 
-            let isStacked = typeSize.isAccessibilitySize
-            let line = isStacked
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-                : AnyLayout(HStackLayout(spacing: 6))
-            line {
-                Text(model.baseName(ofItemAt: path))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.secondaryText)
-                if !isStacked {
-                    Spacer()
+            VStack(alignment: .leading, spacing: 0) {
+                BaseRow(path: path, showsProperties: hasProperties ? $showsProperties : nil) { base in
+                    Task { await model.move(item, to: base) }
                 }
-                if hasProperties {
-                    PropertiesSwitch(isOn: $showsProperties)
+                if hasProperties, showsProperties {
+                    FileProperties(item: item, config: config, maxHeight: maxHeight)
                 }
             }
             .padding(.horizontal, Theme.margin)
-            .padding(.top, 6)
-
-            if hasProperties, showsProperties {
-                FileProperties(item: item, config: config, maxHeight: maxHeight)
-                    .padding(.horizontal, Theme.margin)
-                    .padding(.top, 10)
-            }
+            .padding(.top, 12)
         }
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -617,8 +639,9 @@ private struct FileHeader: View {
     }
 }
 
-/// The notes that link to this one, as on the Mac: a count beside the
-/// base's name, whose menu opens them. Nothing shows without any.
+/// The notes that link to this one, as on the Mac: a count under the
+/// title, whose menu opens them.
+/// Nothing shows without any.
 private struct BacklinksMenu: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router

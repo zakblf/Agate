@@ -3,9 +3,9 @@ import SwiftUI
 import VaultKit
 
 /// A base's mark: the emoji or the Apple symbol chosen for it, a symbol in
-/// the base's color, or a database until one is chosen. A locked base
+/// gray as a vault's, or a database until one is chosen. A locked base
 /// shows its own while it is closed too; one locked the first builds' way,
-/// whose settings are all sealed, shows the database, grayed.
+/// whose settings are all sealed, shows the database.
 struct BaseIcon: View {
     let base: SidebarNode
     /// Nil draws it as big as the symbols of the list around it, as the
@@ -13,11 +13,7 @@ struct BaseIcon: View {
     var size: CGFloat?
 
     var body: some View {
-        let isSealed = base.kind == .lockedBase && !base.isOpen && base.lock == nil
-        IconImage(
-            icon: IconChoice(base.config?.icon ?? base.lock?.icon) ?? .baseDefault,
-            style: isSealed ? AnyShapeStyle(.secondary) : AnyShapeStyle(BaseColor(name: base.config?.color ?? base.lock?.color).color),
-            size: size)
+        IconImage(icon: IconChoice(base.config?.icon ?? base.lock?.icon) ?? .baseDefault, style: AnyShapeStyle(.secondary), size: size)
     }
 }
 
@@ -49,14 +45,6 @@ struct LockMark: View {
 }
 
 /// An emoji, or a symbol drawn in `style`.
-extension ViewConfig {
-    /// What the view's symbol is drawn in: its color when one is picked,
-    /// else `plain`.
-    func iconStyle(_ plain: some ShapeStyle) -> AnyShapeStyle {
-        color.map { AnyShapeStyle(BaseColor(name: $0).color) } ?? AnyShapeStyle(plain)
-    }
-}
-
 struct IconImage: View {
     let icon: IconChoice
     let style: AnyShapeStyle
@@ -66,15 +54,11 @@ struct IconImage: View {
     var body: some View {
         if let size {
             image
-                .font(.system(size: size * (isEmoji ? 0.85 : 0.8)))
+                .font(.system(size: size * (icon.isEmoji ? 0.85 : 0.8)))
                 .frame(width: size, height: size)
         } else {
             image
         }
-    }
-
-    private var isEmoji: Bool {
-        if case .emoji = icon { true } else { false }
     }
 
     @ViewBuilder
@@ -89,7 +73,7 @@ struct IconImage: View {
     }
 }
 
-/// A base's icon and color, picked in a popover beside where its menu
+/// A base's icon, picked in a popover beside where its menu
 /// was opened, which stays open to try others: a click outside closes it.
 struct BaseIconPicker: View {
     @Environment(AppModel.self) private var model
@@ -97,10 +81,8 @@ struct BaseIconPicker: View {
 
     var body: some View {
         if let base = model.base(id: baseID) {
-            IconPicker(current: base.config?.icon, color: BaseColor(name: base.config?.color)) { icon in
+            IconPicker(current: base.config?.icon) { icon in
                 if let base = model.base(id: baseID) { model.setIcon(icon, for: base) }
-            } pickColor: { color in
-                if let base = model.base(id: baseID) { model.setColor(color, for: base) }
             } remove: {
                 if let base = model.base(id: baseID) { model.setIcon(nil, for: base) }
             }
@@ -109,7 +91,7 @@ struct BaseIconPicker: View {
 }
 
 extension View {
-    /// Shows a base's icon picker beside this view once Icon & Color is
+    /// Shows a base's icon picker beside this view once Icon is
     /// picked from the base's menu opened here.
     func iconPicker(for baseID: String, at anchor: IconPicking.Anchor) -> some View {
         modifier(IconPickerPopover(picking: IconPicking(baseID: baseID, anchor: anchor)))
@@ -150,225 +132,144 @@ struct KindMark: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
                 .frame(height: 14)
-                .background(.secondary.opacity(0.14), in: .capsule)
+                .background(Theme.fill, in: .capsule)
         }
     }
 }
 
-/// Picks what a base or a view is drawn with, plainly: Emoji or Symbols
-/// in a capsule on top, a trash on the right to remove the icon, a fine
-/// grid, the chosen icon on a soft gray, and at the bottom the emoji's
-/// categories or the symbols' colors.
+/// Picks what a base, a view or a vault is drawn with, as on the iPhone:
+/// Symbols or Emoji on top, a search, then the icons under the names of
+/// their categories, the one in use on a soft gray. A trash after the
+/// search takes the icon off.
 struct IconPicker: View {
     /// The icon's text, as kept: an emoji or a symbol's name.
     let current: String?
-    /// The symbols' color, offered above them when `pickColor` is set.
-    let color: BaseColor?
     let choose: (String) -> Void
-    let pickColor: ((BaseColor) -> Void)?
     /// Goes back to the default icon; nil when there is none to remove.
     let remove: (() -> Void)?
-    @State private var tab: Tab
+    @State private var isEmoji: Bool
     @State private var query = ""
-    /// The emoji's category shown, by its place in `IconCatalog.emojiSections`.
-    @State private var section = 0
 
-    enum Tab { case symbols, emoji }
-
-    init(
-        current: String?, color: BaseColor? = nil, choose: @escaping (String) -> Void,
-        pickColor: ((BaseColor) -> Void)? = nil, remove: (() -> Void)? = nil
-    ) {
+    init(current: String?, choose: @escaping (String) -> Void, remove: (() -> Void)? = nil) {
         self.current = current
-        self.color = color
         self.choose = choose
-        self.pickColor = pickColor
         self.remove = remove
-        if case .emoji? = IconChoice(current) {
-            _tab = State(initialValue: .emoji)
-        } else {
-            _tab = State(initialValue: .symbols)
-        }
+        _isEmoji = State(initialValue: IconChoice(current)?.isEmoji == true)
     }
 
     private static let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 8)
-    /// Room on each side of the grid, which the scroll bar takes on the
-    /// right instead of covering the last column.
-    private static let margin: CGFloat = 12
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                CapsulePicker([Tab.emoji, Tab.symbols], selection: Binding(
-                    get: { tab },
-                    set: { kind in withAnimation(Theme.motion) { tab = kind } })) { kind in
-                    kind == .emoji ? String(localized: "Emoji") : String(localized: "Symbols")
-                }
-                .controlSize(.small)
-                .accessibilityLabel("Kind")
-                Spacer(minLength: 0)
+        VStack(spacing: 10) {
+            SegmentPicker(options: [false, true], selection: $isEmoji, symbol: { $0 ? "face.smiling" : "star" }) {
+                $0 ? String(localized: "Emoji") : String(localized: "Symbols")
+            }
+            HStack(spacing: 6) {
+                field
                 if let remove {
-                    Button(action: remove) {
-                        Image(systemName: "trash")
-                            .font(Theme.glyph)
-                            .foregroundStyle(Theme.secondaryText)
-                            .frame(width: 24, height: 24)
-                            .contentShape(.rect)
-                    }
+                    Button(String(localized: "Remove Icon"), systemImage: "trash", action: remove)
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.circle)
+                        .help(String(localized: "Remove Icon"))
+                }
+            }
+            icons
+        }
+        .padding([.top, .horizontal], OptionsPanel.margin)
+        .frame(width: OptionsPanel.width, height: 400)
+    }
+
+    private var field: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityHidden(true)
+            TextField(isEmoji ? String(localized: "Search Emoji") : String(localized: "Search Symbols"), text: $query)
+                .textFieldStyle(.plain)
+            if !query.isEmpty {
+                Button(String(localized: "Clear"), systemImage: "xmark.circle.fill") { query = "" }
+                    .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
-                    .help(String(localized: "Remove Icon"))
-                    .accessibilityLabel(String(localized: "Remove Icon"))
-                }
+                    .foregroundStyle(Theme.tertiaryText)
             }
-            .padding(.horizontal, Self.margin)
-            .padding(.top, Self.margin)
-            .padding(.bottom, 8)
-            // Both grids stay made, so a switch draws no grid anew: the
-            // one shown fades in over the other.
-            ZStack {
-                shown(symbolGrid, isOn: tab == .symbols)
-                shown(emojiGrid, isOn: tab == .emoji)
-            }
-            // At the bottom, as in Apple's emoji picker: the emoji's
-            // categories, or the symbols' colors.
-            if tab == .emoji || pickColor != nil {
-                Group {
-                    if tab == .emoji {
-                        categories
-                    } else if let pickColor {
-                        colors(pickColor)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .background(Theme.fill, in: .capsule)
+    }
+
+    private var icons: some View {
+        ScrollView {
+            LazyVGrid(columns: Self.columns, spacing: 2) {
+                if isEmoji {
+                    if search.isEmpty {
+                        ForEach(IconCatalog.emojiSections, id: \.title) { category in
+                            section(category.title) { emojiCells(category.emoji.map(\.emoji)) }
+                        }
+                    } else {
+                        emojiCells(IconCatalog.emoji(matching: search))
                     }
-                }
-                .frame(height: 36)
-                .padding(.horizontal, 8)
-            }
-        }
-        .frame(width: 280, height: 320)
-    }
-
-    /// A grid, hidden while the other kind is picked.
-    private func shown(_ grid: some View, isOn: Bool) -> some View {
-        grid
-            .opacity(isOn ? 1 : 0)
-            .allowsHitTesting(isOn)
-            .accessibilityHidden(!isOn)
-    }
-
-    /// The colors, for a symbol; an emoji has its own.
-    private func colors(_ pickColor: @escaping (BaseColor) -> Void) -> some View {
-        HStack(spacing: 0) {
-            ForEach(BaseColor.allCases) { option in
-                Button {
-                    pickColor(option)
-                } label: {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(option == color ? option.color : .clear, lineWidth: 1.5)
-                            .frame(width: 20, height: 20)
-                        Circle()
-                            .fill(option.color)
-                            .frame(width: 14, height: 14)
+                } else if search.isEmpty {
+                    ForEach(IconCatalog.symbolSections, id: \.title) { category in
+                        section(category.title) { symbolCells(category.symbols.map(\.name)) }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(.rect)
+                } else {
+                    symbolCells(foundSymbols)
                 }
-                .buttonStyle(.plain)
-                .help(option.label)
-                .accessibilityLabel(option.label)
-                .accessibilityAddTraits(option == color ? .isSelected : [])
+            }
+            .padding(.bottom, OptionsPanel.margin)
+        }
+        .scrollIndicators(.never)
+        // From the top of the other kind.
+        .id(isEmoji)
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .top) {
+            if !search.isEmpty, isEmoji ? IconCatalog.emoji(matching: search).isEmpty : foundSymbols.isEmpty {
+                Text(isEmoji ? "No Emoji" : "No Symbol")
+                    .font(Theme.small)
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.top, 40)
             }
         }
     }
 
-    private var symbolGrid: some View {
-        let names = foundSymbols
-        return grid(isEmpty: names.isEmpty, empty: String(localized: "No Symbol")) {
-            ForEach(names, id: \.self) { name in
-                IconCell(isChosen: current == name, help: name) { choose(name) } label: {
-                    Image(systemName: name)
-                        .font(.system(size: 16))
-                }
-            }
+    private func section<Cells: View>(_ title: String, @ViewBuilder cells: () -> Cells) -> some View {
+        Section {
+            cells()
+        } header: {
+            SectionTitle(title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 6)
+                .padding(.top, 8)
         }
     }
 
-    /// The symbol of each of the emoji's categories, in their order.
-    private static let categorySymbols = [
-        "clock", "face.smiling", "pawprint", "cup.and.saucer", "basketball", "car", "lightbulb", "heart", "flag",
-    ]
-
-    /// The emoji's categories as plain gray symbols, as in Apple's emoji
-    /// picker, the one shown in the text's color.
-    private var categories: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(IconCatalog.emojiSections.enumerated()), id: \.offset) { index, category in
-                let isOn = index == section
-                Button {
-                    section = index
-                } label: {
-                    Image(systemName: index < Self.categorySymbols.count ? Self.categorySymbols[index] : "circle")
-                        .font(.system(size: 15))
-                        .foregroundStyle(isOn ? Color.primary : Theme.secondaryText)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .help(category.title)
-                .accessibilityLabel(category.title)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
+    private func symbolCells(_ names: [String]) -> some View {
+        ForEach(names, id: \.self) { name in
+            IconCell(isChosen: current == name, help: name) { choose(name) } label: {
+                Image(systemName: name)
+                    .font(.system(size: 17))
             }
         }
-    }
-
-    /// The emoji of the category picked.
-    private var emojiGrid: some View {
-        let sections = IconCatalog.emojiSections
-        let shown = sections[min(section, sections.count - 1)]
-        return grid(isEmpty: shown.emoji.isEmpty, empty: String(localized: "No Emoji")) {
-            emojiCells(shown.emoji.map(\.emoji))
-        }
-        .id(section)
     }
 
     private func emojiCells(_ emoji: [String]) -> some View {
         ForEach(emoji, id: \.self) { emoji in
             IconCell(isChosen: IconCatalog.isSame(emoji, current), help: nil) { choose(emoji) } label: {
                 Text(emoji)
-                    .font(.system(size: 16))
+                    .font(.system(size: 20))
             }
         }
     }
 
-    /// Cells that scroll under the search, clear of the scroll bar.
-    private func grid<Cells: View>(isEmpty: Bool, empty: String, @ViewBuilder cells: () -> Cells) -> some View {
-        ScrollView {
-            LazyVGrid(columns: Self.columns, spacing: 2) {
-                cells()
-            }
-            .padding(.horizontal, Self.margin)
-            .padding(.bottom, 4)
-        }
-        .frame(maxHeight: .infinity)
-        .overlay {
-            if isEmpty {
-                Text(empty)
-                    .font(Theme.small)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-        }
-    }
-
-    private var trimmedQuery: String {
-        query.trimmingCharacters(in: .whitespaces).lowercased()
-    }
+    private var search: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
 
     /// The symbols whose name or words hold what is searched, after the
     /// symbol of that very name when Apple has one not offered here.
     private var foundSymbols: [String] {
-        let query = trimmedQuery
-        guard !query.isEmpty else { return IconCatalog.symbols.map(\.name) }
-        var names = IconCatalog.symbols.filter { $0.name.contains(query) || $0.words.contains(query) }.map(\.name)
-        let exact = query.replacingOccurrences(of: " ", with: ".")
+        var names = IconCatalog.symbols(matching: search)
+        let exact = search.replacingOccurrences(of: " ", with: ".")
         if !names.contains(exact), NSImage(systemSymbolName: exact, accessibilityDescription: nil) != nil {
             names.insert(exact, at: 0)
         }
@@ -388,8 +289,8 @@ private struct IconCell<Content: View>: View {
         Button(action: action) {
             label
                 .frame(maxWidth: .infinity)
-                .frame(height: 28)
-                .background(isChosen ? Theme.fill : (isHovered ? Theme.hover : .clear),
+                .frame(height: 35)
+                .background(isChosen ? Theme.pressed : (isHovered ? Theme.hover : .clear),
                             in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
                 .contentShape(.rect)
         }

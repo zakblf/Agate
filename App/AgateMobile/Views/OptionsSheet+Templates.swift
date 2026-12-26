@@ -1,85 +1,79 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import VaultKit
 
-// MARK: Template
+// MARK: Templates
 
 /// A base's templates, the default one first with a star, each with the
 /// start of what it holds; a tap opens one.
 struct TemplatesPage: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
-    @Binding var path: [OptionsPage]
     @State private var deleting: NamedTemplate?
 
     var body: some View {
         let templates = model.config(of: node)?.templates ?? []
-        Form {
-            if !templates.isEmpty {
-                Section {
-                    ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
-                        NavigationLink(value: OptionsPage.templateEditor(template.id)) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 5) {
-                                    Text(template.name)
-                                    if index == 0 {
-                                        Image(systemName: "star.fill")
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(Theme.star)
-                                            .accessibilityLabel("Default")
-                                    }
-                                }
-                                Text(Self.preview(of: template))
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.secondaryText)
-                                    .lineLimit(1)
-                            }
-                        }
-                        .swipeActions {
-                            // Not a destructive role: the row would leave
-                            // before the answer.
-                            Button("Delete") { deleting = template }
-                                .tint(.red)
-                            if index > 0 {
-                                Button("Default") {
-                                    Task { await model.makeDefaultTemplate(template.id, in: node) }
-                                }
-                                .tint(.gray)
-                            }
-                        }
+        OptionsForm {
+            OptionsSection(hint: templates.isEmpty
+                ? String(localized: "New notes in \(model.displayName(node)) start empty. A template gives them properties and text to start from.")
+                : String(localized: "+ starts new notes from the starred template. Hold it to pick another.")
+            ) {
+                ForEach(Array(templates.enumerated()), id: \.element.id) { index, template in
+                    NavigationLink(value: OptionsPage.templateEditor(template.id)) {
+                        TemplateLine(template: template, isDefault: index == 0)
                     }
-                } footer: {
-                    Text("+ starts new notes from the starred template. Hold it to pick another.")
+                    .contextMenu {
+                        if index > 0 {
+                            Button("Use by Default", systemImage: "star") {
+                                Task { await model.makeDefaultTemplate(template.id, in: node) }
+                            }
+                        }
+                        Button("Delete Template", systemImage: "trash", role: .destructive) { deleting = template }
+                    }
                 }
-                .listRowBackground(Color.clear)
-            }
-            Section {
-                Button {
+                ActionLine(String(localized: "New Template"), symbol: "plus") {
                     Task {
                         let id = await model.addTemplate(to: node)
-                        path.append(.templateEditor(id))
+                        model.options.push(.templateEditor(id))
                     }
-                } label: {
-                    Label("New Template", systemImage: "plus")
-                }
-                .foregroundStyle(Color.primary)
-            } footer: {
-                if templates.isEmpty {
-                    Text("New notes in \(model.displayName(node)) start empty. A template gives them properties and text to start from.")
                 }
             }
-            .listRowBackground(Color.clear)
         }
-        .panelBackground()
-        .labelStyle(.row)
-        .navigationTitle("Templates")
         .confirmsDeleting($deleting) { template in
             Task { await model.deleteTemplate(template.id, in: node) }
         }
     }
+}
+
+/// A template's name, a star on the default one, and the start of what it
+/// holds.
+private struct TemplateLine: View {
+    let template: NamedTemplate
+    let isDefault: Bool
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    Text(template.name)
+                    if isDefault {
+                        Image(systemName: "star.fill")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Theme.star)
+                            .accessibilityLabel("Default")
+                    }
+                }
+                Text(preview)
+                    .font(Theme.small)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .lineLimit(1)
+        } icon: {
+            Image(systemName: "doc.text")
+        }
+    }
 
     /// The values it sets, then its first lines, on one line.
-    static func preview(of template: NamedTemplate) -> String {
+    private var preview: String {
         let note = NoteCodec.decode(NoteTemplate.normalize(template.text))
         let values = note.frontmatter.properties.compactMap { property -> String? in
             let value = property.value.textValue ?? property.value.listValue.joined(separator: ", ")
@@ -107,14 +101,13 @@ private extension View {
     }
 }
 
-/// One template, in rows: its name and what new notes are called, the
+/// One template, in lines: its name and what new notes are called, the
 /// value it gives each property, then its text, with the title, the day
 /// or the time to insert where the cursor is. Saved as it changes.
 struct TemplateEditorPage: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
     let id: String
-    @Binding var path: [OptionsPage]
     @State private var note = Note()
     @State private var text = ""
     @State private var selection: TextSelection?
@@ -131,94 +124,38 @@ struct TemplateEditorPage: View {
 
     var body: some View {
         let fields = model.config(of: node)?.fields ?? []
-        let isDefault = model.config(of: node)?.templates.first?.id == id
-        Form {
-            Section {
-                LabeledContent("Name") {
-                    TextField("Template Name", text: $name)
-                        .multilineTextAlignment(.trailing)
-                        .focused($focused, equals: .name)
-                        .submitLabel(.done)
-                        .onSubmit(saveName)
-                }
-                LabeledContent("Note Title") {
-                    HStack(spacing: 8) {
-                        TextField("Untitled", text: $title)
-                            .multilineTextAlignment(.trailing)
-                            .focused($focused, equals: .title)
-                            .submitLabel(.done)
-                            .onSubmit(saveTitle)
-                        Menu {
-                            Button("Date") { appendToTitle(NoteTemplate.dateToken) }
-                            Button("Time") { appendToTitle(NoteTemplate.timeToken) }
-                        } label: {
-                            Image(systemName: "plus.circle")
-                        }
-                        .accessibilityLabel("Add the day or the time")
-                    }
-                }
-            } header: {
-                Text("Template")
-            } footer: {
-                Text("Left empty, new notes are called “Untitled”.")
-            }
-            .listRowBackground(Color.clear)
+        OptionsForm {
+            names
             if !fields.isEmpty {
-                Section("Properties") {
+                OptionsSection(title: String(localized: "Properties")) {
                     ForEach(fields) { field in
-                        TemplateValue(field: field, value: Binding(
-                            get: { note.frontmatter[field.id] },
-                            set: { value in
+                        LabeledContent {
+                            TemplateValue(field: field, value: Binding {
+                                note.frontmatter[field.id]
+                            } set: { value in
                                 note.frontmatter[field.id] = value
                                 save()
-                            }))
-                    }
-                }
-                .listRowBackground(Color.clear)
-            }
-            Section {
-                TextEditor(text: $text, selection: $selection)
-                    .frame(minHeight: 180)
-            } header: {
-                HStack {
-                    Text("Text")
-                    Spacer()
-                    Menu {
-                        Button("Title") { insert(NoteTemplate.titleToken) }
-                        Button("Date") { insert(NoteTemplate.dateToken) }
-                        Button("Time") { insert(NoteTemplate.timeToken) }
-                    } label: {
-                        Label("Insert", systemImage: "plus")
-                            .font(.footnote.weight(.semibold))
-                            .textCase(nil)
+                            })
+                        } label: {
+                            Label(field.name, systemImage: field.type.symbol)
+                        }
                     }
                 }
             }
-            .listRowBackground(Color.clear)
-            Section {
-                if !isDefault {
-                    Button {
+            textEditor
+            OptionsSection {
+                if model.config(of: node)?.templates.first?.id != id {
+                    ActionLine(String(localized: "Use by Default"), symbol: "star") {
                         Task { await model.makeDefaultTemplate(id, in: node) }
-                    } label: {
-                        Label("Use by Default", systemImage: "star")
                     }
-                    .foregroundStyle(Color.primary)
                 }
-                Button(role: .destructive) {
-                    deleting = template
-                } label: {
-                    DestructiveLabel(String(localized: "Delete Template"))
-                }
+                DeleteLine(String(localized: "Delete Template")) { deleting = template }
             }
-            .listRowBackground(Color.clear)
         }
-        .panelBackground()
-        .labelStyle(.row)
-        .navigationTitle(template?.name ?? String(localized: "Template"))
         .confirmsDeleting($deleting) { _ in
             saveTask?.cancel()
             isLoaded = false
-            if !path.isEmpty { path.removeLast() }
+            model.options.back()
             Task { await model.deleteTemplate(id, in: node) }
         }
         .onAppear(perform: load)
@@ -232,6 +169,67 @@ struct TemplateEditorPage: View {
             saveTitle()
             save()
         }
+    }
+
+    /// Its name, and what new notes made from it are called.
+    private var names: some View {
+        OptionsSection {
+            LabeledContent {
+                TextField("Template Name", text: $name)
+                    .multilineTextAlignment(.trailing)
+                    .focused($focused, equals: .name)
+                    .submitLabel(.done)
+                    .onSubmit(saveName)
+            } label: {
+                Label("Name", systemImage: "doc.text")
+            }
+            LabeledContent {
+                HStack(spacing: 8) {
+                    TextField("Untitled", text: $title)
+                        .multilineTextAlignment(.trailing)
+                        .focused($focused, equals: .title)
+                        .submitLabel(.done)
+                        .onSubmit(saveTitle)
+                    Menu {
+                        Button("Date") { appendToTitle(NoteTemplate.dateToken) }
+                        Button("Time") { appendToTitle(NoteTemplate.timeToken) }
+                    } label: {
+                        Image(systemName: "plus.circle")
+                            .foregroundStyle(Theme.secondaryText)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Add the day or the time")
+                }
+            } label: {
+                Label("Note Title", systemImage: "textformat")
+            }
+        }
+    }
+
+    private var textEditor: some View {
+        Section {
+            TextEditor(text: $text, selection: $selection)
+                .scrollContentBackground(.hidden)
+                .frame(height: 180)
+        } header: {
+            HStack {
+                Text("Text")
+                Spacer()
+                Menu {
+                    Button("Title") { insert(NoteTemplate.titleToken) }
+                    Button("Date") { insert(NoteTemplate.dateToken) }
+                    Button("Time") { insert(NoteTemplate.timeToken) }
+                } label: {
+                    Label("Insert", systemImage: "plus")
+                        .labelStyle(.titleAndIcon)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                        .contentShape(.rect)
+                }
+            }
+        }
+        .listRowBackground(Theme.card)
     }
 
     private func load() {
@@ -292,9 +290,10 @@ struct TemplateEditorPage: View {
     }
 }
 
-/// A field's value in the template, picked as its type is: an option, a
-/// box, a day, a number of stars, or typed.
-struct TemplateValue: View {
+/// A property's value in a template, on the right of its line as the panel
+/// shows values: a menu for a choice, a switch for a box, a menu of stars,
+/// or text typed in place.
+private struct TemplateValue: View {
     let field: FieldDefinition
     @Binding var value: PropertyValue?
 
@@ -305,67 +304,67 @@ struct TemplateValue: View {
         case .select:
             let current = value?.textValue ?? ""
             let options = field.options ?? []
-            Picker(field.name, selection: Binding(get: { current }, set: { value = $0.isEmpty ? nil : .text($0) })) {
-                Text("Empty").tag("")
-                ForEach(current.isEmpty || options.contains(current) ? options : options + [current], id: \.self) { option in
-                    Text(option).tag(option)
+            menu(current.isEmpty ? nil : current) {
+                Picker(field.name, selection: Binding { current } set: { value = $0.isEmpty ? nil : .text($0) }) {
+                    Text("Empty").tag("")
+                    ForEach(current.isEmpty || options.contains(current) ? options : options + [current], id: \.self) { option in
+                        Text(option).tag(option)
+                    }
                 }
             }
         case .multiSelect:
             let chosen = value?.listValue ?? []
             let options = field.options ?? []
-            LabeledContent(field.name) {
-                Menu {
-                    ForEach(options + chosen.filter { !options.contains($0) }, id: \.self) { option in
-                        Toggle(option, isOn: Binding(
-                            get: { chosen.contains(option) },
-                            set: { isOn in
-                                let values = isOn ? chosen + [option] : chosen.filter { $0 != option }
-                                value = values.isEmpty ? nil : .list(values)
-                            }))
-                    }
-                } label: {
-                    Text(chosen.isEmpty ? String(localized: "Empty") : chosen.joined(separator: ", "))
-                        .lineLimit(1)
+            menu(chosen.isEmpty ? nil : chosen.joined(separator: ", ")) {
+                ForEach(options + chosen.filter { !options.contains($0) }, id: \.self) { option in
+                    Toggle(option, isOn: Binding {
+                        chosen.contains(option)
+                    } set: { isOn in
+                        let values = isOn ? chosen + [option] : chosen.filter { $0 != option }
+                        value = values.isEmpty ? nil : .list(values)
+                    })
+                    .toggleStyle(.automatic)
                 }
             }
         case .checkbox:
-            Toggle(field.name, isOn: Binding(get: { value?.boolValue == true }, set: { value = $0 ? .bool(true) : nil }))
-                .toggleStyle(.box)
+            Toggle(field.name, isOn: Binding { value?.boolValue == true } set: { value = $0 ? .bool(true) : nil })
+                .labelsHidden()
         case .date:
             let current = value?.textValue ?? ""
-            Picker(field.name, selection: Binding(get: { current }, set: { value = $0.isEmpty ? nil : .text($0) })) {
-                Text("Empty").tag("")
-                Text("Day of Creation").tag(Self.today)
-                if !current.isEmpty, current != Self.today {
-                    Text(current).tag(current)
-                }
+            menu(current.isEmpty ? nil : current == Self.today ? String(localized: "Day of Creation") : current) {
+                Button("Empty") { value = nil }
+                Button("Day of Creation") { value = .text(Self.today) }
             }
         case .rating:
             let current = value?.stars ?? 0
-            Picker(field.name, selection: Binding(get: { current }, set: { value = $0 == 0 ? nil : .number(Double($0)) })) {
-                Text("Empty").tag(0)
+            menu(current == 0 ? nil : String(repeating: "★", count: current)) {
+                Button("Empty") { value = nil }
                 ForEach(1...field.starCount, id: \.self) { stars in
-                    Text(String(repeating: "★", count: stars)).tag(stars)
+                    Button(String(repeating: "★", count: stars)) { value = .number(Double(stars)) }
                 }
             }
         case .number:
-            LabeledContent(field.name) {
-                TextField("Empty", text: Binding(
-                    get: { value?.textValue ?? "" },
-                    set: { text in value = Double(text.replacingOccurrences(of: ",", with: ".")).map(PropertyValue.number) }))
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-            }
+            typed { Double($0.replacingOccurrences(of: ",", with: ".")).map(PropertyValue.number) }
+                .keyboardType(.decimalPad)
         default:
-            LabeledContent(field.name) {
-                TextField("Empty", text: Binding(
-                    get: { value?.textValue ?? "" },
-                    set: { value = $0.isEmpty ? nil : .text($0) }))
-                    .multilineTextAlignment(.trailing)
-            }
+            typed { $0.isEmpty ? nil : .text($0) }
         }
     }
-}
 
-// MARK: Names
+    private func typed(_ read: @escaping (String) -> PropertyValue?) -> some View {
+        TextField("Empty", text: Binding { value?.textValue ?? "" } set: { value = read($0) })
+            .multilineTextAlignment(.trailing)
+            .foregroundStyle(Theme.secondaryText)
+    }
+
+    /// The value, or "Empty", with the small arrows of a menu after it.
+    private func menu<Items: View>(_ shown: String?, @ViewBuilder items: () -> Items) -> some View {
+        Menu {
+            items()
+        } label: {
+            MenuValue(value: shown ?? String(localized: "Empty"))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+    }
+}

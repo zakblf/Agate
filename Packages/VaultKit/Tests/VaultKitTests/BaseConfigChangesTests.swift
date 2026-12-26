@@ -16,6 +16,88 @@ import Testing
         #expect(SettingsMerge.merge(older, with: again).notePanelWidth == 560)
     }
 
+    @Test func eachBaseShowsItsViewsItsOwnWay() throws {
+        let older = try JSONDecoder().decode(BaseConfig.self, from: Data("{}".utf8))
+        #expect(older.viewTabs == nil)
+        var config = BaseConfig()
+        config.viewTabs = .icons
+        let again = try JSONDecoder().decode(BaseConfig.self, from: JSONEncoder().encode(config))
+        #expect(again.viewTabs == .icons)
+        #expect(SettingsMerge.merge(older, with: again).viewTabs == .icons)
+        // One a later build wrote shows as names, the base still readable.
+        #expect(try JSONDecoder().decode(BaseConfig.self, from: Data(#"{"viewTabs": "dots"}"#.utf8)).viewTabs == .names)
+    }
+
+    @Test func aBannerIsWholeUnlessItFillsTheWidth() throws {
+        let older = try JSONDecoder().decode(BaseConfig.self, from: Data(#"{"version": 1}"#.utf8))
+        #expect(!older.bannerFills)
+        #expect(try !String(decoding: JSONEncoder().encode(older), as: UTF8.self).contains("bannerFills"))
+        var config = older
+        config.bannerFills = true
+        let again = try JSONDecoder().decode(BaseConfig.self, from: JSONEncoder().encode(config))
+        #expect(again.bannerFills)
+        #expect(SettingsMerge.merge(older, with: again).bannerFills)
+    }
+
+    @Test func aNoteKeepsThePartOfItsBannerItShows() {
+        #expect(NoteCodec.decode("---\nbannerPosition: bottom\n---\nText").frontmatter.bannerPosition == .bottom)
+        #expect(NoteCodec.decode("---\nbannerPosition: 12\n---\nText").frontmatter.bannerPosition == nil)
+        let note = NoteCodec.decode("---\nbannerPosition: top\nauthor: Frank\n---\nText")
+        #expect(VaultImporter.inferFields(from: [note]).map(\.id) == ["author"])
+    }
+
+    @Test func theBannerIsTheFirstImageFieldUnlessPicked() throws {
+        var config = BaseConfig(fields: [
+            FieldDefinition(id: "status", name: "Status", type: .select),
+            FieldDefinition(id: "cover", name: "Cover", type: .image),
+            FieldDefinition(id: "logo", name: "Logo", type: .image),
+        ])
+        #expect(config.bannerField == "cover")
+        config.banner = "logo"
+        #expect(config.bannerField == "logo")
+        let again = try JSONDecoder().decode(BaseConfig.self, from: JSONEncoder().encode(config))
+        #expect(again.banner == "logo")
+        #expect(SettingsMerge.merge(BaseConfig(), with: again).banner == "logo")
+        // Hidden from the notes, or gone: the next one.
+        config.setHidden(true, "logo")
+        #expect(config.bannerField == "cover")
+        config.removeField("cover")
+        #expect(config.bannerField == nil)
+        config.setHidden(false, "logo")
+        config.banner = BaseConfig.noBanner
+        #expect(config.bannerField == nil)
+        #expect(BaseConfig().bannerField == nil)
+    }
+
+    @Test func aLinkAViewTakesItsCoversFromIsAPicture() {
+        var config = BaseConfig(fields: [
+            FieldDefinition(id: "source", name: "Source", type: .url),
+            FieldDefinition(id: "cover", name: "Cover", type: .url),
+        ])
+        #expect(config.bannerField == nil)
+        #expect(config.noteField("cover").type == .url)
+        config.views.append(ViewConfig(id: "cards", name: "Cards", type: .cards, cover: "cover"))
+        #expect(config.bannerField == "cover")
+        #expect(config.noteField("cover").type == .image)
+        #expect(config.noteField("source").type == .url)
+        // Asked for, it shows even if the notes hid it.
+        config.banner = BaseConfig.noBanner
+        config.setHidden(true, "cover")
+        config.showAsBanner("cover")
+        #expect(config.bannerField == "cover")
+    }
+
+    @Test func picturesAreImportedAsImages() {
+        func type(_ key: String, _ value: String) -> FieldType? {
+            VaultImporter.inferFields(from: [NoteCodec.decode("---\n\(key): \"\(value)\"\n---\nText")]).first?.type
+        }
+        #expect(type("photo", "[[dune.jpg]]") == .image)
+        #expect(type("photo", "https://example.com/dune.png?size=2") == .image)
+        #expect(type("cover", "https://example.com/dune") == .image)
+        #expect(type("source", "https://example.com/dune") == .url)
+        #expect(type("author", "[[Frank Herbert]]") == .link)
+    }
+
     @Test func aNewFieldGetsAFreeIdAndOnlyWhatItsTypeUses() throws {
         let config = BaseConfig(fields: [FieldDefinition(id: "status", name: "Status", type: .text)])
         let field = try #require(config.newField(named: "  Status ", type: .rating, options: ["a"]))

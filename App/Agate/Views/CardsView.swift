@@ -4,15 +4,13 @@ import VaultKit
 
 // MARK: - Card
 
-/// A note drawn as a card, as Home's: a soft gray surface on the page,
-/// no shadow, its title large. A cover at the top, rounded and set inside
+/// A note drawn as a card, as Home's and the iPhone's: a thin line on the
+/// page, no gray and no shadow, its title large. A cover at the top, rounded and set inside
 /// the card's edge, the title on up to two lines, the start of its text
 /// on up to three when there is no cover and the view shows it, then the
 /// fields that have a value, in the view's style (`CardFields`). Compact
 /// cards, on the board, have a smaller margin, and show their text only
-/// when the view asks for it. In the grid, a note without a cover keeps
-/// its room, empty, so the cards of a view with covers line up; on the
-/// board, it keeps none.
+/// when the view asks for it. A note without a cover keeps no room for one.
 @MainActor
 enum NoteCard {
     /// Between the title, the text and the fields.
@@ -50,10 +48,6 @@ enum NoteCard {
         let inset = coverInset(compact: compact)
         return inset + ((width - inset * 2) * aspect).rounded()
     }
-
-    /// The card's own surface: a soft gray over the page, darker than it
-    /// in light mode, lighter in dark mode.
-    static let fill = Palette.card
 
     /// What a card shows, measured for its width.
     @MainActor
@@ -105,18 +99,20 @@ enum NoteCard {
     /// Draws a card in `rect`, in a flipped view.
     static func draw(
         _ item: BaseItem, layout: Layout, in rect: NSRect, view: NSView, model: AppModel, coverImage: NSImage?,
-        images: ImageLoads, isSelected: Bool
+        isSelected: Bool
     ) {
         let card = shape(in: rect)
         let dark = CellDrawing.isDark(view)
         let links = (view as? any DrawsLinks)?.links
 
-        // The page under the card's translucent gray, so a card that
-        // passes over another as it glides hides it.
+        // The page's own color, so a card that passes over another as it
+        // glides hides it, inside a thin line.
         Palette.page.setFill()
         card.fill()
-        fill.setFill()
-        card.fill()
+        let line = shape(in: rect.insetBy(dx: Theme.lineWidth / 2, dy: Theme.lineWidth / 2), radius: radius - Theme.lineWidth / 2)
+        line.lineWidth = Theme.lineWidth
+        NSColor.separatorColor.setStroke()
+        line.stroke()
 
         if layout.cover > 0 {
             let edge = coverInset(compact: layout.compact)
@@ -173,7 +169,7 @@ enum NoteCard {
             y += gap
             CardFields.draw(
                 item, fields: layout.fields, style: layout.fieldStyle, x: x, y: y, width: width,
-                model: model, images: images, dark: dark, links: links)
+                model: model, dark: dark, links: links)
         }
 
         if isSelected { outline(rect) }
@@ -280,6 +276,8 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     private var columnCount = 1
     /// Set while the table has no width yet to lay cards out in.
     private var needsRebuild = false
+    /// The table's width when its cards were last laid out for one.
+    private var laidWidth: CGFloat = 0
     private var selectedItemID: String?
     private var hoveredItemID: String?
     private let measures = CardMeasures()
@@ -307,6 +305,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         images.loaded = { [weak self] url in
             self?.imagesLoaded(refits: CoverCache.shared.hasFailed(url) || self?.content?.view.coverFormat == .original)
         }
+        images.webImagesChanged = { [weak self] in self?.imagesLoaded(refits: true) }
     }
 
     // MARK: Updates
@@ -404,6 +403,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     /// their titles wrap differently.
     func widthChanged() {
         guard content != nil else { return }
+        defer { laidWidth = table.bounds.width }
         if needsRebuild || columns(for: availableWidth) != columnCount {
             // More or fewer cards fit in a line, as the note panel opens or
             // closes: they glide to their new places, but not while the
@@ -414,7 +414,9 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         } else {
             // The cards widen with the line, and their covers and titles
             // with them: the lines on screen take their new heights at
-            // once, the others once the width settles.
+            // once, the others once the width settles. They glide as the
+            // note panel opens or closes, not as its edge is dragged.
+            if !table.inLiveResize, abs(table.bounds.width - laidWidth) > 100 { moves.glide(from: shownCards()) }
             noteVisibleHeights()
             if !table.inLiveResize { scheduleHeights() }
             placeCards()
@@ -506,25 +508,17 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
 
     // MARK: Cards
 
-    private func coverURL(of item: BaseItem) -> URL? {
-        guard let base, let view = content?.view else { return nil }
-        return CoverSource.url(for: item, field: view.cover, base: base, model: model)
-    }
-
-    /// The note's cover, unless it could not be read.
     private func shownCover(of item: BaseItem) -> URL? {
-        coverURL(of: item).flatMap { CoverCache.shared.hasFailed($0) ? nil : $0 }
+        guard let base, let view = content?.view else { return nil }
+        return CoverSource.shown(for: item, field: view.cover, base: base, model: model)
     }
 
     /// A card with the fields of the view the note has a value for, and
-    /// the room of its cover when the view shows covers, empty when it has
-    /// none, so the cards line up.
+    /// the room of its cover when it has one.
     private func layout(of item: BaseItem) -> NoteCard.Layout {
         var cover: CGFloat = 0
         if let url = shownCover(of: item) {
             cover = NoteCard.coverRoom(aspect: coverAspect(url), width: cardWidth, compact: false)
-        } else if let view = content?.view, view.cover != nil {
-            cover = NoteCard.coverRoom(aspect: view.coverAspect, width: cardWidth, compact: false)
         }
         return NoteCard.layout(
             item, fields: content?.fields ?? [], fieldStyle: content?.view.shownFieldStyle ?? .detailed, width: cardWidth,
@@ -610,7 +604,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         let cover = card.cover > 0 ? shownCover(of: item).flatMap { images.image($0, maxPixel: coverPixels) } : nil
         NoteCard.draw(
             item, layout: card, in: rect, view: view, model: model,
-            coverImage: cover, images: images, isSelected: item.id == selectedItemID)
+            coverImage: cover, isSelected: item.id == selectedItemID)
     }
 
     /// The pixels a cover is decoded at: enough for a wide card on a Retina

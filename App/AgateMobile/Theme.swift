@@ -5,11 +5,11 @@ import VaultKit
 /// The colors, sizes and fonts of the iPhone app, under the same six
 /// rules as the Mac app (see the Mac's `Theme`):
 ///
-/// 1. Cards, groups and tiles are flat soft gray (`card`): no border, no
-///    shadow, no glass.
+/// 1. Groups and tiles are flat soft gray (`card`): no border, no shadow,
+///    no glass. A note's card (`ItemCard`) is a thin line on the page.
 /// 2. Liquid Glass only on what floats: the header's buttons, the view
 ///    tabs, menus, the conflict banner. One chosen exception: Home's
-///    favorite folders (`FavoriteFolderArt`).
+///    folders (`FavoriteFolderArt`).
 /// 3. The accent only to act or to choose: the default button, the
 ///    outline of a choice, a link, a checked box. Icons stay gray, stars
 ///    take the text's color.
@@ -77,8 +77,13 @@ enum Theme {
         return Color(uiColor: color)
     }
     @MainActor private static var chosenColors: [AccentChoice?: UIColor] = [:]
-    /// Lines between rows and columns, `hairline` thick.
-    static let border = Color.primary.opacity(0.08)
+    /// Every thin line, `lineWidth` thick: around a note's card and a
+    /// picture, between the cells of a table in a note, a note's properties,
+    /// around a value's pill. A List and a Table have none.
+    static let border = Color(uiColor: borderColor)
+    static let borderColor = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.20) : UIColor(white: 0, alpha: 0.13)
+    }
     /// Behind ==highlighted== text in a note: a soft honey, as a marker
     /// pen, `#FFCC73`, as on the Mac.
     static let highlight = UIColor { traits in
@@ -112,11 +117,15 @@ enum Theme {
     /// Groups of rows: the bases.
     static let groupRadius: CGFloat = 20
     static let margin: CGFloat = 16
-    static let hairline: CGFloat = 0.5
-    /// Small pills: the sync line, the Properties switch.
+    static let lineWidth: CGFloat = 1
+    /// Small pills: the sync line, a note's empty properties.
     static let pillHeight: CGFloat = 28
     /// The round buttons of a page's header, the view tabs, fields.
     static let buttonSize: CGFloat = 44
+    /// Where the system puts a toolbar's buttons: from the screen's edge,
+    /// and from one another. Home's own buttons stand there too.
+    static let barMargin: CGFloat = 16
+    static let barSpacing: CGFloat = 12
     /// A checkbox in a note's properties and in the Table (`CheckBox`).
     static let boxSize: CGFloat = 18
 
@@ -149,10 +158,10 @@ enum Theme {
 
     // MARK: Motion
 
-    // The Mac's four motions, the same numbers: `slide` for what slides in
-    // from the side, `motion` for what moves in place, `settle` for what
-    // comes back to rest, `quick` for a check or a press. No other curve or
-    // duration in a view; with Reduce Motion, nothing slides or moves.
+    // Three of the Mac's motions, the same numbers: `motion` for what moves
+    // in place, `settle` for what comes back to rest, `quick` for a check or
+    // a press. No other curve or duration in a view; with Reduce Motion,
+    // nothing moves.
 
     /// What moves in place, as on the Mac: Home's spring, soft, gliding
     /// without bouncing. Also drawn by UIKit (`slideText`).
@@ -163,10 +172,6 @@ enum Theme {
     /// For small, quick changes like a check or a press.
     static let quick = Animation.easeOut(duration: quickDuration)
     static let quickDuration: Double = 0.14
-    /// What slides in from the side, as on the Mac: fast, then slowing to
-    /// rest; `slideBack` is the same path backwards.
-    static let slide = Animation.timingCurve(0.27, 0.75, 0.22, 1, duration: 0.22)
-    static let slideBack = Animation.timingCurve(0.78, 0, 0.73, 0.25, duration: 0.22)
     /// How much a card gives under a press (`PressableStyle`).
     static let pressScale: CGFloat = 0.97
 }
@@ -193,7 +198,7 @@ private struct NameLines: ViewModifier {
 extension ViewType {
     var symbol: String {
         switch self {
-        case .list: "doc.on.doc"
+        case .list: "list.bullet"
         case .table: "tablecells"
         case .cards: "square.grid.2x2"
         }

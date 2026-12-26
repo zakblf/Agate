@@ -71,6 +71,8 @@ final class MobileModel {
         didSet { VaultList.save(vaults) }
     }
     var currentVaultID: UUID?
+    /// The base opened last, in whichever vault.
+    var lastOpened = ShareSettings.lastOpened
     /// The chat, and the vault's chats.
     let chat = ChatSession()
     private(set) var chats: ChatLibrary?
@@ -78,11 +80,21 @@ final class MobileModel {
     var showsAISettings = false
     /// The chat's panel.
     var showsChat = false
+    /// The Options panel, under its button.
+    let options = OptionsSheet()
+    /// The bar, folded as a page scrolls down.
+    let dockFold = DockFold()
     /// The tab in front, and where it is: the page the chat is about.
     var tab = SnapshotMode.tab
-    var router: Router?
+    var pages = PageTabs(path: SnapshotMode.path)
     /// The bases and notes renamed or moved since the vault opened.
     var moves: [(old: String, new: String)] = []
+    /// The note just made, whose page opens with the keyboard on its title:
+    /// already read, so it slides in whole.
+    @ObservationIgnored var madeNote: (path: String, document: NoteDocument?)?
+    /// The title being typed on a note's page and not its name yet: the
+    /// page's menu is used without the field losing the keyboard.
+    @ObservationIgnored var typedTitle: (url: URL, title: String)?
     /// A note to show on Home, by its path: one "Agate" in Share saved
     /// and asked to open (`openSharedNote`). Home opens it and clears it.
     var openRequest: String?
@@ -105,7 +117,7 @@ final class MobileModel {
     var keyring = Keyring() {
         didSet {
             session?.setKeyring(keyring)
-            if !oldValue.ids.isSubset(of: keyring.ids) { CoverCache.shared.removeAll() }
+            if !oldValue.ids.isSubset(of: keyring.ids) { forgetPictures() }
         }
     }
     var unlockedBases: [String: UnlockedBase] = [:]
@@ -184,7 +196,8 @@ final class MobileModel {
     var isVaultOpen: Bool { store != nil }
     /// Whether a locked note, file or base is open now.
     var isUnlocked: Bool { !keyring.isEmpty }
-    var vaultName: String { vaults.first { $0.id == currentVaultID }?.name ?? store?.name ?? "" }
+    var vaultName: String { currentVault?.name ?? store?.name ?? "" }
+    var currentVault: SavedVault? { vaults.first { $0.id == currentVaultID } }
 
     // MARK: Opening
 
@@ -239,6 +252,7 @@ final class MobileModel {
     }
 
     func closeVault() {
+        savePages()
         flushDocuments()
         relock()
         monitor?.stop()
@@ -247,8 +261,8 @@ final class MobileModel {
         presenter = nil
         store = nil
         session = nil
-        // The vault's chats go with it.
-        router = nil
+        // Its pages and its chats go with it.
+        pages = PageTabs()
         chat.startNew()
         chats = nil
         moves = []
@@ -286,6 +300,7 @@ final class MobileModel {
             index = memory
         }
         self.store = store
+        restorePages()
         let session = VaultSession(store: store, index: index)
         session.onEvent = { [weak self] event in self?.noteEvent(event) }
         self.session = session
@@ -322,6 +337,7 @@ final class MobileModel {
 
     func enterBackground() {
         wasInBackground = true
+        savePages()
         // A suspended app's presenter would hold up other apps' writes:
         // it comes back with the app, which then reads everything again.
         presenter?.stop()
@@ -372,8 +388,16 @@ final class MobileModel {
 
     /// Lets go of what can be made again, when iOS runs short of memory.
     func trimMemory() {
+        forgetPictures()
         session?.trimMemory()
+    }
+
+    /// The covers, Home's folders and the tabs' pages: a locked note may be
+    /// in any of them.
+    private func forgetPictures() {
         CoverCache.shared.removeAll()
+        FolderPictures.shared.removeAll()
+        pages.forgetPictures()
     }
 
     func authenticateApp() async {
@@ -398,7 +422,10 @@ final class MobileModel {
             sidebar = loaded.0
             // Unreadable, still coming from iCloud maybe, it leaves those
             // shown.
-            if let config = loaded.1 { vaultConfig = config }
+            if let config = loaded.1 {
+                vaultConfig = config
+                rememberVaultIcon()
+            }
             let files = await Task.detached(priority: .utility) { store.imageFilesByName() }.value
             if self.store === store, files != imageFiles { imageFiles = files }
             await loadLockedHeaders()
@@ -604,15 +631,12 @@ final class MobileModel {
         }
     }
 
-    /// A note, PDF or image of a base already listed, which can be read
-    /// on its own: anything else may change the bases themselves.
+    /// A note, PDF or image of a base already listed, or a note in none,
+    /// which can be read on its own: anything else may change the bases themselves.
     private func isNoteOfKnownBase(_ url: URL) -> Bool {
-        guard let store, !url.lastPathComponent.hasPrefix("."), store.itemKind(of: url) != nil,
-              let base = node(id: store.relativePath(of: url.deletingLastPathComponent()))
-        else { return false }
+        guard let store, !url.lastPathComponent.hasPrefix("."), store.itemKind(of: url) != nil else { return false }
         // A new note changes its base's count, which the list shows.
-        let id = store.relativePath(of: url)
-        return content(of: base)?.items.contains { $0.id == id } == true
+        return item(atPath: store.relativePath(of: url)) != nil
     }
 
     func isPending(_ item: BaseItem) -> Bool {

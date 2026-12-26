@@ -1,17 +1,15 @@
 import SwiftUI
 import VaultKit
 
-/// A base: its name, Options and New Note in the navigation bar, its views
-/// as tabs on one capsule, then the open view, filling the page as on the
-/// Mac. Tapping an item opens the note full screen.
+/// A base: its name and Options on a line at the top, its views as tabs on
+/// one capsule, then the open view, filling the page as on the Mac. As the
+/// notes scroll, the tabs rise to the name's place. Tapping an item opens the
+/// note full screen; the bar's + makes one.
 struct BaseScreen: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
     let baseID: String
-    @State private var showsOptions = SnapshotMode.opensOptions
-    /// The pages Options opens on: none from its button.
-    @State private var optionsStart: [OptionsPage] = []
-    @State private var pageWidth: CGFloat = 402
+    @State private var top = PageTop()
     @State private var asksWebImages = false
 
     var body: some View {
@@ -23,14 +21,13 @@ struct BaseScreen: View {
             }
         }
         .background(Theme.page)
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { pageWidth = $0 }
-        .sheet(isPresented: $showsOptions) {
-            OptionsSheet(baseID: baseID, start: optionsStart) {
-                guard let node = model.node(id: baseID) else { return }
-                Task { await model.trash(node) }
-            }
+        .safeAreaBar(edge: .top, spacing: 0) {
+            BaseHeader(node: model.node(id: baseID), top: top, showWebImages: offersWebImages ? { asksWebImages = true } : nil)
         }
-        .navigationBarTitleDisplayMode(.inline)
+        // The page's own line in place of the system's bar, which keeps
+        // every touch in its band from the tabs that rise there.
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .background(BackSwipe())
         // What turning them on means, before it is done.
         .alert("Show Web Images?", isPresented: $asksWebImages) {
             Button("Show Images") {
@@ -61,182 +58,166 @@ struct BaseScreen: View {
         }
     }
 
+    /// The view's covers are on the web and this iPhone does not load them.
+    private var offersWebImages: Bool {
+        guard WebImagesOffer.shared.isOpen, let node = model.node(id: baseID), model.canOpen(node) else { return false }
+        return model.hasWebCovers(model.currentView(of: node), of: node)
+    }
+
     @ViewBuilder
     private func content(_ node: SidebarNode) -> some View {
         let view = model.currentView(of: node)
-        let offersWebImages = WebImagesOffer.shared.isOpen && model.canOpen(node) && model.hasWebCovers(view, of: node)
         VStack(alignment: .leading, spacing: 0) {
             if model.canOpen(node) {
                 // The tabs float over the view, which scrolls under them,
-                // with nothing behind, as the tab bar at the bottom: only
-                // the navigation bar blurs what passes under it, and fades
-                // softly at its edge.
+                // with nothing behind, as the bar at the bottom.
                 BaseViewContent(node: node, view: view, newNote: {
-                    Task { await newNote(in: node, view: view) }
+                    Task { await model.newNote(in: node) }
                 }, editFields: {
-                    optionsStart = [.baseFields]
-                    showsOptions = true
+                    model.options.open(baseID, at: .baseFields)
                 })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .scrollEdgeEffectStyle(.soft, for: .top)
+                .modifier(BoardRoom(top: top, isBoard: view.isBoard))
+                .background { PageTopFollower(top: top, page: .base(baseID), isBoard: view.isBoard) }
+                // Another view starts at its top, the tabs where they are.
+                .onChange(of: "\(view.id)|\(view.type)|\(view.isBoard)") {
+                    Task { await top.startOver(in: model, isBoard: view.isBoard) }
+                }
                 .safeAreaInset(edge: .top, spacing: 8) {
                     ViewTabs(node: node, selected: view.id)
-                        .dynamicTypeSize(...Theme.controlTypeLimit)
-                        .padding(.top, 6)
+                        .risingTabs(top, buttons: offersWebImages ? 2 : 1)
                 }
             } else {
                 LockedPlaceholder(message: String(localized: "“\(model.displayName(node))” is locked.")) { await model.unlock(node) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        // The name, Options and New Note sit in the bar beside Back, to
-        // leave the page to the view. Everything else about the base is
-        // in Options.
-        .toolbar {
-            // On the left, right after Back.
-            ToolbarItem(placement: .topBarLeading) {
+    }
+}
+
+// MARK: The top
+
+/// Back, the base's name, and Options. Everything else about the base is in
+/// Options.
+private struct BaseHeader: View {
+    @Environment(MobileModel.self) private var model
+    /// Nil once the base is gone.
+    let node: SidebarNode?
+    let top: PageTop
+    /// Offers to load the covers that are on the web.
+    let showWebImages: (() -> Void)?
+
+    var body: some View {
+        PageTopLine(top: top) {
+            if let node {
                 HStack(spacing: 6) {
-                    // Grayed while a locked base can't be read.
-                    BaseIcon(
-                        color: model.canOpen(node) ? model.baseColor(node) : Theme.secondaryText,
-                        icon: model.baseIcon(node), size: 15)
+                    BaseIcon(icon: model.baseIcon(node), size: 15)
                     Text(model.displayName(node))
-                        .font(.headline)
-                        .lineLimit(1)
                 }
-                // The bar gives a leading item hardly any width of its own:
-                // it takes the room left between Back and the buttons on
-                // the right, and truncates past it.
-                .frame(width: titleWidth(canOpen: model.canOpen(node), offersWebImages: offersWebImages), alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
             }
-            .sharedBackgroundVisibility(.hidden)
-            // The view's covers are on the web and this iPhone does not
-            // load them: a picture with an orange mark, before Options,
-            // offers to turn them on.
-            // Off by default, as a note from someone else could see when
-            // it is opened.
-            if offersWebImages {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        asksWebImages = true
-                    } label: {
-                        // In a palette, the first style paints the badge,
-                        // the second the picture.
+        } buttons: {
+            // A picture with an orange mark, before Options, offers to turn
+            // web images on. Off by default, as a note from someone else
+            // could see when it is opened.
+            if let showWebImages {
+                Button(action: showWebImages) {
+                    // In a palette, the first style paints the badge, the
+                    // second the picture.
+                    RoundLabel {
                         Image(systemName: "photo.badge.exclamationmark")
+                            .font(.system(size: 17, weight: .medium))
+                            .imageScale(.large)
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(Color.orange, Color.primary)
                     }
-                    .accessibilityLabel("Show Web Images")
                 }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show Web Images")
             }
-            // Two buttons of their own, each in its glass.
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    optionsStart = []
-                    showsOptions = true
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                }
-                .accessibilityLabel("Options")
+            if let node {
+                RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) { model.options.open(node.id) }
             }
-            if model.canOpen(node) {
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                ToolbarItem(placement: .topBarTrailing) {
-                    let templates = model.config(of: node)?.templates ?? []
-                    if templates.count > 1 {
-                        // A tap uses the default template; holding offers the others.
-                        Menu {
-                            ForEach(templates) { template in
-                                Button(template.name, systemImage: "doc.text") {
-                                    Task { await newNote(in: node, view: view, templateID: template.id) }
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "plus")
-                        } primaryAction: {
-                            Task { await newNote(in: node, view: view) }
-                        }
-                        .accessibilityLabel("New Note")
-                    } else {
-                        Button {
-                            Task { await newNote(in: node, view: view) }
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .accessibilityLabel("New Note")
-                    }
-                }
-            }
-        }
-    }
-
-    /// The page's width less the margins, Back, and the buttons on the
-    /// right with their glass.
-    private func titleWidth(canOpen: Bool, offersWebImages: Bool) -> CGFloat {
-        let trailing: CGFloat = (canOpen ? 116 : 52) + (offersWebImages ? 64 : 0)
-        return max(60, pageWidth - Theme.margin * 2 - 52 - 12 - trailing - 12)
-    }
-
-    private func newNote(in node: SidebarNode, view: ViewConfig, templateID: String? = nil) async {
-        let properties = ViewEngine.newItemProperties(for: view, config: model.config(of: node))
-        let title = (model.config(of: node) ?? BaseConfig()).newNoteTitle(templateID: templateID)
-        if let path = await model.createNote(in: node, title: title, properties: properties, templateID: templateID) {
-            router.open(.note(path))
         }
     }
 }
 
-/// The base's views as tabs on one glass capsule, the open one on a
-/// lighter capsule, then a + in a glass circle that adds a view of a
-/// layout picked in its menu, as on the Mac.
+/// A board takes the room its tabs leave, its columns' names staying under
+/// them.
+private struct BoardRoom: ViewModifier {
+    let top: PageTop
+    let isBoard: Bool
+
+    func body(content: Content) -> some View {
+        content.padding(.top, isBoard ? -PageTop.climb * top.rise : 0)
+    }
+}
+
+/// The base's views, then a new one of a layout picked in a menu: tabs with
+/// a + after them, or a menu under the open one's name.
 private struct ViewTabs: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
     let selected: String
-    @Namespace private var namespace
 
     var body: some View {
-        let views = model.config(of: node)?.views ?? [.defaultList]
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                GlassTabs {
-                    ForEach(views) { view in
-                        CapsuleTab(title: view.name, icon: view.iconChoice, isSelected: view.id == selected, namespace: namespace) {
-                            // The spring the Mac's views move on.
-                            withAnimation(Theme.motion) {
-                                model.selectView(view.id, in: node)
-                            }
-                        }
-                        .id(view.id)
+        let config = model.config(of: node)
+        let views = config?.views ?? [.defaultList]
+        // Each base its own way, picked in its options.
+        let style = config?.viewTabs ?? .names
+        if style == .menu {
+            menu(views)
+        } else {
+            tabs(views, namesOpenOnly: style == .icons)
+        }
+    }
+
+    private func menu(_ views: [ViewConfig]) -> some View {
+        let open = views.first { $0.id == selected } ?? views.first ?? .defaultList
+        return Menu {
+            Picker("Views", selection: Binding(get: { selected }, set: { model.selectView($0, in: node) })) {
+                ForEach(views) { IconMenuLabel(title: $0.name, icon: $0.iconChoice) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Menu("New View", systemImage: "plus") { NewViewButtons(node: node) }
+        } label: {
+            TabMenuLabel(title: open.name, icon: open.iconChoice)
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Views")
+        .accessibilityValue(open.name)
+        // At the tabs' place.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.margin)
+        .padding(.vertical, 4)
+        .dynamicTypeSize(...Theme.controlTypeLimit)
+    }
+
+    private func tabs(_ views: [ViewConfig], namesOpenOnly: Bool) -> some View {
+        TabStrip(
+            items: views.map { TabItem(id: $0.id, title: $0.name, icon: $0.iconChoice) },
+            selection: selected, namesOpenOnly: namesOpenOnly, pick: { model.selectView($0, in: node) }
+        ) { id, tab in
+            // Held, its options, as a right click on the Mac.
+            tab
+                .contentShape(.contextMenuPreview, .capsule)
+                .contextMenu {
+                    if let view = views.first(where: { $0.id == id }) {
+                        ViewButtons(node: node, view: view)
                     }
-                } accessory: {
-                    Menu {
-                        ForEach(ViewType.layouts, id: \.self) { type in
-                            Button(type.defaultName, systemImage: type.symbol) {
-                                Task { await model.addView(type, to: node) }
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Color.primary)
-                            .frame(width: Theme.buttonSize, height: Theme.buttonSize)
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .contentShape(.circle)
-                    }
-                    .accessibilityLabel("New View")
                 }
-                .padding(.horizontal, Theme.margin)
-                .padding(.vertical, 4)
+        } accessory: {
+            Menu {
+                NewViewButtons(node: node)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(width: Theme.buttonSize, height: Theme.buttonSize - 8)
+                    .contentShape(.capsule)
             }
-            .scrollClipDisabled()
-            // A view just added, or picked in Options, comes into sight.
-            .onChange(of: selected) { _, id in
-                withAnimation(Theme.motion) { proxy.scrollTo(id) }
-            }
+            .accessibilityLabel("New View")
         }
     }
 }
@@ -255,6 +236,7 @@ struct BaseViewContent: View {
         let config = model.config(of: node)
         let items = model.visibleItems(of: node, view: view)
         let isLoaded = model.content(of: node)?.isLoaded == true
+        let refresh: @MainActor @Sendable () async -> Void = { [model, node] in await model.loadItems(node) }
         Group {
             if isLoaded, model.loadedItems(of: node).isEmpty {
                 EmptyState(
@@ -274,16 +256,19 @@ struct BaseViewContent: View {
                 // Lines, with a box when the view has a checkbox.
                 case .list:
                     ChecklistLayout(node: node, view: view, config: config, items: items)
+                        .refreshable { await refresh() }
                 case .table:
-                    TableLayout(node: node, view: view, config: config, items: items)
+                    TableLayout(node: node, view: view, config: config, items: items, refresh: refresh)
                         .dynamicTypeSize(...Theme.cardTypeLimit)
                 // Grouped by a Select field, cards show in its columns.
                 case .cards where view.isBoard:
                     KanbanLayout(node: node, view: view, config: config, items: items, editFields: editFields)
-                case .cards: CardsLayout(node: node, view: view, config: config, items: items)
+                        .refreshable { await refresh() }
+                case .cards:
+                    CardsLayout(node: node, view: view, config: config, items: items)
+                        .refreshable { await refresh() }
                 }
             }
         }
-        .refreshable { await model.loadItems(node) }
     }
 }

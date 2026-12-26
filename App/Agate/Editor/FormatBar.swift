@@ -190,7 +190,7 @@ struct HoverBackground: ViewModifier {
 
     private var fill: Color {
         if isOn { return Theme.accent.opacity(isPressed ? 0.24 : 0.14) }
-        if isPressed { return Color.primary.opacity(0.14) }
+        if isPressed { return Theme.pressed }
         return isHovered ? Theme.hover : .clear
     }
 }

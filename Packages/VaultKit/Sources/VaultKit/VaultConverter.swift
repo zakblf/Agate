@@ -111,9 +111,6 @@ public enum VaultConverter {
         public var fields: [FieldDefinition]
         /// Obsidian's daily notes, which get a date from their name.
         public var isJournal: Bool
-        /// The color the base gets, one of the palette's in turn, so the
-        /// bases of an import do not all look alike.
-        public var color: String? = nil
     }
 
     /// What was done.
@@ -208,6 +205,7 @@ public enum VaultConverter {
             try FileIO.createDirectory(assets)
             let target = uniqueURL(in: assets, name: source.lastPathComponent)
             try FileManager.default.copyItem(at: source, to: target)
+            FileIO.copyDates(from: source, to: target)
             report.attachments += 1
             advance()
             placed[media] = (folder, target.lastPathComponent)
@@ -241,13 +239,17 @@ public enum VaultConverter {
                     } else {
                         try FileManager.default.copyItem(at: note.url, to: target)
                     }
+                    // It is as old as its source, not as the import.
+                    FileIO.copyDates(from: note.url, to: target)
                     titles[note.title.lowercased(), default: 0] += 1
                     report.notes += 1
                     advance()
                 }
                 for media in base.media where !referenced.contains(media) {
                     guard let source = analysis.mediaURL(media) else { continue }
-                    try FileManager.default.copyItem(at: source, to: uniqueURL(in: folder, name: source.lastPathComponent))
+                    let target = uniqueURL(in: folder, name: source.lastPathComponent)
+                    try FileManager.default.copyItem(at: source, to: target)
+                    FileIO.copyDates(from: source, to: target)
                     report.files += 1
                     advance()
                 }
@@ -262,7 +264,6 @@ public enum VaultConverter {
                 guard let folder = folderOf[base.planned.id], let name = nameOf[base.planned.id] else { continue }
                 var baseConfig = VaultImporter.config(for: ImportCandidate(
                     id: name, name: name, itemCount: base.planned.noteCount, fields: base.planned.fields, sourcePath: name))
-                baseConfig.color = base.planned.color
                 // A base Obsidian already shows gets its views, not the default ones.
                 let views = analysis.views(for: base)
                 if !views.isEmpty { baseConfig.views = [] }
@@ -302,10 +303,6 @@ public enum VaultConverter {
     }
 
     // MARK: Names
-
-    /// The colors given to the bases in turn, as `base.json` names them:
-    /// the order the app gives new bases theirs.
-    static let palette = ["blue", "green", "yellow", "orange", "purple", "pink", "teal", "red"]
 
     private static func freeName(_ name: String, taken: inout Set<String>) -> String {
         let clean = (try? VaultStore.sanitize(name)) ?? "Notes"
@@ -517,8 +514,7 @@ extension VaultConverter {
                 bases.append(SourceBase(
                     planned: PlannedBase(
                         id: group.id, name: group.name, category: group.category, noteCount: sourceNotes.count,
-                        fileCount: 0, fields: fields, isJournal: isJournal,
-                        color: VaultConverter.palette[bases.count % VaultConverter.palette.count]),
+                        fileCount: 0, fields: fields, isJournal: isJournal),
                     media: groupMedia))
                 notes += sourceNotes
             }

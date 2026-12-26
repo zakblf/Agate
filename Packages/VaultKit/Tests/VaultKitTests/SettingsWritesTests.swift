@@ -14,10 +14,10 @@ import Testing
         var fromElsewhere = try store.baseConfig(at: store.inboxURL)
         fromElsewhere.icon = "book"
         try store.saveBaseConfig(fromElsewhere, at: store.inboxURL)
-        let returned = try VaultSession.updateBaseSettingsNow(at: store.inboxURL, store: store) { $0.color = "blue" }
+        let returned = try VaultSession.updateBaseSettingsNow(at: store.inboxURL, store: store) { $0.banner = "cover" }
         let written = try store.baseConfig(at: store.inboxURL)
         #expect(written == returned)
-        #expect(written.color == "blue")
+        #expect(written.banner == "cover")
         #expect(written.icon == "book")
         #expect(written.files["Lease.pdf"]?.tags == ["housing"])
 
@@ -35,12 +35,12 @@ import Testing
         let pdf = store.inboxURL.appendingPathComponent("Lease.pdf")
         try Data("%PDF-test".utf8).write(to: pdf)
         let base = store.inboxURL
-        async let first = VaultSession.updateBaseSettings(at: base, store: store) { $0.color = "red" }
+        async let first = VaultSession.updateBaseSettings(at: base, store: store) { $0.banner = "cover" }
         async let tag: Void = VaultSession.queuedWrite { try store.updateProperties(at: pdf) { $0.tags = ["housing"] } }
         async let second = VaultSession.updateBaseSettings(at: base, store: store) { $0.icon = "book" }
         _ = try await (first, tag, second)
         let written = try store.baseConfig(at: base)
-        #expect(written.color == "red")
+        #expect(written.banner == "cover")
         #expect(written.icon == "book")
         #expect(written.files["Lease.pdf"]?.tags == ["housing"])
 
@@ -68,10 +68,10 @@ import Testing
         let file = base.appendingPathComponent(VaultLayout.baseConfigFile)
         try FileIO.write(text, to: file)
         await #expect(throws: VaultError.unreadableSettings("Inbox")) {
-            _ = try await VaultSession.updateBaseSettings(at: base, store: store) { $0.color = "red" }
+            _ = try await VaultSession.updateBaseSettings(at: base, store: store) { $0.banner = "cover" }
         }
         #expect(throws: VaultError.unreadableSettings("Inbox")) {
-            _ = try VaultSession.updateBaseSettingsNow(at: base, store: store) { $0.color = "red" }
+            _ = try VaultSession.updateBaseSettingsNow(at: base, store: store) { $0.banner = "cover" }
         }
         #expect(try FileIO.readString(file) == text)
         // Said to be unread, so no one saves empty ones over them.

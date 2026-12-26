@@ -2,125 +2,80 @@ import SwiftUI
 import UIKit
 import VaultKit
 
-/// A base's icon, as on the Mac: one search field on top, the base's
-/// colors for a symbol, then Apple's symbols or every emoji, which have
-/// their own colors. Which of the two is shown at the bottom.
+/// The icon of a base, a view or a vault, the same everywhere: Symbols or
+/// Emoji on top, in the app's bar of tabs, then the icons in categories, and
+/// a field at the bottom to search them, where the app's search is.
 struct IconPicker: View {
     let current: String?
-    let color: BaseColor?
     let choose: (String) -> Void
-    /// Sets the symbol's color; nil offers none, as for a view.
-    let pickColor: ((BaseColor) -> Void)?
     @State private var isEmoji: Bool
     @State private var query = ""
+    @State private var isTyping = false
 
-    init(current: String?, color: BaseColor?, choose: @escaping (String) -> Void, pickColor: ((BaseColor) -> Void)? = nil) {
+    init(current: String?, choose: @escaping (String) -> Void) {
         self.current = current
-        self.color = color
         self.choose = choose
-        self.pickColor = pickColor
-        if case .emoji? = IconChoice(current) {
-            _isEmoji = State(initialValue: true)
-        } else {
-            _isEmoji = State(initialValue: false)
-        }
+        _isEmoji = State(initialValue: IconChoice(current)?.isEmoji ?? false)
     }
 
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 6)
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 14) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(Theme.secondaryText)
-                    TextField(isEmoji ? String(localized: "Search Emoji") : String(localized: "Search Symbols"), text: $query)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .submitLabel(.search)
-                    if !query.isEmpty {
-                        Button {
-                            query = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(Theme.tertiaryText)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear")
-                    }
-                }
-                .font(.callout)
-                .padding(.horizontal, 12)
-                .frame(minHeight: Theme.buttonSize)
-                .background(Theme.fill, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
-                if !isEmoji, let pickColor {
-                    colors(pickColor)
-                }
+        icons
+            .safeAreaInset(edge: .top, spacing: 0) {
+                TabStrip(
+                    [TabItem(id: false, title: String(localized: "Symbols")), TabItem(id: true, title: String(localized: "Emoji"))],
+                    selection: $isEmoji
+                )
+                .padding(.vertical, 6)
             }
-            .padding(.horizontal, Theme.margin)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
-
-            ScrollView {
-                if isEmoji {
-                    emojiGrid
-                } else {
-                    symbolGrid
-                }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                field
             }
-            .scrollDismissesKeyboard(.immediately)
-
-            Picker("Kind", selection: $isEmoji) {
-                Text("Symbols").tag(false)
-                Text("Emoji").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Theme.margin)
-            .padding(.vertical, 10)
-        }
-        .background(Theme.page)
+            .background(Theme.page)
     }
 
-    /// The base's colors, for its symbol; an emoji has its own.
-    private func colors(_ pickColor: @escaping (BaseColor) -> Void) -> some View {
-        HStack(spacing: 0) {
-            ForEach(BaseColor.allCases) { option in
-                Button {
-                    pickColor(option)
-                } label: {
-                    ZStack {
-                        Circle()
-                            .strokeBorder(option == color ? option.color : .clear, lineWidth: 2)
-                            .frame(width: 32, height: 32)
-                        Circle()
-                            .fill(option.color)
-                            .frame(width: 24, height: 24)
-                        if option == color {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(option.label)
-                .accessibilityAddTraits(option == color ? .isSelected : [])
+    private var icons: some View {
+        ScrollView {
+            if isEmoji {
+                emojiGrid
+            } else {
+                symbolGrid
             }
         }
+        // From the top of the other kind.
+        .id(isEmoji)
+        .scrollDismissesKeyboard(.immediately)
     }
 
+    /// A capsule of glass, then the band on the keyboard, as the search's.
+    private var field: some View {
+        BarField(
+            prompt: isEmoji ? String(localized: "Search Emoji") : String(localized: "Search Symbols"), text: $query,
+            isEmpty: query.isEmpty, isFilled: isTyping, isReady: false,
+            onFocus: { typing in withAnimation(Theme.motion) { isTyping = typing } },
+            clear: { query = "" }, close: { UIApplication.hideKeyboard() }
+        ) {
+            if !isTyping {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Theme.secondaryText)
+                    .accessibilityHidden(true)
+            }
+        } after: {
+            EmptyView()
+        }
+        .frame(height: SearchField.height)
+        .keyboardBand(isOn: isTyping)
+    }
+
+    @ViewBuilder
     private var symbolGrid: some View {
-        let names = foundSymbols
-        return grid(isEmpty: names.isEmpty, empty: String(localized: "No Symbol")) {
-            ForEach(names, id: \.self) { name in
-                cell(isSelected: current == name) { choose(name) } label: {
-                    Image(systemName: name)
-                        .font(.system(size: 19))
-                        .foregroundStyle(Color.primary)
-                }
-                .accessibilityLabel(name)
+        if trimmedQuery.isEmpty {
+            categories(IconCatalog.symbolSections.map { ($0.title, $0.symbols.map(\.name)) }, cells: symbolCells)
+        } else {
+            let found = foundSymbols
+            grid(isEmpty: found.isEmpty, empty: String(localized: "No Symbol")) {
+                symbolCells(found)
             }
         }
     }
@@ -128,24 +83,40 @@ struct IconPicker: View {
     @ViewBuilder
     private var emojiGrid: some View {
         if trimmedQuery.isEmpty {
-            LazyVGrid(columns: Self.columns, spacing: 6) {
-                ForEach(IconCatalog.emojiSections, id: \.title) { section in
-                    Section {
-                        emojiCells(section.emoji.map(\.emoji))
-                    } header: {
-                        SectionTitle(section.title)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, section.title == IconCatalog.emojiSections.first?.title ? 0 : 10)
-                    }
-                }
-            }
-            .padding(.horizontal, Theme.margin)
-            .padding(.bottom, 8)
+            categories(IconCatalog.emojiSections.map { ($0.title, $0.emoji.map(\.emoji)) }, cells: emojiCells)
         } else {
-            let found = foundEmoji
+            let found = IconCatalog.emoji(matching: trimmedQuery)
             grid(isEmpty: found.isEmpty, empty: String(localized: "No Emoji")) {
                 emojiCells(found)
             }
+        }
+    }
+
+    /// Every icon, under the title of its category.
+    private func categories<Cells: View>(_ categories: [(title: String, icons: [String])], cells: @escaping ([String]) -> Cells) -> some View {
+        LazyVGrid(columns: Self.columns, spacing: 6) {
+            ForEach(categories, id: \.title) { category in
+                Section {
+                    cells(category.icons)
+                } header: {
+                    SectionTitle(category.title)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, category.title == categories.first?.title ? 0 : 10)
+                }
+            }
+        }
+        .padding(.horizontal, Theme.margin)
+        .padding(.bottom, 8)
+    }
+
+    private func symbolCells(_ names: [String]) -> some View {
+        ForEach(names, id: \.self) { name in
+            cell(isSelected: current == name) { choose(name) } label: {
+                Image(systemName: name)
+                    .font(.system(size: 22))
+                    .foregroundStyle(Color.primary)
+            }
+            .accessibilityLabel(name)
         }
     }
 
@@ -153,7 +124,7 @@ struct IconPicker: View {
         ForEach(emoji, id: \.self) { emoji in
             cell(isSelected: IconCatalog.isSame(emoji, current)) { choose(emoji) } label: {
                 Text(emoji)
-                    .font(.system(size: 26))
+                    .font(.system(size: 30))
             }
         }
     }
@@ -174,15 +145,15 @@ struct IconPicker: View {
         }
     }
 
-    /// A symbol or an emoji, outlined when it is the one chosen.
+    /// A symbol or an emoji, on gray when it is the one chosen.
     private func cell<Label: View>(
         isSelected: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> Label
     ) -> some View {
         Button(action: action) {
             label()
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .choiceOutline(isSelected, cornerRadius: Theme.smallRadius)
+                .frame(height: 50)
+                .background(isSelected ? Theme.fill : .clear, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -197,19 +168,12 @@ struct IconPicker: View {
     /// symbol of that very name when Apple has one not offered here.
     private var foundSymbols: [String] {
         let query = trimmedQuery
-        guard !query.isEmpty else { return IconCatalog.symbols.map(\.name) }
-        var names = IconCatalog.symbols.filter { $0.name.contains(query) || $0.words.contains(query) }.map(\.name)
+        var names = IconCatalog.symbols(matching: query)
         let exact = query.replacingOccurrences(of: " ", with: ".")
         if !names.contains(exact), UIImage(systemName: exact) != nil {
             names.insert(exact, at: 0)
         }
         return names
-    }
-
-    private var foundEmoji: [String] {
-        let query = trimmedQuery
-        guard !query.isEmpty else { return IconCatalog.emoji.map(\.emoji) }
-        return IconCatalog.emoji.filter { $0.words.contains(query) || IconCatalog.isSame($0.emoji, query) }.map(\.emoji)
     }
 }
 
@@ -221,10 +185,8 @@ struct BaseIconPicker: View {
     var body: some View {
         if let node = model.node(id: baseID) {
             let config = model.config(of: node)
-            IconPicker(current: config?.icon, color: config?.color.flatMap(BaseColor.init(rawValue:))) { icon in
+            IconPicker(current: config?.icon) { icon in
                 Task { await model.setIcon(icon, for: node) }
-            } pickColor: { color in
-                Task { await model.setColor(color, for: node) }
             }
         }
     }

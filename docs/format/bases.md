@@ -17,7 +17,6 @@ Other files and every subfolder are ignored, except `.assets/`, where the images
 {
   "version": 1,
   "icon": "book",
-  "color": "green",
   "fields": [
     { "id": "author", "name": "Author", "type": "text" },
     { "id": "status", "name": "Status", "type": "select", "options": ["To read", "Reading", "Done"] },
@@ -55,7 +54,6 @@ Every key may be left out: a missing one takes its default. An empty `base.json`
 | --- | --- | --- | --- |
 | `version` | number | `1` | The version of this file's format. |
 | `icon` | text | a database symbol | An emoji (`"📚"`), or the name of one of Apple's SF Symbols (`"book"`). |
-| `color` | text | none | One of the nine [colors](vault.md#colors). |
 | `fields` | list | none | The base's fields, in the order notes show them ([Fields](fields.md)). |
 | `views` | list | one List | The base's views, in the order of their tabs ([Views](views.md)). |
 | `templates` | list | none | What new notes can start from; the first one is the default. See below. |
@@ -64,7 +62,10 @@ Every key may be left out: a missing one takes its default. An empty `base.json`
 | `encrypted` | boolean | `false` | Kept for older builds. Leave it `false`: a base is locked by becoming a `.lockedbase` folder. |
 | `modifiedVisibility`, `createdVisibility` | `"always"` or `"never"` | `"always"` | Whether a note shows when it was changed or made among its properties, or a click away. |
 | `propertyOrder` | list of ids | dates, then fields | The order a note shows its properties in, field ids with `created` and `modified`. |
+| `banner` | field id | the first `image` field | The Image field whose picture a note shows across its top. An empty text shows it among the properties instead. |
+| `bannerFills` | boolean | `false` | Whether that picture always fills the width, zoomed when it is taller than wide, rather than shown whole. |
 | `notePanelWidth` | number | none | On the Mac, the width of a note opened beside the views, in points. |
+| `viewTabs` | `"names"`, `"icons"` or `"menu"` | `"names"` | On iPhone, how the base shows its views: tabs with their names, tabs with the open one's name alone, or a menu. |
 
 Agate writes `base.json` with its keys sorted and indented. Formatting is free when you write it: any valid JSON is read.
 

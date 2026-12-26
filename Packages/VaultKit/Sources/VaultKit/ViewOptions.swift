@@ -140,17 +140,6 @@ extension ViewConfig {
 public enum ViewChoice: Hashable, Sendable {
     case group, columns, cover, checkbox
 
-    /// The ones a layout has, in the order Options lists them.
-    public static func choices(for type: ViewType) -> [ViewChoice] {
-        switch type {
-        // With a checkbox, a list is a checklist.
-        case .list: [.checkbox, .group]
-        case .table: [.group]
-        // Grouped, cards show in columns, a board's.
-        case .cards: [.cover, .columns]
-        }
-    }
-
     public var title: String {
         switch self {
         case .group, .columns: L10n.string("Group")
@@ -179,14 +168,14 @@ public enum ViewChoice: Hashable, Sendable {
         }
     }
 
-    /// What no field is called; nil when the view needs one.
-    public var noFieldTitle: String? {
-        switch self {
-        case .group, .cover, .columns, .checkbox: L10n.string("None")
+    /// The fields it can be.
+    public func fields(in config: BaseConfig?) -> [FieldDefinition] {
+        ViewEngine.allFields(config).filter { field in
+            field.id != "title" && (types.map { $0.contains(field.type) } ?? true)
         }
     }
 
-    public var keyPath: WritableKeyPath<ViewConfig, String?> {
+    private var keyPath: WritableKeyPath<ViewConfig, String?> {
         switch self {
         case .group, .columns: \.groupBy
         case .cover: \.cover
@@ -194,8 +183,17 @@ public enum ViewChoice: Hashable, Sendable {
         }
     }
 
+    /// The field the view uses for it; nil for none.
+    public func field(of view: ViewConfig, in config: BaseConfig?) -> String? {
+        self == .cover ? view.coverField(in: config) : view[keyPath: keyPath]
+    }
+
+    public func set(_ field: String?, of view: inout ViewConfig) {
+        if self == .cover { view.setCover(field) } else { view[keyPath: keyPath] = field }
+    }
+
     /// The name of the field the view uses for it, or what none is called.
     public func value(of view: ViewConfig, in config: BaseConfig?) -> String {
-        view[keyPath: keyPath].map { ViewEngine.field($0, in: config).name } ?? noFieldTitle ?? L10n.string("None")
+        field(of: view, in: config).map { ViewEngine.field($0, in: config).name } ?? L10n.string("None")
     }
 }

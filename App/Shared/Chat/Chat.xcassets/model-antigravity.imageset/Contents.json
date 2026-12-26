@@ -1,17 +1,17 @@
 {
   "images": [
     {
-      "filename": "gemini-cli@1x.png",
+      "filename": "antigravity@1x.png",
       "idiom": "universal",
       "scale": "1x"
     },
     {
-      "filename": "gemini-cli@2x.png",
+      "filename": "antigravity@2x.png",
       "idiom": "universal",
       "scale": "2x"
     },
     {
-      "filename": "gemini-cli@3x.png",
+      "filename": "antigravity@3x.png",
       "idiom": "universal",
       "scale": "3x"
     }

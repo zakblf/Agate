@@ -5,7 +5,7 @@ import Foundation
 // the vault key (Touch ID), opens that key, and keeps only it in memory,
 // so the other notes and bases stay locked. What a locked item shows in
 // the sidebar and the views stays in clear: a note's title, properties
-// and cover, a file's name, a base's name, icon and color. Its text, its
+// and cover, a file's name, a base's name and icon. Its text, its
 // other images, its bytes or its notes are sealed.
 
 /// The key of one locked note, file or base, sealed with the vault key.
@@ -202,14 +202,13 @@ enum LockedFile {
 // MARK: Bases
 
 /// What a locked base shows while it is locked, in clear in its folder's
-/// `lock.json`: its icon and color (its name is its folder's), and its key,
+/// `lock.json`: its icon (its name is its folder's), and its key,
 /// sealed with the vault key. Its settings, notes and files are sealed with
 /// that key.
 public struct BaseLock: Sendable, Hashable, Codable {
     public var version = 2
     public var key: WrappedKey
     public var icon: String?
-    public var color: String?
 
     static let fileName = "lock.json"
 

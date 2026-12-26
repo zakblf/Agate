@@ -20,6 +20,16 @@ enum CoverSource {
         }
         return item.isPicture ? item.url : nil
     }
+
+    /// The same, for a view that gives a cover its room: none for one that
+    /// could not be read, or that is on the web while web images are off.
+    @MainActor
+    static func shown(for item: BaseItem, field: String?, base: SidebarNode, model: AppModel) -> URL? {
+        guard let url = url(for: item, field: field, base: base, model: model), !CoverCache.shared.hasFailed(url),
+              url.isFileURL || WebImageStore.isEnabled
+        else { return nil }
+        return url
+    }
 }
 
 /// Decodes images off the main thread at the size they are drawn and keeps
@@ -58,7 +68,8 @@ final class CoverCache {
     }
 
     func cached(_ url: URL, maxPixel: Int = 700) -> NSImage? {
-        cache.object(forKey: key(url, maxPixel)) ?? cache.object(forKey: key(url, 700))
+        // A card's picture does for anything smaller, not for a banner.
+        cache.object(forKey: key(url, maxPixel)) ?? (maxPixel < 700 ? cache.object(forKey: key(url, 700)) : nil)
     }
 
     /// A file's image decoded right away at most `maxPixel` wide or high,
@@ -112,6 +123,9 @@ final class CoverCache {
 @MainActor
 final class ImageLoads {
     var loaded: (@MainActor (URL) -> Void)?
+    /// Web images were turned on or off: their covers take their room, or
+    /// give it back.
+    var webImagesChanged: (@MainActor () -> Void)?
     private var pending: Set<String> = []
     /// The images drawn last, the most recent at the end. The shared cache
     /// lets images go when memory runs short; a cover kept here stays on
@@ -138,11 +152,13 @@ final class ImageLoads {
         if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
     }
 
-    /// Web images just turned on: the views draw those they asked for.
+    /// Web images just turned on: the views also draw those they asked for.
     private func webSettingChanged() {
         let loads = WebImageStore.isEnabled
-        defer { loadsWeb = loads }
-        guard loads, !loadsWeb else { return }
+        guard loads != loadsWeb else { return }
+        loadsWeb = loads
+        webImagesChanged?()
+        guard loads else { return }
         let urls = waitingForWeb
         waitingForWeb = []
         for url in urls { loaded?(url) }

@@ -16,20 +16,25 @@ struct PropertiesEditor: View {
     var maxHeight: CGFloat? = 230
     /// The note's path in the vault, which gives its dates; nil for none.
     var path: String?
+    /// The Image field shown as the note's banner, left out of the rows.
+    var banner: String?
+    /// When a new note was made, for its dates until its base lists it.
+    var made: Date?
 
     /// The note as its base lists it, with when it was modified and made.
     private var item: BaseItem? {
-        guard let path else { return nil }
-        return model.session?.content(of: (path as NSString).deletingLastPathComponent).items.first { $0.id == path }
+        path.flatMap(model.item(atPath:))
     }
 
     /// The note's dates and the base's fields, in the order its base keeps:
-    /// the dates only when the note is known.
+    /// the dates only when the note is known. None for a note in no base:
+    /// they come with it.
     private var properties: [FieldDefinition] {
+        if let path, model.isInNoBase(path) { return [] }
         let config = config ?? BaseConfig()
         return config.noteProperties
-            .filter { item != nil || !BaseConfig.noteDates.contains($0) }
-            .map { ViewEngine.field($0, in: config) }
+            .filter { $0 != banner && (item != nil || made != nil || !BaseConfig.noteDates.contains($0)) }
+            .map { config.noteField($0) }
     }
 
     /// Those the note hides, shown at a tap under the others.
@@ -39,7 +44,7 @@ struct PropertiesEditor: View {
 
     private var fields: [FieldDefinition] {
         let own = properties.filter { !(config?.isHidden($0.id) ?? false) }
-        let known = Set((config?.fields ?? []).map(\.id) + ["created"])
+        let known = Set((config?.fields ?? []).map(\.id) + ["created", BannerPosition.key])
         let extra = document.note.frontmatter.properties
             .filter { !known.contains($0.key) }
             .map(\.impliedField)
@@ -57,12 +62,24 @@ struct PropertiesEditor: View {
             foldsEmpty: true,
             isFlat: true)
         .environment(\.imageFieldBase, imageBase)
+        .environment(\.showAsBanner, showAsBanner)
+    }
+
+    /// Shows an Image field across the top of the base's notes: none for a
+    /// value the base has no field for.
+    private var showAsBanner: ((String) -> Void)? {
+        guard let path, let config, imageBase != nil else { return nil }
+        let pictures = Set(config.pictureFields.map(\.id))
+        return { id in
+            guard pictures.contains(id) else { return }
+            Task { await model.updateNoteProperties(forItemAt: path) { $0.showAsBanner(id) } }
+        }
     }
 
     /// When the note was modified or made, shown and never typed.
     private func dateLabel(_ id: String) -> String? {
-        guard BaseConfig.noteDates.contains(id), let item else { return nil }
-        return (id == "created" ? item.created : item.modified)
+        guard BaseConfig.noteDates.contains(id), let date = (id == "created" ? item?.created : item?.modified) ?? made else { return nil }
+        return date
             .formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
 
@@ -85,7 +102,7 @@ struct FileProperties: View {
 
     /// The item as the base holds it now, with the values just set.
     private var current: BaseItem {
-        model.session?.content(of: (item.id as NSString).deletingLastPathComponent).items.first { $0.id == item.id } ?? item
+        model.item(atPath: item.id) ?? item
     }
 
     private var properties: [FieldDefinition] {
@@ -150,6 +167,7 @@ struct FieldsOrderSheet: View {
         let ids = config.noteProperties
         NavigationStack {
             List {
+                bannerSection(config)
                 Section {
                     ForEach(ids, id: \.self) { id in
                         let field = ViewEngine.field(id, in: config)
@@ -176,12 +194,33 @@ struct FieldsOrderSheet: View {
             .navigationTitle("Properties")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     CloseButton { dismiss() }
                 }
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// Which picture goes across the top of the base's notes, when it has
+    /// an Image field.
+    @ViewBuilder
+    private func bannerSection(_ config: BaseConfig) -> some View {
+        let images = config.pictureFields.filter { !$0.isHidden }
+        if !images.isEmpty {
+            Section {
+                Picker("Banner", selection: Binding(
+                    get: { config.bannerField ?? BaseConfig.noBanner },
+                    set: { id in Task { await model.updateNoteProperties(forItemAt: path) { $0.banner = id } } })
+                ) {
+                    ForEach(images) { Text($0.name).tag($0.id) }
+                    Text("None").tag(BaseConfig.noBanner)
+                }
+            } footer: {
+                Text("The image across the top of every note of the base.")
+            }
+            .listRowBackground(Theme.card)
+        }
     }
 
     /// The eye beside a property: a tap hides it from the base's notes, or

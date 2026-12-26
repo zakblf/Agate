@@ -1,17 +1,15 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import VaultKit
 
-// MARK: Fields
+// MARK: Fields shown by the view
 
-/// The fields the view shows, in its order, then those it hides. The eye
-/// shows or hides one in this view only; Edit reorders the shown ones; a
-/// field of the base opens its page.
+/// The fields the view shows, in its order, then those it hides, each with
+/// its switch: holding a shown one moves it. Content, the start of a note's
+/// text, keeps its place under the title, on the layouts that can show it.
 struct FieldsPage: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
     let view: ViewConfig
-    @Binding var path: [OptionsPage]
 
     var body: some View {
         let config = model.config(of: node)
@@ -19,211 +17,75 @@ struct FieldsPage: View {
         let hidden = ViewEngine.allFields(config).filter { field in
             field.id != "title" && !shown.contains { $0.id == field.id }
         }
-        List {
-            Section {
-                Label("Title", systemImage: "textformat")
-                    .badge("Always")
-                if view.canShowContent {
-                    contentRow
+        let canHideContent = view.canShowContent && view.isContentShown
+        let canAddContent = view.canShowContent && !view.isContentShown
+        OptionsForm {
+            OptionsSection(
+                title: String(localized: "Shown"),
+                hint: shown.count > 1 ? String(localized: "Hold a field to move it.") : nil
+            ) {
+                LabeledContent {
+                    Text("Always")
+                } label: {
+                    Label("Title", systemImage: "textformat")
                 }
-                ForEach(shown) { field in
-                    row(field, isShown: true, config: config)
-                }
-                .onMove { source, destination in
-                    Task { await model.moveShown(from: source, to: destination, in: view.id, of: node) }
-                }
-            } header: {
-                Text("Shown in \(view.name)")
-            }
-            .listRowBackground(Color.clear)
-            if !hidden.isEmpty {
-                Section("Hidden") {
-                    ForEach(hidden) { field in
-                        row(field, isShown: false, config: config)
+                if canHideContent { content }
+                ForEach(shown) { line($0, isShown: true) }
+                    .movable { ids in
+                        Task { await model.updateView(view.id, of: node) { $0.show = ids } }
                     }
+            }
+            if canAddContent || !hidden.isEmpty {
+                OptionsSection(title: String(localized: "Hidden")) {
+                    if canAddContent { content }
+                    ForEach(hidden) { line($0, isShown: false) }
                 }
-                .listRowBackground(Color.clear)
             }
-            Section {
-            } footer: {
-                Text("The eye shows or hides a field in this view only. Edit reorders them. New fields are made in the base's Fields.")
-            }
-            .listRowBackground(Color.clear)
         }
-        .panelBackground()
-        .labelStyle(.row)
-        .navigationTitle("Fields")
-        .toolbar { EditButton() }
+        // A field goes from one group to the other.
+        .animation(Theme.motion, value: shown.map(\.id))
+        .animation(Theme.motion, value: view.isContentShown)
     }
 
-    /// Content, the start of a note's text, under the title: its eye, and
-    /// no page.
-    private var contentRow: some View {
-        let isShown = view.isContentShown
-        return HStack {
-            Label("Content", systemImage: "text.alignleft")
-                .foregroundStyle(isShown ? Color.primary : Theme.secondaryText)
-            Spacer(minLength: 8)
-            Button {
-                Task { await model.toggleContent(in: view.id, of: node) }
-            } label: {
-                Image(systemName: isShown ? "eye" : "eye.slash")
-                    .foregroundStyle(isShown ? Theme.secondaryText : Theme.tertiaryText)
-                    .frame(width: 30, height: 30)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(isShown ? String(localized: "Hide Content") : String(localized: "Show Content"))
-        }
-        .padding(.trailing, 22)
-        .moveDisabled(true)
+    private var content: some View {
+        Toggle("Content", systemImage: "text.alignleft", isOn: Binding(
+            get: { view.isContentShown },
+            set: { _ in Task { await model.toggleContent(in: view.id, of: node) } }))
     }
 
-    /// A field: its symbol and name, its eye, and its page when it is one
-    /// of the base's own.
-    @ViewBuilder
-    private func row(_ field: FieldDefinition, isShown: Bool, config: BaseConfig?) -> some View {
-        let line = HStack {
-            Label(field.name, systemImage: field.type.symbol)
-                .foregroundStyle(isShown ? Color.primary : Theme.secondaryText)
-            Spacer(minLength: 8)
-            Button {
-                Task { await model.toggleShown(field.id, in: view.id, of: node) }
-            } label: {
-                Image(systemName: isShown ? "eye" : "eye.slash")
-                    .foregroundStyle(isShown ? Theme.secondaryText : Theme.tertiaryText)
-                    .frame(width: 30, height: 30)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(isShown ? String(localized: "Hide \(field.name)") : String(localized: "Show \(field.name)"))
-        }
-        if config?.field(field.id) != nil {
-            NavigationLink(value: OptionsPage.field(field.id)) { line }
-        } else {
-            // Kept clear of where the others' chevron is, so every eye
-            // lines up.
-            line.padding(.trailing, 22)
-        }
+    private func line(_ field: FieldDefinition, isShown: Bool) -> some View {
+        Toggle(field.name, systemImage: field.type.symbol, isOn: Binding(
+            get: { isShown },
+            set: { _ in Task { await model.toggleShown(field.id, in: view.id, of: node) } }))
     }
 }
 
-/// The base's fields, from its options: each opens its page, to rename
-/// it, change its type or options, or delete it; New Field makes one and
-/// opens it to pick its type.
+// MARK: Fields of the base
+
+/// The base's fields: a tap opens one, to rename it, change its type or
+/// options, or delete it; New Field makes one, its name typed in place,
+/// and opens it to pick its type.
 struct BaseFieldsPage: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
-    @Binding var path: [OptionsPage]
-    @State private var addsField = false
-    @State private var newName = ""
 
     var body: some View {
         let fields = model.config(of: node)?.fields ?? []
-        List {
+        OptionsForm {
             if !fields.isEmpty {
-                Section {
+                OptionsSection {
                     ForEach(fields) { field in
-                        NavigationLink(value: OptionsPage.field(field.id)) {
-                            LabeledContent {
-                                Text(field.type.label)
-                            } label: {
-                                Label(field.name, systemImage: field.type.symbol)
-                            }
-                        }
+                        PageLine(field.name, symbol: field.type.symbol, value: field.type.label, page: .field(field.id))
                     }
                 }
-                .listRowBackground(Color.clear)
             }
-            Section {
-                Button {
-                    newName = ""
-                    addsField = true
-                } label: {
-                    Label("New Field", systemImage: "plus")
-                }
-                .foregroundStyle(Color.primary)
-            } footer: {
-                if fields.isEmpty {
-                    Text("Each field is a property of every note of the base, such as a status or a date.")
-                }
-            }
-            .listRowBackground(Color.clear)
-        }
-        .panelBackground()
-        .labelStyle(.row)
-        .navigationTitle("Fields")
-        .nameCapsule(
-            String(localized: "New Field"), isPresented: $addsField, name: $newName, placeholder: String(localized: "Field Name"), action: String(localized: "Add"),
-            message: String(localized: "A text field. Pick its type next."), submit: add)
-    }
-
-    private func add() {
-        let name = newName
-        Task {
-            if let field = await model.addField(named: name, to: node) {
-                path.append(.field(field.id))
-            }
-        }
-    }
-}
-
-/// The three layouts, the view's checked, as a choice in a list.
-struct LayoutPage: View {
-    @Environment(MobileModel.self) private var model
-    let node: SidebarNode
-    let view: ViewConfig
-    @Binding var path: [OptionsPage]
-
-    var body: some View {
-        Form {
-            Section {
-                ForEach(ViewType.layouts, id: \.self) { type in
-                    Button {
-                        Task { await model.setLayout(type, of: view.id, in: node) }
-                        if !path.isEmpty { path.removeLast() }
-                    } label: {
-                        HStack {
-                            Label(type.defaultName, systemImage: type.symbol)
-                            Spacer()
-                            if view.type == type {
-                                Image(systemName: "checkmark")
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(Theme.accent)
-                            }
-                        }
-                        .contentShape(.rect)
-                    }
-                    .foregroundStyle(Color.primary)
-                    .accessibilityAddTraits(view.type == type ? .isSelected : [])
-                }
-            }
-            .listRowBackground(Color.clear)
-        }
-        .panelBackground()
-        .labelStyle(.row)
-        .navigationTitle("Layout")
-    }
-}
-
-/// The view's icon: an emoji or a symbol, saved at each pick. The
-/// layout's own symbol, or Use Layout Icon, lets it follow the layout
-/// again.
-struct ViewIconPage: View {
-    @Environment(MobileModel.self) private var model
-    let node: SidebarNode
-    let view: ViewConfig
-
-    var body: some View {
-        IconPicker(current: view.iconChoice.text, color: nil) { icon in
-            Task { await model.updateView(view.id, of: node) { $0.icon = icon == $0.type.symbol ? nil : icon } }
-        }
-        .navigationTitle("Icon")
-        .toolbar {
-            if view.icon != nil {
-                ToolbarItem(placement: .bottomBar) {
-                    Button("Use Layout Icon") {
-                        Task { await model.updateView(view.id, of: node) { $0.icon = nil } }
+            OptionsSection(hint: fields.isEmpty
+                ? String(localized: "The base has no fields yet. Each one is a property of every note, such as a status or a date.")
+                : nil
+            ) {
+                NewLine(title: String(localized: "New Field"), placeholder: String(localized: "Field Name")) { name in
+                    Task {
+                        if let field = await model.addField(named: name, to: node) { model.options.push(.field(field.id)) }
                     }
                 }
             }
@@ -237,117 +99,83 @@ struct FieldPage: View {
     @Environment(MobileModel.self) private var model
     let node: SidebarNode
     let field: FieldDefinition
-    @Binding var path: [OptionsPage]
     @State private var name = ""
     @State private var newOption = ""
     @State private var confirmsDelete = false
     @FocusState private var isNameFocused: Bool
 
+    /// An option as a line that moves.
+    private struct Option: Identifiable {
+        let id: String
+    }
+
     var body: some View {
-        Form {
-            Section("Name") {
-                TextField("Name", text: $name)
-                    .submitLabel(.done)
-                    .focused($isNameFocused)
-                    .onSubmit(rename)
-            }
-            .listRowBackground(Color.clear)
-            Section {
-                // The type's icon once, gray on the left; its name alone on
-                // the right.
+        OptionsForm {
+            OptionsSection {
                 LabeledContent {
-                    Menu {
-                        Picker("Type", selection: Binding(get: { field.type }, set: { type in update { $0.type = type } })) {
-                            ForEach(FieldType.choosable.contains(field.type) ? FieldType.choosable : FieldType.choosable + [field.type], id: \.self) { type in
-                                Label(type.label, systemImage: type.symbol)
-                                    .tag(type)
-                            }
-                        }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(field.type.label)
-                            Image(systemName: "chevron.up.chevron.down")
-                                .font(.footnote.weight(.medium))
-                        }
-                        .foregroundStyle(Theme.secondaryText)
-                    }
+                    TextField("Name", text: $name)
+                        .multilineTextAlignment(.trailing)
+                        .submitLabel(.done)
+                        .focused($isNameFocused)
+                        .onSubmit(rename)
                 } label: {
-                    Label("Type", systemImage: field.type.symbol)
-                        .labelStyle(.row)
+                    Label("Name", systemImage: "textformat")
                 }
-            }
-            .listRowBackground(Color.clear)
-            if field.type == .rating {
-                Section {
+                PageLine(String(localized: "Type"), symbol: field.type.symbol, value: field.type.label, page: .fieldType(field.id))
+                if field.type == .rating {
                     // A tap on a star sets how many the field has.
                     let stars = field.starCount
-                    LabeledContent("Stars") {
-                        StarsView(value: stars, max: FieldDefinition.starCounts.upperBound, size: 16) { count in
+                    LabeledContent {
+                        StarsView(value: stars, max: FieldDefinition.starCounts.upperBound, size: 18) { count in
                             update { $0.max = count ?? stars }
                         }
+                    } label: {
+                        Label("Stars", systemImage: "star")
                     }
                 }
-                .listRowBackground(Color.clear)
             }
             if field.type.hasOptions {
-                Section("Options") {
-                    ForEach(field.options ?? [], id: \.self) { option in
-                        OptionRow(option: option)
-                    }
-                    .onMove { source, destination in
-                        update { field in
-                            var options = field.options ?? []
-                            options.move(fromOffsets: source, toOffset: destination)
-                            field.options = options
+                let options = field.options ?? []
+                OptionsSection(
+                    title: String(localized: "Options"),
+                    hint: options.count > 1 ? String(localized: "Hold an option to move it.") : nil
+                ) {
+                    ForEach(options.map(Option.init)) { option in
+                        OptionLine(option: option.id) {
+                            update { $0.options?.removeAll { $0 == option.id } }
                         }
                     }
-                    .onDelete { offsets in
-                        update { field in
-                            var options = field.options ?? []
-                            options.remove(atOffsets: offsets)
-                            field.options = options
-                        }
+                    .movable { options in
+                        update { $0.options = options }
                     }
-                    TextField("Add Option", text: $newOption)
-                        .submitLabel(.done)
-                        .onSubmit(addOption)
+                    TypeLine(placeholder: String(localized: "Add Option"), text: $newOption, submit: addOption)
                 }
-                .listRowBackground(Color.clear)
             }
-            Section {
-                Button(role: .destructive) {
-                    confirmsDelete = true
-                } label: {
-                    DestructiveLabel(String(localized: "Delete Field"))
-                }
-            } footer: {
-                Text("Notes keep their values, so nothing is lost if the field comes back.")
+            OptionsSection {
+                DeleteLine(String(localized: "Delete Field")) { confirmsDelete = true }
             }
-            .listRowBackground(Color.clear)
-        }
-        .panelBackground()
-        .labelStyle(.row)
-        .navigationTitle(field.name)
-        .toolbar {
-            if field.type.hasOptions { EditButton() }
         }
         .onAppear { name = field.name }
         .onChange(of: isNameFocused) { _, isFocused in
             if !isFocused { rename() }
         }
+        .onDisappear(perform: rename)
         .alert("Delete the field “\(field.name)”?", isPresented: $confirmsDelete) {
             Button("Delete Field", role: .destructive) {
-                // The page goes back on its own once the field is gone;
-                // going back here as well would leave Fields too.
+                // The page goes back on its own once the field is gone.
                 let id = field.id
                 Task { await model.deleteField(id, from: node) }
             }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Notes keep their values, so nothing is lost if the field comes back.")
         }
     }
 
     private func rename() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Gone, or renamed already.
+        guard model.config(of: node)?.field(field.id) != nil else { return }
         guard !trimmed.isEmpty else {
             name = field.name
             return
@@ -362,29 +190,58 @@ struct FieldPage: View {
         update { $0.options = ($0.options ?? []) + [option] }
     }
 
+    /// Changes the field as the base has it then.
     private func update(_ change: (inout FieldDefinition) -> Void) {
-        var changed = field
+        let current = model.config(of: node)?.field(field.id) ?? field
+        var changed = current
         change(&changed)
-        guard changed != field else { return }
+        guard changed != current else { return }
         let updated = changed
         Task { await model.updateField(updated, in: node) }
     }
 }
 
-/// An option of a choice field, as notes show it, and its color.
-struct OptionRow: View {
+/// The types a field can be, the one it is checked. A pick goes back to
+/// the field.
+struct FieldTypePage: View {
+    @Environment(MobileModel.self) private var model
+    let node: SidebarNode
+    let field: FieldDefinition
+
+    var body: some View {
+        let types = FieldType.choosable.contains(field.type) ? FieldType.choosable : FieldType.choosable + [field.type]
+        OptionsForm {
+            OptionsSection {
+                ForEach(types, id: \.self) { type in
+                    CheckLine(title: type.label, symbol: type.symbol, isOn: field.type == type) {
+                        var changed = field
+                        changed.type = type
+                        let updated = changed
+                        if updated != field { Task { await model.updateField(updated, in: node) } }
+                        model.options.back()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// An option of a choice field, as notes show it, and its color, picked
+/// from the dot with Delete.
+private struct OptionLine: View {
     @Environment(MobileModel.self) private var model
     let option: String
+    let delete: () -> Void
 
     var body: some View {
         let selected = model.vaultConfig.tagColors[option]
-        HStack {
-            TagChip(tag: option, color: model.tagColor(option))
-            Spacer(minLength: 8)
+        LabeledContent {
             Menu {
-                Picker("Color", selection: Binding(
-                    get: { selected ?? "" },
-                    set: { name in Task { await model.setTagColor(BaseColor(rawValue: name), for: option) } })) {
+                Picker("Color", selection: Binding {
+                    selected ?? ""
+                } set: { name in
+                    Task { await model.setTagColor(BaseColor(rawValue: name), for: option) }
+                }) {
                     Text("Automatic").tag("")
                     ForEach(BaseColor.allCases) { color in
                         Label {
@@ -398,14 +255,20 @@ struct OptionRow: View {
                         .tag(color.rawValue)
                     }
                 }
+                Divider()
+                Button("Delete Option", systemImage: "trash", role: .destructive, action: delete)
             } label: {
                 Circle()
                     .fill(model.tagColor(option))
                     .frame(width: 16, height: 16)
-                    .frame(width: 30, height: 30)
+                    .frame(width: Theme.buttonSize, height: 30)
                     .contentShape(.rect)
             }
+            .buttonStyle(.borderless)
+            .padding(.trailing, -14)
             .accessibilityLabel("Color of \(option)")
+        } label: {
+            TagChip(tag: option, color: model.tagColor(option))
         }
     }
 }

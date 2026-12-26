@@ -257,7 +257,7 @@ public final class VaultSession {
             self.isFilled = true
         }
         let now = Date()
-        for base in bases where base.kind == .base { checked[base.id] = now }
+        for base in bases + [loose] where base.kind == .base { checked[base.id] = now }
         setRecent(recent)
         // A note of theirs changed meanwhile, but others may have on disk.
         for base in skipped { await refresh(base) }
@@ -437,11 +437,18 @@ public final class VaultSession {
 
     // MARK: Helpers
 
+    /// The notes in no base, at the vault's root: kept and checked as a
+    /// base's are, under an empty id.
+    private var loose: SidebarNode {
+        SidebarNode(id: "", name: "", url: store.root, kind: .base, children: [], itemCount: 0, config: nil)
+    }
+
     private func stamps() -> [String: Int] {
         contents.mapValues { $0.stamp }
     }
 
-    /// Puts the notes of each open, unlocked base in place, skipping bases
+    /// Puts the notes of each open, unlocked base in place, and those in
+    /// none, skipping bases
     /// patched since `stamps` was taken, which it returns: their notes are
     /// newer.
     @discardableResult
@@ -452,7 +459,7 @@ public final class VaultSession {
             let baseID = (item.id as NSString).deletingLastPathComponent
             byBase[baseID, default: []].append(item)
         }
-        for base in bases where base.kind == .base {
+        for base in bases + [loose] where base.kind == .base {
             let content = self.content(of: base.id)
             // Without a stamp, its notes were first asked for since.
             if stamps[base.id].map({ $0 != content.stamp }) ?? content.isLoaded {

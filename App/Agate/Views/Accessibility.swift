@@ -35,8 +35,6 @@ extension GridCell.Content {
             return "\(field.name): \(value)"
         case .group(let value, let field, let count):
             return "\(field.name): \(value ?? String(localized: "None")), \(Counts.notes(count))"
-        case .new:
-            return String(localized: "New Note")
         case .totalsTitle(let count):
             return Counts.notes(count)
         case .total(let text):

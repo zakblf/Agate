@@ -5,12 +5,14 @@ import VaultKit
 // Creating bases, categories and notes, writing open notes, renaming,
 // setting one value from a view, and moving to the Trash.
 extension MobileModel {
+    /// Makes a base and opens it, as on the Mac: in the list, it could be
+    /// far from what is on screen.
     func createBase(named name: String) async {
         guard let store else { return }
-        let color = BaseColor.next(after: sidebar).rawValue
         do {
-            try await runInBackground { _ = try store.createBase(named: name, config: BaseConfig(color: color)) }
+            let url = try await runInBackground { try store.createBase(named: name) }
             await reloadSidebar()
+            open(.base(store.relativePath(of: url)))
         } catch {
             show(error)
         }
@@ -74,10 +76,59 @@ extension MobileModel {
         await reloadSidebar()
     }
 
+    /// The base a note made from Home goes to: the one opened last, or that
+    /// of the note changed last, or the first one. A locked base only when
+    /// there is no other, since its notes can't be moved out of it.
+    var newNoteBase: SidebarNode? {
+        let bases = allBases
+        if let store, let lastOpened, lastOpened.vault == currentVaultID,
+           let base = bases.first(where: { $0.kind == .base && WebSaveImporter.path(ofBase: $0.url, in: store) == lastOpened.base }) {
+            return base
+        }
+        let last = recentItems.lazy.compactMap { self.homeBase(of: $0) }.first { $0.kind == .base }
+        return last ?? bases.first { $0.kind == .base } ?? bases.first(where: canOpen)
+    }
+
+    /// Makes a note in `node` and opens it, the keyboard on its title. Made
+    /// from the base's page, it takes the values that keep it in the view
+    /// shown.
+    func newNote(in node: SidebarNode, templateID: String? = nil) async {
+        rememberOpenedBase(node)
+        let config = config(of: node) ?? BaseConfig()
+        let isShown = router?.path.contains { route in
+            if case .base(let id) = route { self.node(id: id)?.id == node.id } else { false }
+        } == true
+        let view = isShown ? currentView(of: node) : nil
+        let properties = view.map { ViewEngine.newItemProperties(for: $0, config: config) } ?? []
+        let title = unusedTitle(config.newNoteTitle(templateID: templateID), in: node)
+        if let path = await createNote(in: node, title: title, properties: properties, templateID: templateID, listsLater: true) {
+            var document: NoteDocument?
+            if let store { document = try? await session?.openDocument(at: store.url(forRelativePath: path)) }
+            madeNote = (path, document)
+            open(.note(path))
+        }
+    }
+
+    /// A new note's name until it is given one, never the one an earlier
+    /// new note had: the page under this one may still go by it.
+    private func unusedTitle(_ title: String, in node: SidebarNode) -> String {
+        guard let store else { return title }
+        let folder = node.url
+        let left = Set(moves.map(\.old))
+        guard left.contains(store.relativePath(of: folder.appendingPathComponent(title + ".md"))) else { return title }
+        return (2...).lazy.map { "\(title) \($0)" }.first { name in
+            let url = folder.appendingPathComponent(name + ".md")
+            return !left.contains(store.relativePath(of: url)) && !FileManager.default.fileExists(atPath: url.path)
+        } ?? title
+    }
+
     /// Creates a note in `node` and returns its path. `body` replaces the
-    /// template's text when not empty.
+    /// template's text when not empty. With `listsLater`, its base lists it
+    /// once its page has slid in: a line added to a long list held the page
+    /// back half a second, and moved the list under it.
     func createNote(
-        in node: SidebarNode, title: String, body: String = "", properties: [Property] = [], templateID: String? = nil
+        in node: SidebarNode, title: String, body: String = "", properties: [Property] = [], templateID: String? = nil,
+        listsLater: Bool = false
     ) async -> String? {
         guard let store else { return nil }
         let key = keyring.key(for: node.lock?.key.id)
@@ -110,9 +161,15 @@ extension MobileModel {
             }
             // Only the new note is read, so it opens at once: its base, the
             // other bases' settings and the vault's images did not change.
-            await session?.refresh(file: created)
+            if !listsLater { await session?.refresh(file: created) }
             Task {
+                if listsLater {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    await session?.refresh(file: created)
+                }
                 if content(of: node)?.isLoaded != true { await loadItems(node) }
+                // Home is drawn anew: not while the note's page slides in.
+                try? await Task.sleep(for: .milliseconds(700))
                 await session?.refreshRecent()
             }
             return store.relativePath(of: created)
@@ -216,8 +273,29 @@ extension MobileModel {
         await refreshAll()
     }
 
+    /// The item under the title just typed on its page, whose menu may be
+    /// used before it is its name, and once the files on their way have
+    /// moved.
+    private func settled(_ item: BaseItem) async -> BaseItem {
+        if let typed = typedTitle, typed.url == item.url {
+            typedTitle = nil
+            let title = typed.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !title.isEmpty, title != item.title { _ = await rename(at: item.url, to: title) }
+        } else {
+            _ = try? await moveFiles({})
+        }
+        let path = movedPath(item.id)
+        guard let store, path != item.id else { return item }
+        var moved = item
+        moved.id = path
+        moved.url = store.url(forRelativePath: path)
+        moved.title = store.title(of: moved.url)
+        return moved
+    }
+
     /// Moves a note to the Trash, with Undo.
     func trash(_ item: BaseItem) async {
+        let item = await settled(item)
         guard let store else { return }
         let url = item.url
         do {
@@ -239,15 +317,17 @@ extension MobileModel {
         await reloadSidebar()
     }
 
-    /// The bases a note can move to: every other unlocked base.
+    /// The bases a note can move to: every other unlocked base, any for a
+    /// note in none.
     func moveTargets(for item: BaseItem) -> [SidebarNode] {
         let baseID = (item.id as NSString).deletingLastPathComponent
-        guard node(id: baseID)?.kind == .base else { return [] }
+        guard baseID.isEmpty || node(id: baseID)?.kind == .base else { return [] }
         return allBases.filter { $0.kind == .base && $0.id != baseID }
     }
 
     /// Moves a note or file to another base, with Undo.
     func move(_ item: BaseItem, to node: SidebarNode) async {
+        let item = await settled(item)
         guard let store, node.kind == .base, moveTargets(for: item).contains(where: { $0.id == node.id }) else { return }
         let from = item.url
         let fromBase = from.deletingLastPathComponent()
@@ -338,7 +418,7 @@ extension MobileModel {
 
 extension MobileModel {
     /// The note a `[[link]]` written in the note at `path` names: the one
-    /// with that title, or a new one next to it when there is none yet.
+    /// with that title, or a new one in its base when there is none yet.
     func linkedNote(_ inner: String, from path: String) async -> String? {
         guard let store, let index = session?.index else { return nil }
         let title = WikiLinks.target(of: inner)
@@ -346,7 +426,7 @@ extension MobileModel {
         let baseID = (path as NSString).deletingLastPathComponent
         let found = (try? await runInBackground { try index.item(titled: title, preferredBase: baseID, in: store) }) ?? nil
         if let found { return found.id }
-        guard let node = node(id: baseID) else { return nil }
+        guard let node = baseID.isEmpty ? newNoteBase : node(id: baseID) else { return nil }
         return await createNote(in: node, title: title)
     }
 

@@ -289,8 +289,8 @@ private struct LanguageGroup: View {
     }
 }
 
-/// Every vault in one group, the open one checked, each a row that opens
-/// its page; then New Vault… and Open Vault….
+/// Every vault in one group, each a row after its icon, the open one's name
+/// in bold, that opens its page; then New Vault… and Open Vault….
 private struct VaultList: View {
     @Environment(AppModel.self) private var model
     let show: (UUID) -> Void
@@ -303,11 +303,9 @@ private struct VaultList: View {
                     show(space.id)
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "checkmark")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Theme.accent)
-                            .opacity(isOpen ? 1 : 0)
-                            .accessibilityHidden(!isOpen)
+                        IconImage(icon: space.iconChoice, style: AnyShapeStyle(Theme.secondaryText))
+                            .frame(width: 16)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(space.name)
                                 .font(isOpen ? Theme.bodySemibold : Theme.body)
@@ -319,9 +317,7 @@ private struct VaultList: View {
                         }
                         Spacer(minLength: 8)
                         if isOpen { SyncLabel(status: model.syncStatus) }
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.tertiaryText)
+                        SettingsChevron()
                     }
                     .contentShape(.rect)
                 }
@@ -356,7 +352,7 @@ private struct VaultList: View {
 }
 
 /// An action row of Settings: its symbol in gray, its title in the text's
-/// color, as the checkmark column of the vaults above.
+/// color, in the column of the vaults' icons above.
 private struct SettingsActionLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 10) {
@@ -368,7 +364,7 @@ private struct SettingsActionLabelStyle: LabelStyle {
     }
 }
 
-/// One vault's page: its name, typed in place, its folder, what it holds
+/// One vault's page: its name, typed in place, its icon, its folder, what it holds
 /// and where it stands with iCloud when it is open, and Forget.
 private struct VaultPage: View {
     @Environment(AppModel.self) private var model
@@ -377,6 +373,7 @@ private struct VaultPage: View {
     @State private var name = ""
     @FocusState private var isNameFocused: Bool
     @State private var isForgetting = false
+    @State private var picksIcon = false
 
     private var isOpen: Bool { space.id == model.currentSpaceID && model.store != nil }
     /// The open vault's folder as it is now, the others' as last opened.
@@ -401,6 +398,23 @@ private struct VaultPage: View {
                         .focused($isNameFocused)
                         .onSubmit(rename)
                         .onChange(of: isNameFocused) { _, isFocused in if !isFocused { rename() } }
+                }
+                if isOpen {
+                    Button { picksIcon = true } label: {
+                        LabeledContent("Icon") {
+                            HStack(spacing: 8) {
+                                IconImage(icon: space.iconChoice, style: AnyShapeStyle(Theme.secondaryText), size: 16)
+                                    .popover(isPresented: $picksIcon, arrowEdge: .bottom) {
+                                        IconPicker(
+                                            current: space.iconChoice.text, choose: { model.setVaultIcon($0) },
+                                            remove: space.icon == nil ? nil : { model.setVaultIcon(nil) })
+                                    }
+                                SettingsChevron()
+                            }
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                 }
                 LabeledContent("Location") {
                     HStack(spacing: 8) {
@@ -1237,6 +1251,15 @@ struct StopFindingSheet: View {
     }
 }
 
+/// At the end of a row that opens something.
+private struct SettingsChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.tertiaryText)
+    }
+}
+
 /// A row that opens a page: its title, a chevron.
 private struct SettingsLinkRow: View {
     let title: String
@@ -1247,9 +1270,7 @@ private struct SettingsLinkRow: View {
             HStack(spacing: 10) {
                 Text(title)
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.tertiaryText)
+                SettingsChevron()
             }
             .contentShape(.rect)
         }

@@ -26,6 +26,8 @@ struct CoverImage: View {
                 }
             }
             .clipped()
+            // Clipped, what goes past the frame would still take touches.
+            .contentShape(.rect)
             .task(id: "\(loadsWebImages)|\(url.absoluteString)") {
                 image = await CoverCache.shared.load(url, maxPixel: maxPixel)
             }
@@ -70,6 +72,9 @@ final class CoverCache {
     /// Addresses that failed recently, so a broken link is not fetched for
     /// every card that shows it.
     private var failures: [URL: Date] = [:]
+    /// The images being decoded: a folder shows each twice, behind its glass
+    /// and through it.
+    private var decoding: [NSString: Task<CGImage?, Never>] = [:]
 
     private func key(_ url: URL, _ maxPixel: Int) -> NSString {
         "\(maxPixel)|\(url.absoluteString)" as NSString
@@ -95,20 +100,25 @@ final class CoverCache {
         // the card is on screen. Not a failure, which would keep the card
         // empty once the file is here.
         if url.isFileURL, await Self.awaitsDownload(url), !(await Self.waitForDownload(url)) { return nil }
-        let decoded: CGImage? = await Task.detached(priority: .utility) {
+        let key = key(url, maxPixel)
+        let work = decoding[key] ?? Task.detached(priority: .utility) {
             var file = url
             if !url.isFileURL {
                 guard let stored = await WebImageStore.file(for: url) else { return nil }
                 file = stored
             }
             return Self.decode(file, maxPixel: maxPixel)
-        }.value
+        }
+        decoding[key] = work
+        let decoded = await work.value
+        decoding[key] = nil
+        if let image = cached(url, maxPixel: maxPixel) { return image }
         guard let decoded else {
             failures[url] = Date()
             return nil
         }
         let image = UIImage(cgImage: decoded)
-        cache.setObject(image, forKey: key(url, maxPixel), cost: decoded.bytesPerRow * decoded.height)
+        cache.setObject(image, forKey: key, cost: decoded.bytesPerRow * decoded.height)
         return image
     }
 

@@ -76,6 +76,7 @@ final class BoardController: NSObject {
         scrollView.hasHorizontalScroller = true
         scrollView.hasVerticalScroller = false
         scrollView.autohidesScrollers = true
+        scrollView.quietScrollers()
         scrollView.drawsBackground = true
         scrollView.backgroundColor = CellDrawing.well
         scrollView.verticalScrollElasticity = .none
@@ -89,6 +90,7 @@ final class BoardController: NSObject {
             let refits = CoverCache.shared.hasFailed(url) || self?.content?.showsWholeCovers == true
             self?.columns.forEach { refits ? $0.refitRows() : $0.redrawRows() }
         }
+        images.webImagesChanged = { [weak self] in self?.columns.forEach { $0.refitRows() } }
     }
 
     func update(_ content: Content, base: SidebarNode, selectedItemID: String?) {
@@ -165,7 +167,7 @@ final class BoardController: NSObject {
     /// when the view shows covers.
     func layout(of item: BaseItem) -> NoteCard.Layout {
         var cover: CGFloat = 0
-        if let url = coverURL(of: item), !CoverCache.shared.hasFailed(url) {
+        if let url = coverURL(of: item) {
             var aspect = content?.coverAspect ?? ViewConfig.defaultCoverRatio
             if content?.showsWholeCovers == true, let ratio = CoverCache.shared.originalRatio(of: url) { aspect = ratio }
             cover = NoteCard.coverRoom(aspect: aspect, width: cardWidth, compact: true)
@@ -191,7 +193,7 @@ final class BoardController: NSObject {
     /// them.
     func coverURL(of item: BaseItem) -> URL? {
         guard let base, let content, content.cover != nil else { return nil }
-        return CoverSource.url(for: item, field: content.cover, base: base, model: model)
+        return CoverSource.shown(for: item, field: content.cover, base: base, model: model)
     }
 
     /// Gives the notes dropped on a column its value.
@@ -408,7 +410,7 @@ final class BoardColumn: NSView, NoteTablePointer, NSTableViewDataSource, NSTabl
         CellDrawing.text("\(group.items.count)", font: CellDrawing.smallNumber, color: .tertiaryLabelColor, x: end + 8, midY: midY, maxX: plus.minX - 4)
         if isPlusHovered {
             CellDrawing.hover.setFill()
-            NSBezierPath(roundedRect: plus, xRadius: Theme.controlRadius, yRadius: Theme.controlRadius).fill()
+            NSBezierPath(ovalIn: plus).fill()
         }
         CellDrawing.drawSymbol(
             "plus", size: 12, weight: .medium, color: isPlusHovered ? .labelColor : .secondaryLabelColor,
@@ -469,7 +471,7 @@ final class BoardColumn: NSView, NoteTablePointer, NSTableViewDataSource, NSTabl
         let cover = card.cover > 0 ? controller.coverURL(of: item).flatMap { controller.images.image($0, maxPixel: 600) } : nil
         NoteCard.draw(
             item, layout: card, in: rect, view: view, model: controller.model,
-            coverImage: cover, images: controller.images, isSelected: item.id == controller.selectedItemID)
+            coverImage: cover, isSelected: item.id == controller.selectedItemID)
     }
 
     /// "New" under the cards, short of the right edge kept for the

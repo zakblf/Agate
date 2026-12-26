@@ -2,13 +2,14 @@ import SwiftUI
 import VaultKit
 
 enum AppTab: Hashable {
+    /// The page of the tab in front.
     case home
-    case bases
+    /// The tabs side by side.
+    case tabs
     case search
 }
 
-/// The welcome screen until a vault is open, then its pages over one bar:
-/// Home, Bases, Chat and Search. A note is made in its base, from the base's +.
+/// The welcome screen until a vault is open, then its pages over one bar.
 struct RootView: View {
     @Environment(MobileModel.self) private var model
 
@@ -41,6 +42,7 @@ struct RootView: View {
         .onChange(of: model.isAppLocked) { _, locked in
             // Nothing stays above the lock screen.
             if locked {
+                model.options.close()
                 model.showsAISettings = false
                 model.showsSettings = false
                 model.showsRecoveryEntry = false
@@ -49,6 +51,7 @@ struct RootView: View {
         .overlay(alignment: .top) {
             ConflictBanner()
         }
+        .optionsSheet()
         .modifier(ToastOverlay())
         .modifier(ErrorAlert())
         .modifier(BasePrompts())
@@ -89,84 +92,123 @@ struct RootView: View {
     }
 }
 
-/// The pages of the open vault, and the bar over them. Search blurs the
-/// page it was opened from; the chat is a panel that grows from the bar.
+/// The pages of the open vault, a tab at a time, and the bar over them.
+/// Search is a page over the one it was opened from; the chat is a panel that
+/// grows from the bar.
 private struct MainTabs: View {
     @Environment(MobileModel.self) private var model
-    /// The page in front, or behind search.
-    @State private var page = SnapshotMode.basesPath.isEmpty ? AppTab.home : .bases
-    @State private var home = Router()
-    @State private var bases = Router(path: SnapshotMode.basesPath)
-    @State private var found = Router()
+    @Environment(\.colorScheme) private var scheme
     @State private var search = SearchQuery()
     /// What the keyboard covers of the screen.
     @State private var keyboard: CGFloat = 0
-    /// The pages, and the results, ignore a keyboard that is not theirs,
-    /// until it has left: told sooner, they would jump.
+    /// The page ignores a keyboard that is not its own, until it has left:
+    /// told sooner, it would jump.
     @State private var isPageStill = false
-    @State private var isFoundStill = false
-    /// The results while they fade: taken out at once, they would vanish.
+    /// The results, and the tabs, while they fade: taken out at once, they
+    /// would vanish.
     @State private var keepsResults = false
+    @State private var keepsTabs = false
 
     var body: some View {
-        let isSearch = model.tab == .search
-        let isCovered = isSearch || model.showsChat
-        let isListing = found.path.isEmpty
+        let pages = model.pages
+        let isSearch = model.tab == .search, isTabs = model.tab == .tabs
+        let isCovered = isSearch || isTabs || model.showsChat
         let room = keyboard > 0 ? 0 : Dock.room
         let pageRoom = isCovered || isPageStill ? Dock.room : room
         ZStack {
             Theme.page
                 .ignoresSafeArea()
-            TabView(selection: $page) {
-                Tab("Home", systemImage: "house", value: AppTab.home) {
-                    HomeTab(router: home).overDock(pageRoom)
-                }
-                Tab("Bases", systemImage: "square.stack.3d.up", value: AppTab.bases) {
-                    BasesTab(router: bases).overDock(pageRoom)
-                }
-            }
-            .blur(radius: isSearch ? 20 : 0)
-            .ignoresSafeArea(isCovered || isPageStill ? .keyboard : [], edges: .bottom)
-            // Without it, the page jumps by the height of the status bar as
-            // a keyboard leaves.
-            .geometryGroup()
-            .allowsHitTesting(!isCovered)
-            .accessibilityHidden(isCovered)
+            HomeTab(router: pages.active.router)
+                .id(pages.activeID)
+                .transition(.opacity)
+                .overDock(pageRoom)
+                .ignoresSafeArea(isCovered || isPageStill ? .keyboard : [], edges: .bottom)
+                // Without it, the page jumps by the height of the status
+                // bar as a keyboard leaves.
+                .geometryGroup()
+                .allowsHitTesting(!isCovered)
+                .accessibilityHidden(isCovered)
             if isSearch || keepsResults {
-                SearchTab(search: search, router: found)
-                    .overDock(isListing ? Dock.searchRoom + keyboard : room)
-                    .ignoresSafeArea(isListing || isFoundStill ? .keyboard : [], edges: .bottom)
+                // The page under is gone before the results show, so their
+                // words never cross.
+                Theme.page
+                    .ignoresSafeArea()
+                    .opacity(isSearch ? 1 : 0)
+                    .transition(.opacity.animation(Theme.quick))
+                SearchTab(search: search)
+                    .overDock(keyboard > 0 ? Dock.bandHeight + keyboard : Dock.room)
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
                     .geometryGroup()
                     .opacity(isSearch ? 1 : 0)
+                    .animation(isSearch ? nil : Theme.quick, value: isSearch)
                     .allowsHitTesting(isSearch)
                     .accessibilityHidden(!isSearch)
-                    .transition(.opacity)
+                    .transition(.opacity.animation(Theme.quick.delay(Theme.quickDuration)))
             }
-            Dock(isSearching: isSearch && isListing, search: search, pick: pick) {
-                model.tab = page
+            if isTabs || keepsTabs || pages.flight != nil {
+                // Under the page on its way, to its card and back.
+                let showsTabs = isTabs || pages.flight?.hasLanded == false
+                TabsPage()
+                    .overDock(isTabs && keyboard > 0 ? Dock.bandHeight + keyboard : Dock.room)
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+                    .opacity(showsTabs ? 1 : 0)
+                    .animation(pages.flight != nil ? nil : Theme.motion, value: showsTabs)
+                    .allowsHitTesting(isTabs)
+                    .accessibilityHidden(!isTabs)
+                    .transition(.identity)
+            }
+            if let flight = pages.flight {
+                FlyingPage(flight: flight)
+                    .id(flight.id)
+                    .transition(.identity)
+            }
+            Dock(isSearching: isSearch, search: search, pick: pick) {
+                model.tab = .home
             }
         }
+        // As it scrolls, a page blurs under the clock and the buttons at the
+        // top; nothing blurs or whitens it at the bottom, where the bar is on
+        // glass.
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(true, for: .bottom)
         .animation(Theme.motion, value: isSearch)
+        .animation(Theme.quick, value: pages.activeID)
+        .background { ScrollWatch(fold: model.dockFold, isOn: !isCovered) }
+        // Whole on each page it comes to, and under what covers one.
+        .onChange(of: pages.active.router.path) { model.dockFold.open() }
+        .onChange(of: pages.activeID) { model.dockFold.open() }
+        .onChange(of: isCovered) { model.dockFold.open() }
         .onGeometryChange(for: CGFloat.self) {
             $0.safeAreaInsets.bottom > 100 ? $0.safeAreaInsets.bottom : 0
         } action: { keyboard = $0 }
         .task(id: isCovered) { await follow(isCovered, $isPageStill) }
-        .task(id: isListing) { await follow(isListing, $isFoundStill) }
-        .task(id: isSearch) { await follow(isSearch, $keepsResults) }
-        .onChange(of: model.tab, initial: true) { _, tab in
-            if tab != .search {
-                page = tab
-                // For the next time, unless a note is open over the results.
-                search.opensKeyboard = found.path.isEmpty
+        .task(id: isTabs) {
+            await follow(isTabs, $keepsTabs)
+            // Once they are gone: sooner, the page on its way would leave a
+            // card that moves.
+            if !isTabs, !Task.isCancelled {
+                pages.search = ""
+                pages.chosen = nil
             }
-            model.router = router(of: tab)
         }
+        .task(id: isSearch) {
+            await follow(isSearch, $keepsResults)
+        }
+        // Once the page has slid in, which writing them would hold up.
+        .task(id: pages.saved) {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { model.savePages() }
+        }
+        .onChange(of: model.moves.count) { model.savePages() }
+        // They were drawn in the other appearance.
+        .onChange(of: scheme) { pages.forgetPictures() }
         .onChange(of: AISettings.shared.isOn) { _, isOn in
             if !isOn { model.showsChat = false }
         }
         // A note "Agate" in Share saved opens on Home.
         .onChange(of: model.openRequest) { _, path in
             guard path != nil else { return }
+            model.options.close()
             model.showsChat = false
             model.tab = .home
         }
@@ -178,20 +220,18 @@ private struct MainTabs: View {
         if !Task.isCancelled { state.wrappedValue = isOn }
     }
 
-    private func router(of tab: AppTab) -> Router {
-        switch tab {
-        case .home: home
-        case .bases: bases
-        case .search: found
-        }
-    }
-
-    /// The tab in front, picked again, goes back to its first page.
-    private func pick(_ tab: AppTab) {
-        if tab == model.tab {
-            router(of: tab).path = []
-        } else {
-            model.tab = tab
+    /// Home is always the first page of the tab in front: the way back from
+    /// anywhere, and to its top once there.
+    private func pick(_ item: DockItem) {
+        switch item {
+        case .home:
+            let router = model.pages.active.router
+            if model.tab == .home, router.path.isEmpty { router.topRequests += 1 }
+            router.path = []
+            model.tab = .home
+        case .tabs: model.showTabs()
+        case .search: model.tab = .search
+        case .chat: model.showsChat = true
         }
     }
 }
@@ -575,6 +615,51 @@ private struct PersonalizeScreen: View {
                 .padding(.bottom, 12)
                 .background(Theme.page)
         }
+    }
+}
+
+/// The nine accent choices (eight colors plus Ink) in one quiet row: a small
+/// round swatch each, the chosen one ringed, and its name under the row.
+private struct AccentGallery: View {
+    let chosen: AccentChoice
+    let pick: (AccentChoice) -> Void
+
+    /// A swatch's size; its target stays `Theme.buttonSize` tall.
+    private static let swatchSize: CGFloat = 26
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 0) {
+                ForEach(AccentChoice.allCases) { accent in
+                    Button {
+                        pick(accent)
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .strokeBorder(accent.isMonochrome ? Color.primary : accent.tint, lineWidth: 2)
+                                .opacity(accent == chosen ? 1 : 0)
+                            Circle()
+                                .fill(accent.tint)
+                                .overlay { Circle().strokeBorder(Color.primary.opacity(accent.isMonochrome ? 0.18 : 0.12), lineWidth: 0.5) }
+                                .padding(3.5)
+                        }
+                        .frame(width: Self.swatchSize, height: Self.swatchSize)
+                        .frame(maxWidth: .infinity, minHeight: Theme.buttonSize)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(accent.title)
+                    .accessibilityAddTraits(accent == chosen ? .isSelected : [])
+                }
+            }
+            Text(chosen.title)
+                .font(Theme.small)
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 10)
+        .animation(Theme.motion, value: chosen)
     }
 }
 

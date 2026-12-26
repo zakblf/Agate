@@ -43,7 +43,8 @@ public enum NoteExport {
         <h1 class="title">\(escape(title))</h1>
 
         """
-        let properties = note.frontmatter.properties.filter { !($0.value.textValue ?? "").isEmpty }
+        let properties = note.frontmatter.properties
+            .filter { $0.key != BannerPosition.key && !($0.value.textValue ?? "").isEmpty }
         if !properties.isEmpty {
             html += "<table class=\"properties\">"
             for property in properties {

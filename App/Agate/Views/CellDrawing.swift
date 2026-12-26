@@ -12,11 +12,6 @@ enum CellDrawing {
 
     /// Black in dark mode, as on the iPhone.
     static let well = Palette.page
-    /// The lines between table cells, clear enough to follow a row on
-    /// white or on black, as `Theme.gridLine`.
-    static let gridLine = NSColor(name: "Agate.gridLine") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.12)
-    }
     /// Under the pointer, as `Theme.hover`.
     static let hover = Palette.hover
     static let quietFill = Palette.quiet
@@ -37,13 +32,6 @@ enum CellDrawing {
     static let small = NSFont.systemFont(ofSize: 11)
     static let smallMedium = NSFont.systemFont(ofSize: 11, weight: .medium)
     static let smallNumber = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-
-    // MARK: Lines
-
-    /// One physical pixel.
-    static func hairline(in view: NSView) -> CGFloat {
-        1 / max(view.window?.backingScaleFactor ?? 2, 1)
-    }
 
     static func fill(_ rect: NSRect, _ color: NSColor) {
         color.setFill()
@@ -416,10 +404,10 @@ enum CellDrawing {
         return rects
     }
 
-    /// A small rounded picture, or a quiet sign when it cannot be shown.
+    /// A small rounded picture, gray until it is decoded.
     /// No border, as the thumbnail of the Image field.
-    static func thumbnail(_ image: NSImage?, failed: Bool, in rect: NSRect) {
-        let path = NSBezierPath(roundedRect: rect, xRadius: Theme.cellRadius, yRadius: Theme.cellRadius)
+    static func thumbnail(_ image: NSImage?, in rect: NSRect, radius: CGFloat = Theme.cellRadius) {
+        let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
         quietFill.setFill()
         path.fill()
         if let image {
@@ -430,8 +418,6 @@ enum CellDrawing {
             let target = NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
             image.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
-        } else if failed {
-            drawSymbol("photo", size: rect.width * 0.42, color: .tertiaryLabelColor, x: rect.midX - rect.width * 0.27, midY: rect.midY)
         }
     }
 
@@ -462,13 +448,13 @@ enum CellDrawing {
     }
 
     /// A field's value as cards, the board and the checklist show it: a
-    /// chip, stars, a box, a date or a line of text. The picture of an
-    /// Image value comes from `images`. On a card (`onCard`), text is in
+    /// chip, stars, a box, a date or a line of text. An Image value
+    /// is its name alone, its picture being the note's cover. On a card (`onCard`), text is in
     /// the label's color, under its gray name. A link is kept in `links`,
     /// to be clicked. Returns where it ends.
     @discardableResult
     static func fieldValue(
-        _ value: PropertyValue, item: BaseItem, field: FieldDefinition, model: AppModel, images: ImageLoads?, dark: Bool,
+        _ value: PropertyValue, field: FieldDefinition, model: AppModel, dark: Bool,
         x: CGFloat, midY: CGFloat, maxX: CGFloat, onCard: Bool = false, links: LinkTargets? = nil
     ) -> CGFloat {
         func option(_ label: String, at x: CGFloat) -> CGFloat {
@@ -497,12 +483,8 @@ enum CellDrawing {
             let end = drawSymbol("calendar", size: 11, color: .secondaryLabelColor, x: x, midY: midY)
             return text(label, font: body, color: textColor, x: end + 4, midY: midY, maxX: maxX)
         case .image:
-            guard let raw = value.textValue else { return x }
-            let url = model.imageURL(for: raw, in: item.url.deletingLastPathComponent())
-            let picture = url.flatMap { images?.image($0, maxPixel: 200) }
-            let failed = url.map { CoverCache.shared.hasFailed($0) } ?? true
-            thumbnail(picture, failed: failed, in: NSRect(x: x, y: midY - 10, width: 20, height: 20))
-            return text(ImageSource.label(for: raw), font: body, color: .secondaryLabelColor, x: x + 28, midY: midY, maxX: maxX)
+            let name = ImageSource.label(for: value.textValue ?? "")
+            return text(name, font: body, color: .secondaryLabelColor, x: x, midY: midY, maxX: maxX)
         case .url:
             return link(value.textValue ?? "", font: body, color: textColor, x: x, midY: midY, maxX: maxX, links: links)
         default:
@@ -521,12 +503,26 @@ enum CellDrawing {
             return text(value, font: font, color: color, x: x, midY: midY, maxX: maxX)
         }
         let end = text(
-            url.host() ?? value, font: font, color: accent, x: x, midY: midY, maxX: maxX)
+            PropertyLink.label(for: value), font: font, color: accent, x: x, midY: midY, maxX: maxX)
         // Underlined as a note's links are, in a lighter accent: in Ink,
         // where the accent is the text's own color, that tells it apart.
         underline(from: x, to: end, font: font, midY: midY, color: accent.withAlphaComponent(MarkdownStyler.linkUnderlineOpacity))
         links?.add(NSRect(x: x, y: midY - 9, width: end - x, height: 18), url)
         return end
+    }
+
+    /// A URL field's value in a cell where it is edited: the site's name as
+    /// any text, which a click edits, and at the end an arrow, kept in
+    /// `links`, which opens it.
+    static func editableLink(_ value: String, font: NSFont, x: CGFloat, midY: CGFloat, maxX: CGFloat, links: LinkTargets) {
+        var end = maxX
+        if let url = PropertyLink.url(for: value), maxX - x > 40 {
+            let arrow = NSRect(x: maxX - 14, y: midY - 7, width: 14, height: 14)
+            drawSymbol(PropertyLink.symbol, size: 11, color: .secondaryLabelColor, x: arrow.minX + 2, midY: midY)
+            links.add(arrow.insetBy(dx: -4, dy: -4), url)
+            end = arrow.minX - 8
+        }
+        text(PropertyLink.label(for: value), font: font, color: .labelColor, x: x, midY: midY, maxX: end)
     }
 
     /// The size of a Rating value's stars in every view: the table, the
@@ -630,14 +626,6 @@ extension NSTableView {
             if let url = view.links.url(at: view.convert(point, from: self)) { return url }
         }
         return nil
-    }
-
-    /// Opens the link under a click, if there is one; returns whether it
-    /// did.
-    func openDrawnLink(for event: NSEvent) -> Bool {
-        guard let url = drawnLink(at: convert(event.locationInWindow, from: nil)) else { return false }
-        NSWorkspace.shared.open(url)
-        return true
     }
 
     /// The pointing hand over a link, the arrow again past it.
@@ -744,7 +732,6 @@ enum DragImage {
 final class CellThumbnail {
     private(set) var url: URL?
     private(set) var image: NSImage?
-    private(set) var failed = false
     private var task: Task<Void, Never>?
 
     /// Points at another image; `ready` runs when it is decoded.
@@ -753,7 +740,6 @@ final class CellThumbnail {
         task?.cancel()
         self.url = url
         image = nil
-        failed = url == nil
         guard let url else { return }
         if let cached = CoverCache.shared.cached(url, maxPixel: 200) {
             image = cached
@@ -763,7 +749,6 @@ final class CellThumbnail {
             let loaded = await CoverCache.shared.load(url, maxPixel: 200)
             guard let self, !Task.isCancelled, self.url == url else { return }
             self.image = loaded
-            self.failed = loaded == nil
             ready()
         }
     }

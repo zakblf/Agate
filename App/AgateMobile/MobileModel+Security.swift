@@ -112,6 +112,48 @@ extension MobileModel {
         changeCount += 1
     }
 
+    /// The keys of every base, note and file locked and closed now: the
+    /// bases from the list, the notes and files from the bases' notes in
+    /// memory. Those locked the first builds' way are left out.
+    private var closedKeys: [WrappedKey] {
+        var keys = allBases.compactMap { $0.lock?.key }
+        if let store {
+            for base in allBases where base.kind == .base {
+                for item in loadedItems(of: base) where item.isClosed && !item.isLegacyLocked {
+                    if let key = try? Locker.wrappedKey(of: item.url, store: store) { keys.append(key) }
+                }
+            }
+        }
+        var seen = Set<String>()
+        return keys.filter { !keyring.contains($0.id) && seen.insert($0.id).inserted }
+    }
+
+    /// Whether anything is locked and closed now, for Unlock Everything.
+    var hasClosedLocks: Bool {
+        allBases.contains { base in
+            if let lock = base.lock { return !keyring.contains(lock.key.id) }
+            return loadedItems(of: base).contains { $0.isClosed && !$0.isLegacyLocked }
+        }
+    }
+
+    /// Opens every locked base, note and file after one Face ID; they
+    /// close again together, with Lock Everything or as the app is left.
+    func unlockAll() async {
+        let keys = closedKeys
+        guard !keys.isEmpty, let vaultKey = await askVaultKey(reason: String(localized: "unlock everything")) else { return }
+        do {
+            var opened = keyring
+            for key in keys { opened.insert(try key.open(with: vaultKey), for: key.id) }
+            // Set once, so the notes and bases open in one pass.
+            keyring = opened
+        } catch {
+            return show(error)
+        }
+        await loadLockedHeaders()
+        await refreshAll()
+        changeCount += 1
+    }
+
     /// Closes everything unlocked: the keys, and all they decrypted, leave
     /// memory. The session puts locked notes back behind their padlock.
     func relock(waiting: Bool = true) {
@@ -208,6 +250,8 @@ extension MobileModel {
         } catch {
             show(error)
         }
+        // The tabs' cards may show it in clear.
+        pages.forgetPictures()
         await refreshAll()
         changeCount += 1
         return moved
@@ -259,7 +303,10 @@ extension MobileModel {
         } catch {
             show(error)
         }
+        // The tabs' cards may show its notes in clear.
+        pages.forgetPictures()
         await reloadSidebar()
+        updatePages()
         await refreshAll()
     }
 

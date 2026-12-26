@@ -2,16 +2,20 @@ import AppKit
 import VaultKit
 
 /// The open base's views on the right of the toolbar, on one Liquid Glass
-/// bar as the tabs: each view is its icon, the open one on a lighter
-/// capsule with its name, so one click changes the view. A right click on
+/// bar as the tabs: each view is its icon and its name, the open one on a
+/// gray capsule, so one click changes the view. The others are their
+/// icons alone when the base's options say so. A right click on
 /// a view renames, moves or deletes it; Options › Views lists them all,
-/// and adds one.
+/// and adds one. On Recent it holds the kinds of notes, and on Home the
+/// collections, by their names alone.
 ///
 /// When the toolbar is short of room, the tabs narrow first; then the
-/// views that no longer fit leave the bar from its end, the open one
-/// always staying. Options › Views still lists them all.
+/// views that no longer fit leave the bar from its end for the menu of a
+/// "…" that comes after them, the open one always staying. Shown by their
+/// names, they do from half the window, so a base with many leaves the tabs
+/// theirs.
 ///
-/// Changing the view moves one lighter capsule from the old view to the
+/// Changing the view moves one gray capsule from the old view to the
 /// new on a light spring, the bar and the views following with the same
 /// spring; the old name fades out quickly and the new one fades in once
 /// the capsule is on its way, as the view tabs on the iPhone.
@@ -29,15 +33,37 @@ final class ViewsToolbarView: NSView {
 
     private let windowModel: WindowModel
     private var segments: [String: ViewSegment] = [:]
-    private var order: [WindowModel.ViewName] = []
-    private var openID: String?
+    private var content = Content()
+    private var order: [WindowModel.ViewName] { content.views }
+    private var openID: String? { content.open }
+    /// The views the bar asks for the room of: all of them, or by their
+    /// names those that fit in their share of the window.
+    private var kept: [WindowModel.ViewName] = []
+    /// Whether every view says its name, not the open one alone.
+    private var showsNames = false
+    private var resizeObserver: NSObjectProtocol?
+    /// The most of the window's width the names take: past it, the tabs
+    /// would have too little.
+    private static let namesShare: CGFloat = 0.45
+
+    /// What the bar holds, on this page of the window.
+    private struct Content: Equatable {
+        var views: [WindowModel.ViewName] = []
+        var open: String?
+        var isHome = false
+        /// The open one alone, the others in the menu, as Home's options say.
+        var isMenu = false
+    }
+
+    /// Stands for the views that don't fit, whose menu it opens.
+    private static let moreID = "\u{0}more"
     private var hoveredID: String?
     private var tracking: NSTrackingArea?
     private var narrowest: NSLayoutConstraint!
     private var widest: NSLayoutConstraint!
     private var ideal: NSLayoutConstraint!
 
-    /// The lighter capsule under the open view, one for the bar, so it
+    /// The gray capsule under the open view, one for the bar, so it
     /// slides from view to view.
     private let chosen = ChosenCapsule()
     /// Where each view is on its way to, and its width.
@@ -91,7 +117,8 @@ final class ViewsToolbarView: NSView {
 
     private func follow() {
         let state = withObservationTracking {
-            current
+            _ = windowModel.showsViewNames
+            return current
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.follow() }
         }
@@ -106,23 +133,49 @@ final class ViewsToolbarView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window == nil { settle() }
+        if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
+        resizeObserver = window.map { window in
+            NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refit() }
+            }
+        }
+        refit()
     }
 
-    private var current: (views: [WindowModel.ViewName], open: String?) {
-        // On Home, the kinds of notes the wall shows.
+    /// Views come or leave as the window grows or narrows.
+    private func refit() {
+        guard !order.isEmpty, viewsToKeep() != kept else { return }
+        updateWidths(animated: false)
+        place(animated: false)
+        settle()
+    }
+
+    private var current: Content {
+        if windowModel.isHome {
+            let app = windowModel.app
+            let filters = app.homeFilters
+            let picked = filters.contains(windowModel.homeFilter) ? windowModel.homeFilter : .all
+            return Content(
+                views: filters.map { WindowModel.ViewName(id: $0.id, name: $0.title, icon: nil) }, open: picked.id,
+                isHome: true, isMenu: app.homePrefs.collectionTabs == .menu)
+        }
         if windowModel.selectedBaseID == nil {
-            return (WindowModel.homeKinds, windowModel.homeKind)
+            return Content(views: WindowModel.recentKinds, open: windowModel.recentKind.rawValue)
         }
         let views = windowModel.viewNames
         let open = views.contains { $0.id == windowModel.openViewID } ? windowModel.openViewID : views.first?.id
-        return (views, open)
+        return Content(views: views, open: open)
     }
 
-    private func show(_ state: (views: [WindowModel.ViewName], open: String?), animated wanted: Bool) {
-        guard state.views != order || state.open != openID else { return }
+    private func show(_ state: Content, animated wanted: Bool) {
+        guard state != content || windowModel.showsViewNames != showsNames else { return }
         let animated = wanted && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let ids = Set(state.views.map(\.id))
-        for view in state.views {
+        content = state
+        setAccessibilityLabel(state.isHome ? String(localized: "Collections") : String(localized: "Views"))
+        let more = WindowModel.ViewName(
+            id: Self.moreID, name: String(localized: "More"), icon: .symbol(state.isMenu ? "chevron.down" : "ellipsis"))
+        let ids = Set(state.views.map(\.id) + [more.id])
+        for view in state.views + [more] {
             let segment: ViewSegment
             if let shown = segments[view.id] {
                 segment = shown
@@ -138,8 +191,6 @@ final class ViewsToolbarView: NSView {
             segments[id] = nil
         }
         if let hoveredID, !ids.contains(hoveredID) { self.hoveredID = nil }
-        order = state.views
-        openID = state.open
         for (id, segment) in segments {
             segment.isOpen = id == openID
             segment.isHovered = id == hoveredID
@@ -152,16 +203,37 @@ final class ViewsToolbarView: NSView {
     // MARK: Where each view goes
 
     private func width(of view: WindowModel.ViewName) -> CGFloat {
-        view.id == openID ? (segments[view.id]?.openWidth ?? Self.iconWidth) : Self.iconWidth
+        showsNames || view.id == openID ? (segments[view.id]?.openWidth ?? Self.iconWidth) : Self.iconWidth
+    }
+
+    /// The width of these views side by side, with the "…" after them if
+    /// they are not all.
+    private func width(of views: [WindowModel.ViewName]) -> CGFloat {
+        let widths = views.map(width(of:)) + (views.count < order.count ? [Self.iconWidth] : [])
+        return widths.reduce(0, +) + CGFloat(max(widths.count - 1, 0)) * Self.gap
+    }
+
+    /// The views that fit in a width, in order: the others leave from the
+    /// end, but the open one.
+    private func fitting(_ room: CGFloat) -> [WindowModel.ViewName] {
+        var shown = order
+        while width(of: shown) > room, let last = shown.lastIndex(where: { $0.id != openID }) { shown.remove(at: last) }
+        return shown
+    }
+
+    private func viewsToKeep() -> [WindowModel.ViewName] {
+        if content.isMenu { return order.filter { $0.id == openID } }
+        guard showsNames, let window else { return order }
+        return fitting(window.frame.width * Self.namesShare - TabsToolbarView.inset * 2)
     }
 
     /// The bar's width with every view, and with the open one alone.
     private func updateWidths(animated: Bool) {
+        showsNames = windowModel.showsViewNames
+        kept = viewsToKeep()
         let inset = TabsToolbarView.inset
-        let views = order.map(width(of:)).reduce(0, +) + CGFloat(max(order.count - 1, 0)) * Self.gap
-        let full = inset * 2 + views
-        let open = order.first { $0.id == openID }.map(width(of:)) ?? Self.iconWidth
-        leastWidth = inset * 2 + open
+        let full = inset * 2 + width(of: kept)
+        leastWidth = inset * 2 + width(of: order.filter { $0.id == openID })
         if animated { barWidth.target = full } else { barWidth.jump(to: full) }
         applyWidths()
     }
@@ -180,21 +252,12 @@ final class ViewsToolbarView: NSView {
         if narrowest.constant != least { narrowest.constant = least }
     }
 
-    /// The views that fit, in order: those past the room leave from the
-    /// end, but the open one.
+    /// The views in the bar at its width.
     private func shownViews() -> [WindowModel.ViewName] {
-        // Given all it asks for, the bar shows every view, even while it
-        // grows to them.
-        guard bounds.width + 0.5 < ideal.constant else { return order }
-        let room = bounds.width - TabsToolbarView.inset * 2
-        var shown = order
-        func total() -> CGFloat {
-            shown.map(width(of:)).reduce(0, +) + CGFloat(max(shown.count - 1, 0)) * Self.gap
-        }
-        while total() > room, let last = shown.lastIndex(where: { $0.id != openID }) {
-            shown.remove(at: last)
-        }
-        return shown
+        // Given all it asks for, it shows all it kept, even while it grows
+        // to them.
+        guard !content.isMenu, bounds.width + 0.5 < ideal.constant else { return kept }
+        return fitting(bounds.width - TabsToolbarView.inset * 2)
     }
 
     override func layout() {
@@ -208,12 +271,13 @@ final class ViewsToolbarView: NSView {
     /// others aside, and the capsule under it: there at once, or on the
     /// way when `animated`.
     private func place(animated: Bool) {
-        let shown = shownViews()
+        var shown = shownViews()
+        if shown.count < order.count, let more = segments[Self.moreID]?.content { shown.append(more) }
         let shownIDs = Set(shown.map(\.id))
         var x = TabsToolbarView.inset
         for view in shown {
             guard let segment = segments[view.id] else { continue }
-            let width = width(of: view)
+            let width = view.id == Self.moreID ? Self.iconWidth : width(of: view)
             // A view coming back into the bar starts where it goes.
             if animated, !segment.isHidden, xs[view.id] != nil {
                 xs[view.id]?.target = x
@@ -241,7 +305,7 @@ final class ViewsToolbarView: NSView {
             widths[id] = nil
         }
         for id in segments.keys {
-            let shows: CGFloat = id == openID ? 1 : 0
+            let shows: CGFloat = id != Self.moreID && (showsNames || id == openID) ? 1 : 0
             if animated, names[id] != nil { names[id]?.show(shows) } else { names[id] = Fade(shows) }
         }
         for id in names.keys where segments[id] == nil { names[id] = nil }
@@ -310,7 +374,7 @@ final class ViewsToolbarView: NSView {
     }
 
     private func view(at point: NSPoint) -> WindowModel.ViewName? {
-        order.first { segments[$0.id].map { !$0.isHidden && $0.frame.contains(point) } == true }
+        segments.values.first { !$0.isHidden && $0.frame.contains(point) }?.content
     }
 
     // MARK: The pointer
@@ -351,22 +415,61 @@ final class ViewsToolbarView: NSView {
             return super.mouseDown(with: event)
         }
         segment.isPressed = true
+        if view.id == Self.moreID || content.isMenu {
+            openMore()
+            segment.isPressed = false
+            return
+        }
         pick(view.id)
         _ = window?.nextEvent(matching: .leftMouseUp)
         segment.isPressed = false
     }
 
     fileprivate func pick(_ id: String) {
+        if id == Self.moreID { return openMore() }
         guard id != openID else { return }
+        if content.isHome {
+            windowModel.homeFilter = windowModel.app.homeFilters.first { $0.id == id } ?? .all
+            return
+        }
         if windowModel.selectedBaseID == nil {
-            windowModel.homeKind = id
+            windowModel.recentKind = RecentKind(rawValue: id) ?? .all
             return
         }
         windowModel.selectView(id)
     }
 
-    /// A right click renames, duplicates, moves or deletes the view.
+    /// The views that are not in the bar, or as a menu all of them, the
+    /// open one checked; on Home, a new collection too.
+    private func openMore() {
+        let shown = content.isMenu ? [] : Set(shownViews().map(\.id))
+        var entries: [MenuEntry] = []
+        for view in order where !shown.contains(view.id) {
+            let icon = view.icon ?? filter(view.id).map { IconChoice.symbol($0.symbol) }
+            entries.append(MenuEntry(
+                title: view.name, icon: icon.map { MenuEntry.Icon($0) },
+                kind: .action { [weak self] in self?.pick(view.id) }, isOn: content.isMenu ? view.id == openID : nil))
+        }
+        if content.isHome {
+            entries.append(.divider)
+            entries.append(.action(String(localized: "New Collection…"), "rectangle.stack.badge.plus") { [weak self] in
+                self?.windowModel.sheet = .name(.newCategory)
+            })
+        }
+        let edge = (content.isMenu ? nil : segments[Self.moreID]?.frame.minX) ?? TabsToolbarView.inset
+        MenuBuilder.menu(entries).popUp(positioning: nil, at: NSPoint(x: edge, y: -8), in: self)
+    }
+
+    private func filter(_ id: String) -> HomeFilter? {
+        content.isHome ? windowModel.app.homeFilters.first { $0.id == id } : nil
+    }
+
+    /// A right click renames, duplicates, moves or deletes the view, or
+    /// has a collection's menu.
     override func menu(for event: NSEvent) -> NSMenu? {
+        if let id = view(at: convert(event.locationInWindow, from: nil))?.id, case .collection(let name) = filter(id) {
+            return MenuBuilder.menu(windowModel.app.collectionMenu(for: name))
+        }
         guard windowModel.selectedBaseID != nil, let name = view(at: convert(event.locationInWindow, from: nil)),
               let views = windowModel.selectedBase?.config?.views,
               let view = views.first(where: { $0.id == name.id })
@@ -375,8 +478,8 @@ final class ViewsToolbarView: NSView {
     }
 }
 
-/// One view of the bar: its icon, and for the open view its name too,
-/// over the bar's lighter capsule; under the pointer, on a fainter one.
+/// One view of the bar: its icon, and its name when it shows,
+/// over the bar's gray capsule; under the pointer, on a fainter one.
 @MainActor
 private final class ViewSegment: NSView {
     var content: WindowModel.ViewName? {
@@ -384,7 +487,7 @@ private final class ViewSegment: NSView {
             guard content != oldValue, let content else { return }
             title.stringValue = content.name
             measureName()
-            icon.image = TabIcon.image(content.icon)
+            icon.image = content.icon.flatMap { TabIcon.image($0) }
             toolTip = content.name
             setAccessibilityLabel(content.name)
             restyle()
@@ -464,9 +567,11 @@ private final class ViewSegment: NSView {
         nameHeight = ceil(title.intrinsicContentSize.height)
     }
 
-    /// The open view's width: its icon and its name.
-    var openWidth: CGFloat {
-        Self.leading + Self.iconSide + Self.spacing + nameWidth + Self.trailing
+    /// The open view's width: its icon, if it has one, and its name.
+    var openWidth: CGFloat { nameStart + nameWidth + Self.trailing }
+
+    private var nameStart: CGFloat {
+        content?.icon == nil ? Self.trailing : Self.leading + Self.iconSide + Self.spacing
     }
 
     /// The icon where it is in a view of its icon alone, the name after it
@@ -483,16 +588,14 @@ private final class ViewSegment: NSView {
         icon.frame = NSRect(x: x, y: floor((bounds.height - side) / 2), width: side, height: side)
         let height = nameHeight
         title.frame = NSRect(
-            x: icon.frame.maxX + Self.spacing - Self.nameShift * (1 - nameShown), y: floor((bounds.height - height) / 2),
+            x: nameStart - Self.nameShift * (1 - nameShown), y: floor((bounds.height - height) / 2),
             width: nameWidth, height: height)
     }
 
     private func restyle() {
-        if let color = content?.color {
-            icon.contentTintColor = BaseColor(name: color).platformColor
-        } else {
-            icon.contentTintColor = isOpen || isHovered ? .labelColor : .secondaryLabelColor
-        }
+        let color: NSColor = isOpen || isHovered ? .labelColor : .secondaryLabelColor
+        icon.contentTintColor = color
+        title.textColor = color
         setAccessibilityValue(isOpen)
         updateCapsule()
     }
@@ -506,16 +609,16 @@ private final class ViewSegment: NSView {
     override func updateLayer() { updateCapsule() }
 
     /// Another view than the open one under the pointer, on a faint
-    /// capsule; the open one is on the bar's lighter capsule.
+    /// capsule; the open one is on the bar's gray capsule.
     private func updateCapsule() {
         let appearance = effectiveAppearance
         let fill: NSColor
         if isOpen {
             fill = .clear
         } else if isPressed {
-            fill = appearance.resolved(.labelColor).withAlphaComponent(0.1)
+            fill = appearance.resolved(Palette.pressed)
         } else if isHovered {
-            fill = appearance.resolved(.labelColor).withAlphaComponent(0.06)
+            fill = appearance.resolved(Palette.hover)
         } else {
             fill = .clear
         }
@@ -523,15 +626,14 @@ private final class ViewSegment: NSView {
     }
 }
 
-/// Under the open view: a capsule a little lighter than the bar, as the
-/// tab in front, which slides from view to view.
+/// Under the open view: a capsule of light gray, as the tab in front,
+/// which slides from view to view.
 @MainActor
 private final class ChosenCapsule: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerCurve = .continuous
-        layer?.masksToBounds = false
     }
 
     @available(*, unavailable)
@@ -560,22 +662,10 @@ private final class ChosenCapsule: NSView {
         needsDisplay = true
     }
 
-    /// Drawn again when Boring Mode or the accent changes
-    /// (`AccentChoice.redrawWindows`): the capsule takes the new white.
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        guard let layer else { return }
-        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let fill = isDark ? NSColor(white: 1, alpha: 0.15) : PageTint.drawnChosenWhite
-        layer.backgroundColor = fill.cgColor
-        layer.shadowColor = NSColor.black.cgColor
-        // Stands out by its shadow and a fine edge, as `ChosenPill`.
-        layer.shadowOpacity = isDark ? 0.3 : 0.16
-        layer.shadowRadius = 2
-        layer.shadowOffset = CGSize(width: 0, height: -1)
-        layer.borderWidth = 0.5
-        layer.borderColor = (isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.06)).cgColor
+        layer?.backgroundColor = effectiveAppearance.resolved(Palette.pressed).cgColor
     }
 }
 

@@ -23,7 +23,8 @@ public struct ImportCandidate: Sendable, Hashable, Identifiable {
 /// category of its top folder. Nothing is rewritten in the notes themselves.
 public enum VaultImporter {
     /// Keys Obsidian or Agate manage themselves, never offered as fields.
-    static let ignoredKeys: Set<String> = ["created", "title", "modified", "aliases", "alias", "cssclasses", "cssclass", "position", "publish"]
+    static let ignoredKeys: Set<String> = ["created", "title", "modified", "aliases", "alias", "cssclasses", "cssclass", "position", "publish",
+                                           BannerPosition.key.lowercased()]
 
     /// What the assistant would do with this vault, folder by folder.
     public static func plan(for store: VaultStore) throws -> [ImportCandidate] {
@@ -111,8 +112,9 @@ public enum VaultImporter {
     }
 
     /// Guesses a field for each YAML key the notes use: yes/no values make a
-    /// checkbox, numbers a number, dates a date, links a URL, lists a
-    /// multi-select, a few repeated words a select, anything else text.
+    /// checkbox, numbers a number, dates a date, pictures an image, links a
+    /// URL, lists a multi-select, a few repeated words a select, anything
+    /// else text.
     /// `declared` gives the types a vault says its keys have, as Obsidian's
     /// `types.json` does; values that do not fit are still guessed.
     public static func inferFields(from notes: [Note], declared: [String: String] = [:]) -> [FieldDefinition] {
@@ -167,6 +169,7 @@ public enum VaultImporter {
         let texts = values.compactMap(\.textValue)
         if texts.count == values.count {
             if texts.allSatisfy({ DateParsing.parse($0) != nil }) { return make(.date) }
+            if texts.allSatisfy({ ImageSource.isImage($0, namedBy: key) }) { return make(.image) }
             if texts.allSatisfy({ $0.hasPrefix("http://") || $0.hasPrefix("https://") }) { return make(.url) }
             if texts.allSatisfy({ $0.hasPrefix("[[") && $0.hasSuffix("]]") }) { return make(.link) }
             let options = distinct(texts, limit: 100)

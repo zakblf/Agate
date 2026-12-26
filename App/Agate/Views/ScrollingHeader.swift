@@ -60,27 +60,28 @@ struct PDFPreview: NSViewRepresentable {
     func makeCoordinator() -> ScrollingHeader { ScrollingHeader() }
 
     /// On the page's color, observed in its own SwiftUI body so accent and
-    /// Boring Mode changes repaint the header immediately.
-    private static func onPage(_ header: AnyView) -> AnyView {
-        AnyView(PageHeaderBackdrop(content: header))
+    /// Boring Mode changes repaint the header immediately. In the note
+    /// panel, the card's glass shows instead.
+    private static func onPage(_ header: AnyView, inPanel: Bool) -> AnyView {
+        inPanel ? header : AnyView(PageHeaderBackdrop(content: header))
     }
 
     func makeNSView(context: Context) -> HeaderedPDFView {
         let view = HeaderedPDFView()
         view.autoScales = true
-        // The page's color around the pages, as under a note, not gray
+        // What a note is on (`notePage`) around the pages, not gray
         // bands above and below a short PDF.
-        view.backgroundColor = Palette.shownPage
+        view.backgroundColor = context.environment.notePage
         view.document = PDFDocument(url: url)
         view.header = header == nil ? nil : context.coordinator
-        if let header { context.coordinator.show(Self.onPage(header)) }
+        if let header { context.coordinator.show(Self.onPage(header, inPanel: context.environment.isNotePanel)) }
         context.coordinator.onHeight = { [weak view] in view?.placeHeader(scrollToTop: false) }
         return view
     }
 
     func updateNSView(_ view: HeaderedPDFView, context: Context) {
-        view.backgroundColor = Palette.shownPage
-        if let header { context.coordinator.show(Self.onPage(header)) }
+        view.backgroundColor = context.environment.notePage
+        if let header { context.coordinator.show(Self.onPage(header, inPanel: context.environment.isNotePanel)) }
         if view.document?.documentURL != url {
             view.document = PDFDocument(url: url)
             view.placeHeader(scrollToTop: true)
@@ -120,6 +121,9 @@ final class HeaderedPDFView: PDFView {
     func placeHeader(scrollToTop: Bool) {
         guard let header, let scrollView, let document = scrollView.documentView else { return }
         let clip = scrollView.contentView
+        // PDFKit's own scroll view stays opaque on a clear view.
+        let isOpaque = backgroundColor != .clear
+        if scrollView.drawsBackground != isOpaque { scrollView.drawsBackground = isOpaque }
         header.measure(width: clip.frame.width)
         let height = header.height
         if header.view.superview !== scrollView {

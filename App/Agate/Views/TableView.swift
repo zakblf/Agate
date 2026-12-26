@@ -7,20 +7,17 @@ enum TableLine: Equatable {
     case item(BaseItem)
     /// The title of a group, when the view groups its notes.
     case group(value: String?, count: Int)
-    /// The "New" line under the notes.
-    case new
     /// The optional last line: sums, averages and counts.
     case totals
 
     enum Kind {
-        case item, group, new, totals
+        case item, group, totals
     }
 
     var kind: Kind {
         switch self {
         case .item: .item
         case .group: .group
-        case .new: .new
         case .totals: .totals
         }
     }
@@ -30,7 +27,6 @@ enum TableLine: Equatable {
         switch self {
         case .item(let item): item.id
         case .group(let value, _): "\u{0}group:" + (value.map { "=" + $0 } ?? "none")
-        case .new: "\u{0}new"
         case .totals: "\u{0}totals"
         }
     }
@@ -38,7 +34,7 @@ enum TableLine: Equatable {
     static func rows(items: [BaseItem], groups: [ItemGroup]?, showsTotals: Bool) -> [TableLine] {
         var rows: [TableLine] = []
         if let groups {
-            rows.reserveCapacity(items.count + groups.count + 2)
+            rows.reserveCapacity(items.count + groups.count + 1)
             for group in groups {
                 rows.append(.group(value: group.value, count: group.items.count))
                 rows += group.items.map(TableLine.item)
@@ -46,7 +42,6 @@ enum TableLine: Equatable {
         } else {
             rows = items.map(TableLine.item)
         }
-        rows.append(.new)
         if showsTotals { rows.append(.totals) }
         return rows
     }
@@ -83,7 +78,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     /// The margin left of the title, inside its column so the title cell
     /// covers whatever scrolls under it.
     static let gutter = Theme.wellPadding
-    static let rowHeight: CGFloat = 36
+    static let rowHeight: CGFloat = 40
     static let groupRowHeight: CGFloat = 48
     static let headerHeight: CGFloat = 34
     static let minWidth: CGFloat = 64
@@ -123,8 +118,8 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     private lazy var editor: NSTextField = {
         let field = NSTextField()
         field.isBordered = false
-        field.drawsBackground = true
-        field.backgroundColor = CellDrawing.well
+        // On the line's own tint: the cell under it leaves its text out.
+        field.drawsBackground = false
         field.font = CellDrawing.body
         field.focusRingType = .none
         field.usesSingleLineMode = true
@@ -163,6 +158,12 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         NotificationCenter.default.addObserver(
             self, selector: #selector(clipViewScrolled(_:)), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView)
+    }
+
+    /// The note's picture, beside its title.
+    func picture(of item: BaseItem) -> URL? {
+        guard let base, let field = view.coverField(in: base.config) else { return nil }
+        return CoverSource.url(for: item, field: field, base: base, model: model)
     }
 
     // MARK: Updates
@@ -221,6 +222,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             indexRows()
             hoveredRow = nil
             table.reloadData()
+            table.needsDisplay = true
             table.hoverUnderPointer()
         }
         if let selected = selection, rowOfItem[selected.item] == nil || !columns.contains(where: { $0.id == selected.field }) {
@@ -364,9 +366,6 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         case .group(let value, let count):
             guard isTitle, let field = groupField else { return nil }
             content = .group(value: value, field: field, count: count)
-        case .new:
-            guard isTitle else { return nil }
-            content = .new
         case .totals:
             content = isTitle ? .totalsTitle(items.count) : .total(total(for: columns[index].field))
         }
@@ -378,6 +377,11 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             isOutlined = selection == TableCell(item: item.id, field: columns[index].id)
         }
         cell.configure(content, isOutlined: isOutlined)
+        if case .item(let item) = rows[row] {
+            cell.isTypedIn = textEdit?.item.id == item.id && textEdit?.field.id == columns[index].id
+        } else {
+            cell.isTypedIn = false
+        }
         cell.speak(content.spokenLabel)
         return cell
     }
@@ -440,8 +444,6 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         table.window?.makeFirstResponder(table)
         guard row >= 0, let column = column(at: point, row: row) else { return }
         switch rows[row] {
-        case .new:
-            if dragStart(after: event) == nil, let base { model.createNote(in: base) }
         case .item(let item):
             if column == 0, isInGutter(point, row: row) { return }
             if dragStart(after: event) != nil {
@@ -473,7 +475,8 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             model.open(item)
             return
         }
-        // A link opens in the browser; the rest of its cell edits it.
+        // A link's arrow opens it in the browser; the rest of its cell
+        // edits it.
         if let cell = table.view(atColumn: column, row: row, makeIfNecessary: false) as? GridCell,
            let url = cell.links.url(at: cell.convert(point, from: table)) {
             NSWorkspace.shared.open(url)
@@ -616,7 +619,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     // MARK: Editing
 
     /// Starts changing a cell's value the way its type is changed: a box
-    /// flips, a choice, a date or several values open a popover, text is
+    /// flips, a choice, a date, a link or several values open a popover, text is
     /// typed in place.
     private func edit(_ item: BaseItem, field: FieldDefinition, row: Int, column: Int, caret: NSPoint?) {
         guard Self.isEditable(item, field) else { return }
@@ -647,6 +650,10 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
                 close: { [weak self] in self?.popover?.close() },
                 onChange: { [weak self] text in self?.set(text.map { .text($0) }, field: field, item: item) }
             ), row: row, column: column)
+        case .url:
+            showPopover(LinkEditor(name: field.name, value: value?.textValue, close: { [weak self] in self?.popover?.close() }) { [weak self] text in
+                self?.set(text.map { .text($0) }, field: field, item: item)
+            }, row: row, column: column)
         default:
             beginTextEditing(item, field: field, row: row, column: column, caret: caret)
         }
@@ -671,6 +678,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         editor.frame = editorFrame(row: row, column: column)
         table.addSubview(editor)
         textEdit = TextEdit(item: item, field: field, original: text)
+        cell(of: item.id, field: field.id)?.isTypedIn = true
         table.window?.makeFirstResponder(editor)
         if let caret, let textView = editor.currentEditor() as? NSTextView {
             let index = textView.characterIndexForInsertion(at: textView.convert(caret, from: table))
@@ -678,9 +686,17 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         }
     }
 
+    private func cell(of item: String, field: String) -> GridCell? {
+        guard let row = rowOfItem[item], let column = columns.firstIndex(where: { $0.id == field }) else { return nil }
+        return table.view(atColumn: column, row: row, makeIfNecessary: false) as? GridCell
+    }
+
     private func editorFrame(row: Int, column: Int) -> NSRect {
         let rect = table.frameOfCell(atColumn: column, row: row)
-        return NSRect(x: rect.minX + 8, y: rect.midY - 10, width: max(rect.width - 16, 40), height: 20)
+        // As high as its text, which starts at its top: on the line's middle,
+        // as the other cells'.
+        let height = editor.intrinsicContentSize.height
+        return NSRect(x: rect.minX + 8, y: rect.midY - height / 2, width: max(rect.width - 16, 40), height: height)
     }
 
     /// The cell being typed in may move under the text, when notes arrive
@@ -730,6 +746,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             guard let self, self.textEdit == nil else { return }
             self.editor.removeFromSuperview()
         }
+        cell(of: edit.item.id, field: edit.field.id)?.isTypedIn = false
         guard !edit.isCancelled, text != edit.original.trimmingCharacters(in: .whitespaces) else { return }
         set(text.isEmpty ? nil : ViewEngine.typedValue(text, for: edit.field), field: edit.field, item: edit.item)
     }
@@ -894,13 +911,13 @@ extension TableController: NSDraggingSource {
 
 // MARK: - Table
 
-/// The table. Its title column scrolls with the others; a group's and the
-/// New line's title cells run on to the right edge of what shows.
+/// The table. Its title column scrolls with the others; a group's title
+/// cell runs on to the right edge of what shows.
 final class GridTableView: DropTableView {
     weak var controller: TableController?
 
-    /// Where the last column ends, and the lines with it; worked out once
-    /// per change of the columns, as each line asks each time it is placed.
+    /// Where the last column ends, and the row views with it; worked out
+    /// once per change of the columns, as each row asks when it is placed.
     private(set) var columnsEnd: CGFloat?
 
     /// After a column was added, removed or resized: the lines follow.
@@ -909,24 +926,48 @@ final class GridTableView: DropTableView {
         enumerateAvailableRowViews { rowView, _ in (rowView as? GridRowView)?.fitToColumns() }
     }
 
-    /// A note's line, and the totals' top line, run on past the last
-    /// column to the page's right edge. The rows stay as wide as the
-    /// columns, so this part is the table's own background.
+    /// Where a note's tint ends: at the page's margin, or after the last column
+    /// when the table is wider than the page.
+    var tintEnd: CGFloat {
+        let page = enclosingScrollView?.contentView.bounds.width ?? bounds.width
+        return max(columnsEnd ?? 0, page - TableController.gutter)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let isResized = newSize.width != frame.width
+        super.setFrameSize(newSize)
+        if isResized { needsDisplay = true }
+    }
+
+    /// The tint of a note's line, from margin to margin, in the part
+    /// being drawn: each view draws its own piece of it, once.
+    func fillTint(_ color: NSColor, y: CGFloat, height: CGFloat, in part: NSRect) {
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSBezierPath(rect: part).addClip()
+        let rect = NSRect(x: TableController.gutter, y: y + 1, width: tintEnd - TableController.gutter, height: height - 2)
+        color.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: Theme.controlRadius, yRadius: Theme.controlRadius).fill()
+    }
+
+    /// Redraws a line past its last column.
+    func redrawMargin(of rowView: NSView) {
+        guard let columnsEnd, bounds.maxX > columnsEnd else { return }
+        setNeedsDisplay(NSRect(x: columnsEnd, y: rowView.frame.minY, width: bounds.maxX - columnsEnd, height: rowView.frame.height))
+    }
+
+    /// A note's tint runs on past the last column to the page's margin. The
+    /// rows stay as wide as the columns, so this part is the table's own
+    /// background.
     override func drawBackground(inClipRect clipRect: NSRect) {
         super.drawBackground(inClipRect: clipRect)
-        guard let end = columnsEnd, clipRect.maxX > end, let lines = controller?.rows else { return }
-        let line = CellDrawing.hairline(in: self)
+        guard let columnsEnd, clipRect.maxX > columnsEnd else { return }
+        let margin = clipRect.intersection(NSRect(x: columnsEnd, y: clipRect.minY, width: clipRect.maxX - columnsEnd, height: clipRect.height))
         let rows = self.rows(in: clipRect)
-        for row in rows.location..<(rows.location + rows.length) where lines.indices.contains(row) {
+        for row in rows.location..<(rows.location + rows.length) {
+            guard let tint = (rowView(atRow: row, makeIfNecessary: false) as? GridRowView)?.tint else { continue }
             let rect = rect(ofRow: row)
-            switch lines[row].kind {
-            case .item:
-                CellDrawing.fill(NSRect(x: end, y: rect.maxY - line, width: clipRect.maxX - end, height: line), CellDrawing.gridLine)
-            case .totals:
-                CellDrawing.fill(NSRect(x: end, y: rect.minY, width: clipRect.maxX - end, height: line), CellDrawing.gridLine)
-            case .group, .new:
-                break
-            }
+            fillTint(tint, y: rect.minY, height: rect.height, in: margin)
         }
     }
 
@@ -958,7 +999,7 @@ final class GridTableView: DropTableView {
 }
 
 /// A line of the table: its tint under the pointer or while its note is
-/// open, and the grid.
+/// open. Nothing is drawn between two lines.
 final class GridRowView: NSTableRowView {
     static let identifier = NSUserInterfaceItemIdentifier("GridRowView")
 
@@ -1008,6 +1049,7 @@ final class GridRowView: NSTableRowView {
     private func redraw() {
         needsDisplay = true
         titleCell?.needsDisplay = true
+        (superview as? GridTableView)?.redrawMargin(of: self)
     }
 
     override var isFlipped: Bool { true }
@@ -1041,29 +1083,7 @@ final class GridRowView: NSTableRowView {
 
     override func drawBackground(in dirtyRect: NSRect) {
         CellDrawing.fill(dirtyRect, CellDrawing.well)
-        guard let table = superview as? NSTableView, table.numberOfColumns > 0 else { return }
-        let line = CellDrawing.hairline(in: self)
-        let start = TableController.gutter
-        let end = (table as? GridTableView)?.columnsEnd ?? table.rect(ofColumn: table.numberOfColumns - 1).maxX
-        switch kind {
-        case .item:
-            if let tint { CellDrawing.fill(NSRect(x: start, y: 0, width: end - start, height: bounds.height), tint) }
-            drawColumnLines(table, line: line)
-            CellDrawing.fill(NSRect(x: start, y: bounds.height - line, width: end - start, height: line), CellDrawing.gridLine)
-        case .totals:
-            drawColumnLines(table, line: line)
-            CellDrawing.fill(NSRect(x: start, y: 0, width: end - start, height: line), CellDrawing.gridLine)
-        case .group, .new:
-            break
-        }
-    }
-
-    private func drawColumnLines(_ table: NSTableView, line: CGFloat) {
-        let color = CellDrawing.gridLine
-        for column in 0..<table.numberOfColumns {
-            let maxX = table.rect(ofColumn: column).maxX
-            CellDrawing.fill(NSRect(x: maxX - line, y: 0, width: line, height: bounds.height), color)
-        }
+        if let tint { (superview as? GridTableView)?.fillTint(tint, y: 0, height: bounds.height, in: dirtyRect) }
     }
 
     override func drawSelection(in dirtyRect: NSRect) {}
@@ -1080,8 +1100,8 @@ final class GridRowView: NSTableRowView {
 
 // MARK: - Cells
 
-/// A cell that draws its value: the title with its icon, a value of any
-/// type, a group's title, "New" or a total. It holds no controls: even an
+/// A cell that draws its value: the title with its picture, a value of any
+/// type, a group's title or a total. It holds no controls: even an
 /// editable checkbox is drawn.
 final class GridCell: NSView, DrawsLinks {
     static let pinnedID = NSUserInterfaceItemIdentifier("GridPinnedCell")
@@ -1091,15 +1111,19 @@ final class GridCell: NSView, DrawsLinks {
         case title(BaseItem)
         case value(BaseItem, FieldDefinition)
         case group(value: String?, field: FieldDefinition, count: Int)
-        case new
         case totalsTitle(Int)
         case total(String?)
     }
 
     weak var controller: TableController?
-    private(set) var content = Content.new
+    private(set) var content = Content.total(nil)
     var isOutlined = false {
         didSet { if isOutlined != oldValue { needsDisplay = true } }
+    }
+    /// Whether the value is being typed over the cell, which then leaves it
+    /// out.
+    var isTypedIn = false {
+        didSet { if isTypedIn != oldValue { needsDisplay = true } }
     }
     private var starRects: [NSRect] = []
     /// Where an editable checkbox is drawn, for clicks.
@@ -1135,11 +1159,8 @@ final class GridCell: NSView, DrawsLinks {
         self.content = content
         self.isOutlined = isOutlined
         checkboxRect = nil
-        if case .value(let item, let field) = content, field.type == .image, let model = controller?.model {
-            let raw = ViewEngine.value(of: item, field: field.id)?.textValue
-            thumbnail.show(model.imageURL(for: raw, in: item.url.deletingLastPathComponent())) { [weak self] in
-                self?.needsDisplay = true
-            }
+        if case .title(let item) = content {
+            thumbnail.show(controller?.picture(of: item)) { [weak self] in self?.needsDisplay = true }
         }
         needsDisplay = true
     }
@@ -1155,33 +1176,35 @@ final class GridCell: NSView, DrawsLinks {
         links.removeAll()
         let row = superview as? GridRowView
         let gutter = TableController.gutter
-        let line = CellDrawing.hairline(in: self)
         let midY = bounds.midY
         switch content {
         case .title(let item):
-            drawPinnedBackground(tint: row?.tint, bottomLine: true, line: line)
+            drawPinnedBackground(tint: row?.tint)
             var maxX = bounds.width - 10
             if row?.isHovered == true || row?.isOpen == true {
                 maxX = drawOpenPill(maxX: maxX, midY: midY) - 8
             }
+            var x = gutter + 10
+            if let picture = thumbnail.image {
+                let side: CGFloat = 28
+                // As far from the tint's left edge as from its top.
+                x = gutter + (bounds.height - 2 - side) / 2
+                CellDrawing.thumbnail(
+                    picture, in: NSRect(x: x, y: midY - side / 2, width: side, height: side), radius: 6)
+                x += side + 9
+            }
             let end = CellDrawing.text(
-                item.title, font: CellDrawing.bodyMedium, color: .labelColor, x: gutter + 10, midY: midY,
+                item.title, font: CellDrawing.bodyMedium, color: .labelColor, x: x, midY: midY,
                 maxX: maxX - CellDrawing.kindMarkWidth(item))
             CellDrawing.kindMark(item, color: .secondaryLabelColor, x: end, midY: midY)
         case .value(let item, let field):
-            drawValue(item, field, midY: midY)
+            if !isTypedIn { drawValue(item, field, midY: midY) }
         case .group(let value, let field, let count):
             CellDrawing.fill(bounds, CellDrawing.well)
-            // The title sits 20 points below the line above, 8 above the notes.
+            // The title sits 20 points below the notes above, 8 above its own.
             drawGroup(value, field: field, count: count, midY: 30)
-        case .new:
-            CellDrawing.fill(bounds, CellDrawing.well)
-            let color: NSColor = row?.isHovered == true ? .secondaryLabelColor : .tertiaryLabelColor
-            let end = CellDrawing.drawSymbol("plus", size: 11, weight: .medium, color: color, x: gutter + 10, midY: midY)
-            CellDrawing.text(String(localized: "New"), font: CellDrawing.body, color: color, x: end + 8, midY: midY, maxX: bounds.width - 10)
         case .totalsTitle(let count):
-            drawPinnedBackground(tint: nil, bottomLine: false, line: line)
-            CellDrawing.fill(NSRect(x: gutter, y: 0, width: bounds.width - gutter, height: line), CellDrawing.gridLine)
+            drawPinnedBackground(tint: nil)
             CellDrawing.text(
                 ColumnTotal.count(count), font: CellDrawing.smallMedium, color: .secondaryLabelColor,
                 x: gutter + 10, midY: midY, maxX: bounds.width - 10)
@@ -1199,16 +1222,11 @@ final class GridCell: NSView, DrawsLinks {
         }
     }
 
-    /// The title column covers what scrolls under it, so it paints its own
-    /// background, tint and grid lines.
-    private func drawPinnedBackground(tint: NSColor?, bottomLine: Bool, line: CGFloat) {
-        let gutter = TableController.gutter
+    /// The title cell keeps a layer of its own, over the row's, so it paints
+    /// its own background and tint.
+    private func drawPinnedBackground(tint: NSColor?) {
         CellDrawing.fill(bounds, CellDrawing.well)
-        if let tint { CellDrawing.fill(NSRect(x: gutter, y: 0, width: bounds.width - gutter, height: bounds.height), tint) }
-        CellDrawing.fill(NSRect(x: bounds.width - line, y: 0, width: line, height: bounds.height), CellDrawing.gridLine)
-        if bottomLine {
-            CellDrawing.fill(NSRect(x: gutter, y: bounds.height - line, width: bounds.width - gutter, height: line), CellDrawing.gridLine)
-        }
+        if let tint { controller?.table.fillTint(tint, y: 0, height: bounds.height, in: bounds) }
     }
 
     /// "Open" at the end of the title, on the row under the pointer or
@@ -1217,7 +1235,7 @@ final class GridCell: NSView, DrawsLinks {
         let width = CellDrawing.width(of: String(localized: "Open"), font: CellDrawing.smallMedium) + 16
         let rect = NSRect(x: maxX - width, y: midY - 10, width: width, height: 20)
         CellDrawing.quietFill.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: Theme.cellRadius, yRadius: Theme.cellRadius).fill()
+        NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
         CellDrawing.text(String(localized: "Open"), font: CellDrawing.smallMedium, color: .secondaryLabelColor, x: rect.minX + 8, midY: midY, maxX: rect.maxX - 7)
         return rect.minX
     }
@@ -1269,14 +1287,17 @@ final class GridCell: NSView, DrawsLinks {
             CellDrawing.text(text, font: CellDrawing.body, color: .secondaryLabelColor, x: end + 4, midY: midY, maxX: maxX)
         case .image:
             guard let raw = value.textValue else { return }
-            CellDrawing.thumbnail(thumbnail.image, failed: thumbnail.failed, in: NSRect(x: x, y: midY - 10, width: 20, height: 20))
             CellDrawing.text(
                 ImageSource.label(for: raw), font: CellDrawing.body, color: editable ? .labelColor : .secondaryLabelColor,
-                x: x + 28, midY: midY, maxX: maxX)
+                x: x, midY: midY, maxX: maxX)
         case .url:
-            CellDrawing.link(
-                value.textValue ?? "", font: CellDrawing.body, color: editable ? .labelColor : .secondaryLabelColor,
-                x: x, midY: midY, maxX: maxX, links: links)
+            if editable {
+                CellDrawing.editableLink(value.textValue ?? "", font: CellDrawing.body, x: x, midY: midY, maxX: maxX, links: links)
+            } else {
+                CellDrawing.link(
+                    value.textValue ?? "", font: CellDrawing.body, color: .secondaryLabelColor,
+                    x: x, midY: midY, maxX: maxX, links: links)
+            }
         default:
             CellDrawing.text(
                 value.textValue ?? "", font: CellDrawing.body, color: editable ? .labelColor : .secondaryLabelColor,
@@ -1288,7 +1309,7 @@ final class GridCell: NSView, DrawsLinks {
     private func drawGroup(_ value: String?, field: FieldDefinition, count: Int, midY: CGFloat) {
         CellDrawing.groupTitle(
             value, field: field, count: count, model: controller?.model, dark: CellDrawing.isDark(self),
-            x: TableController.gutter, midY: midY, maxX: bounds.width - 10)
+            x: TableController.gutter + 10, midY: midY, maxX: bounds.width - 10)
     }
 }
 
@@ -1317,18 +1338,12 @@ final class GridHeaderView: NSTableHeaderView {
         guard let tableView, let controller, tableView.numberOfColumns > 0,
               controller.columns.count == tableView.numberOfColumns
         else { return }
-        let line = CellDrawing.hairline(in: self)
         for column in Array(1..<tableView.numberOfColumns) + [0] {
-            drawTitle(column, controller: controller, line: line)
+            drawTitle(column, controller: controller)
         }
-        let start = TableController.gutter
-        // The lines run on to the page's right edge, past the last column.
-        let end = max(tableView.rect(ofColumn: tableView.numberOfColumns - 1).maxX, visibleRect.maxX)
-        CellDrawing.fill(NSRect(x: start, y: 0, width: end - start, height: line), CellDrawing.gridLine)
-        CellDrawing.fill(NSRect(x: start, y: bounds.height - line, width: end - start, height: line), CellDrawing.gridLine)
     }
 
-    private func drawTitle(_ column: Int, controller: TableController, line: CGFloat) {
+    private func drawTitle(_ column: Int, controller: TableController) {
         var rect = headerFrame(column)
         if column == 0 {
             CellDrawing.fill(rect, CellDrawing.well)
@@ -1350,7 +1365,6 @@ final class GridHeaderView: NSTableHeaderView {
         if let sort {
             CellDrawing.drawSymbol(sort == .asc ? "chevron.up" : "chevron.down", size: 9, weight: .semibold, color: color, x: end + 6, midY: midY)
         }
-        CellDrawing.fill(NSRect(x: rect.maxX - line, y: 0, width: line, height: bounds.height), CellDrawing.gridLine)
     }
 
     /// The column under a point, and whether the point is on its right

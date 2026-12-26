@@ -24,7 +24,7 @@ struct ChosenCapsule: View {
 
 
 /// A button that does not change as it is pressed: what it does shows at
-/// once, as the properties opening under Properties.
+/// once, as the properties opening under a note's title.
 struct StillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -38,17 +38,6 @@ extension View {
         background(Theme.card, in: .rect(cornerRadius: radius, style: .continuous))
     }
 
-    /// A card of content lifted off the page, as Home's: an opaque page
-    /// under it casts a soft shadow, since the card's own gray is
-    /// translucent and would cast almost none.
-    func lifted(_ radius: CGFloat = Theme.cardRadius) -> some View {
-        background {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(Theme.page)
-                .shadow(color: .black.opacity(0.1), radius: 7, y: 3)
-        }
-    }
-
     /// The accent outline of a card or a tile that is the one chosen, inside
     /// its edge.
     func choiceOutline(_ isChosen: Bool, cornerRadius: CGFloat = Theme.cardRadius) -> some View {
@@ -59,13 +48,6 @@ extension View {
         }
     }
 
-    /// A sheet of settings (Options, Home's settings): its rows straight on
-    /// the sheet's glass with `listRowBackground(Color.clear)`, groups set
-    /// apart by their spacing, as the Mac's panel lays its lines on glass.
-    func panelBackground() -> some View {
-        scrollContentBackground(.hidden)
-    }
-
     /// A form or a list on the page's own color, as Settings; its rows
     /// take the gray of cards through `listRowBackground(Theme.card)`.
     func pageBackground() -> some View {
@@ -74,7 +56,7 @@ extension View {
     }
 }
 
-/// The ✕ that closes a sheet of settings: Options, Settings, an icon, an
+/// The ✕ that closes a sheet of settings: Settings, an icon, an
 /// import's report. A sheet that makes something has Cancel and its
 /// action instead.
 struct CloseButton: View {
@@ -88,45 +70,25 @@ struct CloseButton: View {
     }
 }
 
-/// Icons gray and titles in the text's color, for the rows of a sheet: a
-/// row is an action, the accent is kept for choices.
+/// Icons and titles in the text's color, for the rows of a sheet, as in the
+/// menus: the accent is kept for what is chosen or on.
 struct RowLabelStyle: LabelStyle {
+    /// Red on a line that takes something away, as its words.
+    var iconColor = Color.primary
+
     func makeBody(configuration: Configuration) -> some View {
         Label {
             configuration.title
         } icon: {
-            // Gray, not the window's tint, which a form's rows give their
-            // icons otherwise.
             configuration.icon
                 .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Theme.secondaryText)
-                .tint(Theme.secondaryText)
+                .foregroundStyle(iconColor)
         }
     }
 }
 
 extension LabelStyle where Self == RowLabelStyle {
     static var row: RowLabelStyle { RowLabelStyle() }
-}
-
-/// A destructive row's label: its title with the trash, both red, where
-/// `.row` would gray the symbol (DESIGN.md, "Destructive actions").
-struct DestructiveLabel: View {
-    let title: String
-    @Environment(\.isEnabled) private var isEnabled
-
-    init(_ title: String) {
-        self.title = title
-    }
-
-    var body: some View {
-        Label {
-            Text(title)
-        } icon: {
-            Image(systemName: "trash")
-                .foregroundStyle(Color.red.opacity(isEnabled ? 1 : 0.4))
-        }
-    }
 }
 
 // MARK: Controls
@@ -182,9 +144,88 @@ extension ToggleStyle where Self == BoxToggleStyle {
 /// Set once on the whole app, so the bars' buttons keep their own color.
 struct AccentSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration)
-            .toggleStyle(.switch)
-            .tint(Theme.switchTint)
+        AccentSwitch(configuration: configuration)
+    }
+}
+
+private struct AccentSwitch: View {
+    let configuration: ToggleStyleConfiguration
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        // Ink is white in dark mode, where the system's white knob would
+        // not show: the knob is black there.
+        if AccentChoice.current.isMonochrome, colorScheme == .dark {
+            HStack(spacing: 8) {
+                // Only the label is a labeled content, for its title and
+                // subtitle: with the switch in it, a form puts the switch
+                // under a label of two lines.
+                LabeledContent {
+                    EmptyView()
+                } label: {
+                    configuration.label
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                WhiteSwitch(isOn: configuration.$isOn)
+                    // As the system's, it doesn't make its row taller.
+                    .padding(.vertical, -4)
+            }
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+                    .toggleStyle(.switch)
+            }
+        } else {
+            Toggle(configuration)
+                .toggleStyle(.switch)
+                .tint(Theme.switchTint)
+        }
+    }
+}
+
+/// The system's switch, white with a black knob once on: SwiftUI doesn't
+/// color the knob.
+private struct WhiteSwitch: UIViewRepresentable {
+    @Binding var isOn: Bool
+
+    func makeUIView(context: Context) -> UISwitch {
+        let view = UISwitch()
+        view.onTintColor = .white
+        view.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .valueChanged)
+        return view
+    }
+
+    func updateUIView(_ view: UISwitch, context: Context) {
+        context.coordinator.isOn = $isOn
+        view.isEnabled = context.environment.isEnabled
+        if view.isOn != isOn { view.setOn(isOn, animated: !context.transaction.disablesAnimations) }
+        guard isOn, context.coordinator.isShown else {
+            view.thumbTintColor = isOn ? .black : nil
+            context.coordinator.isShown = true
+            return
+        }
+        // The knob takes its color on the way: black at once, it shows on
+        // the gray it is leaving.
+        Task {
+            try? await Task.sleep(for: .milliseconds(120))
+            view.thumbTintColor = view.isOn ? .black : nil
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISwitch, context: Context) -> CGSize? {
+        uiView.intrinsicContentSize
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(isOn: $isOn) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var isOn: Binding<Bool>
+        /// Its first state is drawn at once, without the way there.
+        var isShown = false
+
+        init(isOn: Binding<Bool>) { self.isOn = isOn }
+
+        @objc func changed(_ sender: UISwitch) { isOn.wrappedValue = sender.isOn }
     }
 }
 
@@ -197,22 +238,12 @@ extension ToggleStyle where Self == AccentSwitchStyle {
 struct CapsulePicker<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
-    /// What VoiceOver reads for an option, when its title is not enough.
-    let spokenTitle: (Value) -> String
-    /// Each option's symbol, shown in place of its title, as on the Mac.
-    var symbol: ((Value) -> String)?
     let title: (Value) -> String
     @Namespace private var namespace
 
-    init(
-        _ options: [Value], selection: Binding<Value>,
-        spokenTitle: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
-        title: @escaping (Value) -> String
-    ) {
+    init(_ options: [Value], selection: Binding<Value>, title: @escaping (Value) -> String) {
         self.options = options
         _selection = selection
-        self.spokenTitle = spokenTitle ?? title
-        self.symbol = symbol
         self.title = title
     }
 
@@ -223,36 +254,95 @@ struct CapsulePicker<Value: Hashable>: View {
                 Button {
                     withAnimation(Theme.motion) { selection = option }
                 } label: {
-                    Group {
-                        if let symbol {
-                            // 44 points wide with its padding, as a symbol is narrow.
-                            Image(systemName: symbol(option))
-                                .frame(minWidth: 24)
-                        } else {
-                            Text(title(option))
-                                .monospacedDigit()
-                                .lineLimit(1)
+                    Text(title(option))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isOn ? Color.primary : Theme.secondaryText)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: Theme.pillHeight - 4)
+                        .background {
+                            if isOn {
+                                ChosenCapsule()
+                                    .matchedGeometryEffect(id: "chosen", in: namespace)
+                            }
                         }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isOn ? Color.primary : Theme.secondaryText)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: Theme.pillHeight - 4)
-                    .background {
-                        if isOn {
-                            ChosenCapsule()
-                                .matchedGeometryEffect(id: "chosen", in: namespace)
-                        }
-                    }
-                    .contentShape(.capsule)
+                        .contentShape(.capsule)
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel(spokenTitle(option))
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
         .padding(2)
         .background(Theme.fill, in: .capsule)
+    }
+}
+
+/// The system's segmented control, each option's symbol before its name:
+/// a segment shows only one of the two, so they are drawn as one picture.
+struct SegmentPicker<Value: Hashable>: UIViewRepresentable {
+    let options: [Value]
+    @Binding var selection: Value
+    let symbol: (Value) -> String
+    let title: (Value) -> String
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl()
+        control.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .valueChanged)
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.picker = self
+        let size = UIContentSizeCategory(context.environment.dynamicTypeSize)
+        if context.coordinator.drawn != size {
+            context.coordinator.drawn = size
+            control.removeAllSegments()
+            for (index, option) in options.enumerated() {
+                control.insertSegment(with: picture(option, size: size), at: index, animated: false)
+            }
+        }
+        let index = options.firstIndex(of: selection) ?? UISegmentedControl.noSegment
+        if control.selectedSegmentIndex != index { control.selectedSegmentIndex = index }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? uiView.intrinsicContentSize.width, height: Theme.buttonSize)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    private func picture(_ option: Value, size: UIContentSizeCategory) -> UIImage {
+        let traits = UITraitCollection(preferredContentSizeCategory: size)
+        let points = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).pointSize
+        let font = UIFont.systemFont(ofSize: points, weight: .medium)
+        let text = NSAttributedString(string: title(option), attributes: [.font: font])
+        let mark = UIImage(systemName: symbol(option), withConfiguration: UIImage.SymbolConfiguration(font: font))
+        let markSize = mark?.size ?? .zero, textSize = text.size()
+        let gap: CGFloat = 6
+        let whole = CGSize(
+            width: ceil(markSize.width + gap + textSize.width), height: ceil(max(markSize.height, textSize.height)))
+        let picture = UIGraphicsImageRenderer(size: whole).image { _ in
+            mark?.draw(at: CGPoint(x: 0, y: (whole.height - markSize.height) / 2))
+            text.draw(at: CGPoint(x: markSize.width + gap, y: (whole.height - textSize.height) / 2))
+        }.withRenderingMode(.alwaysTemplate)
+        picture.accessibilityLabel = title(option)
+        return picture
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var picker: SegmentPicker
+        /// The text size its pictures were drawn at.
+        var drawn: UIContentSizeCategory?
+
+        init(_ picker: SegmentPicker) { self.picker = picker }
+
+        @objc func changed(_ control: UISegmentedControl) {
+            guard picker.options.indices.contains(control.selectedSegmentIndex) else { return }
+            picker.selection = picker.options[control.selectedSegmentIndex]
+        }
     }
 }
 
@@ -335,9 +425,8 @@ struct StarsView: View {
 }
 
 /// A base's mark: the emoji or the Apple symbol chosen for it, a symbol in
-/// the base's color, or a database until one is chosen, as on the Mac.
+/// gray as a vault's, or a database until one is chosen, as on the Mac.
 struct BaseIcon: View {
-    let color: Color
     /// The icon's text in `base.json`.
     var icon: String?
     var size: CGFloat = 15
@@ -351,7 +440,7 @@ struct BaseIcon: View {
         case .symbol(let name):
             Image(systemName: name)
                 .font(.system(size: size * 0.95))
-                .foregroundStyle(color)
+                .foregroundStyle(Theme.secondaryText)
                 .fixedSize()
         }
     }

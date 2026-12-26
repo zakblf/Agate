@@ -15,6 +15,11 @@ import Testing
         #expect(PropertyLink.label(for: "github.com/zakblf/agate") == "github.com")
     }
 
+    @Test func showsTheSiteOrTheMailAddress() {
+        #expect(PropertyLink.label(for: "https://www.apple.com/mac") == "apple.com")
+        #expect(PropertyLink.label(for: "mailto:zak@example.com") == "zak@example.com")
+    }
+
     @Test func leavesOtherTextAlone() {
         #expect(PropertyLink.url(for: "") == nil)
         #expect(PropertyLink.url(for: "not a link") == nil)

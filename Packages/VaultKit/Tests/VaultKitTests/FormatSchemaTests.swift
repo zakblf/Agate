@@ -37,16 +37,17 @@ import Testing
         #expect(Self.keys(defs["sortRule"]) == ["field", "dir"])
         #expect(Self.keys(defs["filterRule"]) == ["field", "op", "value"])
 
+        #expect(Self.values(base, "viewTabs") == Self.raw(ViewTabsStyle.self))
         #expect(Self.values(defs["field"], "type") == Self.raw(FieldType.self))
         #expect(Self.values(defs["view"], "type") == Self.raw(ViewType.self))
         #expect(Self.values(defs["view"], "open") == Self.raw(OpenMode.self))
         #expect(Self.values(defs["view"], "coverFormat") == Self.raw(CoverFormat.self))
         #expect(Self.values(defs["view"], "coverSize") == Self.raw(CoverSize.self))
         #expect(Self.values(defs["view"], "fieldStyle") == Self.raw(FieldStyle.self))
+        #expect(Self.values(defs["view"], "rowSize") == Self.raw(RowSize.self))
         #expect(Self.values(defs["sortRule"], "dir") == Self.raw(SortRule.Direction.self))
         #expect(Self.values(defs["filterRule"], "op") == Self.raw(FilterRule.Operator.self))
         #expect(Set(defs["visibility"]?["enum"] as? [String] ?? []) == Self.raw(FieldVisibility.self))
-        #expect(Set(defs["color"]?["enum"] as? [String] ?? []) == FormatDocsTests.colors)
     }
 
     @Test func theVaultSchemaNamesWhatTheAppReads() throws {

@@ -12,6 +12,9 @@ extension EnvironmentValues {
     /// The base an Image value's file is kept in, for a picked photo; nil
     /// in an encrypted note, whose images would be saved in clear.
     @Entry var imageFieldBase: URL?
+    /// Shows an Image field across the top of its base's notes, by its id;
+    /// nil where a field can't be.
+    @Entry var showAsBanner: ((String) -> Void)?
 }
 
 /// What the field editors need of the open vault: a tag's color, where
@@ -120,14 +123,14 @@ struct PropertyRows: View {
                         .padding(.vertical, isStacked ? 8 : 0)
                         .frame(minHeight: rowHeight)
                         if !isFlat, field.id != rows.last?.id || !empty.isEmpty || hasFooter {
-                            Rectangle().fill(Theme.border).frame(height: Theme.hairline)
+                            Rectangle().fill(Theme.border).frame(height: Theme.lineWidth)
                                 .padding(.leading, 12)
                         }
                     }
                     if !empty.isEmpty {
                         emptyButtons(empty)
                         if !isFlat, hasFooter {
-                            Rectangle().fill(Theme.border).frame(height: Theme.hairline)
+                            Rectangle().fill(Theme.border).frame(height: Theme.lineWidth)
                                 .padding(.leading, 12)
                         }
                     }
@@ -277,19 +280,11 @@ struct FieldEditor: View {
                 onChange(text.isEmpty ? nil : ViewEngine.typedValue(text, for: field))
             }
         case .url:
-            HStack(spacing: 8) {
-                CommitTextField(text: value?.textValue ?? "", placeholder: String(localized: "Empty"), keyboard: .URL, startsFocused: startsEditing) { text in
-                    onChange(text.isEmpty ? nil : .text(text))
-                }
-                if let url = PropertyLink.url(for: value?.textValue ?? "") {
-                    Link(destination: url) {
-                        Image(systemName: "arrow.up.right.square")
-                            .font(.callout)
-                    }
-                }
+            LinkField(name: field.name, value: value?.textValue, startsEditing: startsEditing) { text in
+                onChange(text.map { .text($0) })
             }
         case .image:
-            ImageFieldEditor(value: value?.textValue, onChange: onChange)
+            ImageFieldEditor(field: field.id, value: value?.textValue, startsEditing: startsEditing, onChange: onChange)
         case .text, .link:
             CommitTextField(text: value?.textValue ?? "", placeholder: String(localized: "Empty"), keyboard: .default, startsFocused: startsEditing) { text in
                 onChange(text.isEmpty ? nil : .text(text))
@@ -305,6 +300,7 @@ struct FieldEditor: View {
                     get: { date },
                     set: { onChange(.text(DateParsing.dayString($0))) }), displayedComponents: .date)
                     .labelsHidden()
+                    .accentTint()
                 Button {
                     onChange(nil)
                 } label: {
@@ -370,6 +366,9 @@ struct FieldEditor: View {
                         if isOn { updated.append(option) }
                         onChange(updated.isEmpty ? nil : .list(updated))
                     }))
+                    // The app's own switch can't be drawn in a menu, which
+                    // then grays its lines.
+                    .toggleStyle(.automatic)
             }
             if options.isEmpty {
                 Text("No options yet")
@@ -403,6 +402,8 @@ struct CommitTextField: View {
     let keyboard: UIKeyboardType
     /// Takes the keyboard as it shows.
     var startsFocused = false
+    /// The keyboard left it, changed or not.
+    var onEnd: () -> Void = {}
     let onCommit: (String) -> Void
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -420,7 +421,10 @@ struct CommitTextField: View {
                 if !focused { draft = newValue }
             }
             .onChange(of: focused) { _, isFocused in
-                if !isFocused { commit() }
+                if !isFocused {
+                    commit()
+                    onEnd()
+                }
             }
             .onSubmit(commit)
             .onDisappear {
@@ -437,34 +441,45 @@ struct CommitTextField: View {
     }
 }
 
-/// An Image value, as on the Mac: a thumbnail of what it shows, its path
-/// or address to type, and a photo to pick, copied into the base's
-/// `.assets/` folder.
+/// An Image value, as on the Mac: a thumbnail of what it shows and where it
+/// is from, whose menu shows it as the banner, changes it or removes it.
+/// Empty, or being changed, its path or address to type, and a photo to
+/// pick, copied into the base's `.assets/` folder.
 private struct ImageFieldEditor: View {
     @Environment(\.fieldSupport) private var support
     @Environment(\.imageFieldBase) private var base
+    @Environment(\.showAsBanner) private var showAsBanner
+    let field: String
     let value: String?
+    let startsEditing: Bool
     let onChange: (PropertyValue?) -> Void
     @State private var picked: PhotosPickerItem?
+    @State private var isPicking = false
+    @State private var isTyping = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            if let base, let url = support.imageURL(value, base) {
-                CoverImage(url: url, maxPixel: 120)
-                    .frame(width: 28, height: 28)
-                    .clipShape(.rect(cornerRadius: 5, style: .continuous))
-            }
-            CommitTextField(text: value ?? "", placeholder: String(localized: "Empty"), keyboard: .URL) { text in
-                onChange(text.isEmpty ? nil : .text(text))
-            }
-            if base != nil {
-                PhotosPicker(selection: $picked, matching: .images) {
-                    Image(systemName: "photo.badge.plus")
-                        .font(.callout)
+        Group {
+            if let base, let value, !PropertyValue.isBlank(.text(value)), !startsEditing, !isTyping {
+                menu(value, base: base)
+            } else {
+                HStack(spacing: 8) {
+                    CommitTextField(
+                        text: value ?? "", placeholder: String(localized: "Empty"), keyboard: .URL, startsFocused: isTyping,
+                        onEnd: { isTyping = false }
+                    ) { text in
+                        onChange(text.isEmpty ? nil : .text(text))
+                    }
+                    if base != nil {
+                        Button { isPicking = true } label: {
+                            Image(systemName: "photo.badge.plus")
+                                .font(.callout)
+                        }
+                        .accessibilityLabel("Choose Image")
+                    }
                 }
-                .accessibilityLabel("Choose Image")
             }
         }
+        .photosPicker(isPresented: $isPicking, selection: $picked, matching: .images)
         .onChange(of: picked) { _, item in
             guard let item, let base else { return }
             picked = nil
@@ -476,6 +491,42 @@ private struct ImageFieldEditor: View {
                 }
             }
         }
+    }
+
+    private func menu(_ value: String, base: URL) -> some View {
+        let url = support.imageURL(value, base)
+        return Menu {
+            if let showAsBanner {
+                // A web picture shows nowhere while they are off.
+                let isOff = url?.isFileURL == false && !WebImageStore.isEnabled
+                Button(
+                    isOff ? "Load Web Images and Show as Banner" : "Show as Banner",
+                    systemImage: "rectangle.topthird.inset.filled"
+                ) {
+                    if isOff { UserDefaults.standard.set(true, forKey: WebImageStore.enabledKey) }
+                    showAsBanner(field)
+                }
+                Divider()
+            }
+            Button("Choose Photo…", systemImage: "photo.badge.plus") { isPicking = true }
+            Button("Edit Link…", systemImage: "link") { isTyping = true }
+            Divider()
+            Button("Remove Image", systemImage: "trash", role: .destructive) { onChange(nil) }
+        } label: {
+            HStack(spacing: 8) {
+                Text(ImageSource.label(for: value))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.tertiaryText)
+            }
+            .font(.subheadline)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
     }
 }
 
@@ -527,7 +578,7 @@ private struct FieldFlow: Layout {
 
 /// A field's name after the symbol of its type: on the page, the symbol a
 /// step quieter than the name, as on the Mac.
-private struct FieldNameLabelStyle: LabelStyle {
+struct FieldNameLabelStyle: LabelStyle {
     let isFlat: Bool
 
     @ViewBuilder

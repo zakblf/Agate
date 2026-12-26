@@ -19,9 +19,6 @@
       "type": "string",
       "description": "An emoji, or the name of an SF Symbol such as \"book\"."
     },
-    "color": {
-      "$ref": "#/$defs/color"
-    },
     "fields": {
       "type": "array",
       "items": {
@@ -72,27 +69,29 @@
       },
       "description": "Field ids with created and modified, in the order a note shows them."
     },
+    "banner": {
+      "type": "string",
+      "description": "The id of the image field a note shows across its top; empty for none. The first image field when absent."
+    },
+    "bannerFills": {
+      "type": "boolean",
+      "description": "Whether that image always fills the width, zoomed when it is taller than wide, rather than shown whole."
+    },
     "notePanelWidth": {
       "type": "number",
       "description": "On the Mac, the width in points of a note opened beside the views."
+    },
+    "viewTabs": {
+      "type": "string",
+      "enum": [
+        "names",
+        "icons",
+        "menu"
+      ],
+      "description": "On iPhone, how the base shows its views: tabs with their names, tabs with the open one's name alone, or a menu. Tabs with their names when absent."
     }
   },
   "$defs": {
-    "color": {
-      "type": "string",
-      "enum": [
-        "orange",
-        "red",
-        "pink",
-        "purple",
-        "blue",
-        "teal",
-        "green",
-        "yellow",
-        "gray"
-      ],
-      "description": "One of the nine colors: Apricot, Coral, Rose, Lilac, Sky, Lagoon, Mint, Honey, Ash."
-    },
     "visibility": {
       "type": "string",
       "enum": [
@@ -185,9 +184,6 @@
         "icon": {
           "type": "string"
         },
-        "color": {
-          "$ref": "#/$defs/color"
-        },
         "sort": {
           "type": "array",
           "items": {
@@ -213,7 +209,7 @@
         },
         "cover": {
           "type": "string",
-          "description": "cards: the image field shown on each card."
+          "description": "The image field shown on each card, or beside the title in a list and a table."
         },
         "checkbox": {
           "type": "string",
@@ -282,6 +278,17 @@
             "inline",
             "compact"
           ]
+        },
+        "rowSize": {
+          "type": "string",
+          "enum": [
+            "large",
+            "compact"
+          ]
+        },
+        "showsImage": {
+          "type": "boolean",
+          "description": "list, table: false for lines without a picture."
         }
       }
     },

@@ -58,10 +58,9 @@ enum Theme {
     /// Background of what is under the pointer: a row of the sidebar, of
     /// a view or of a panel, a button. The same gray everywhere.
     static let hover = Color(nsColor: Palette.hover)
-    /// The lines between table cells, clear on white and on black.
-    static let gridLine = Color(nsColor: NSColor(name: "Agate.gridLine") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.12)
-    })
+    /// What is pressed, or chosen in a list over glass: the one gray
+    /// darker than the rest.
+    static let pressed = Color(nsColor: Palette.pressed)
     /// The accent color chosen in Settings, Ink unless picked.
     @MainActor static var accent: Color { Color(nsColor: AccentChoice.current.color) }
     /// Ink drawn on top of an accent-filled surface (buttons, arrows,
@@ -97,15 +96,15 @@ enum Theme {
 
     /// Inside a cell: the "Open" chip, a cell's outline, a checkbox.
     static let cellRadius: CGFloat = 4
+    /// The line around a note's card.
+    static let lineWidth: CGFloat = 1
     /// Fields, icon wells, rows: under the pointer, open, or where a note
     /// is dropped.
-    static let controlRadius: CGFloat = 8
-    /// A row's highlight: selected, under the pointer, dragged or lit by
-    /// a drop, at `controlRadius`; near the corners of what holds it, a
-    /// popover or a window, concentric to them.
-    static var rowShape: ConcentricRectangle {
-        ConcentricRectangle(corners: .concentric(minimum: .fixed(controlRadius)), isUniform: false)
-    }
+    static let controlRadius: CGFloat = 12
+    /// A line's highlight, under the pointer or chosen, and a small button's:
+    /// a capsule on one line of text, as on the iPhone, and as round on more.
+    static let rowRadius: CGFloat = 16
+    static var rowShape: RoundedRectangle { RoundedRectangle(cornerRadius: rowRadius, style: .continuous) }
     /// Cards, tiles, choices, the groups of Settings.
     static let cardRadius: CGFloat = 14
     /// A cover inside a card, `cardRadius` less 6: inset 8 from the card's
@@ -118,18 +117,8 @@ enum Theme {
     /// The glass panel of a floating window, as Import Notes or Turn On
     /// Encryption (`FloatingWindow`).
     static let panelRadius: CGFloat = 22
-    /// The Options panel and the views' menu: their width, and the height
-    /// of a line in them.
-    static let panelWidth: CGFloat = 320
-    static let panelLineHeight: CGFloat = 30
     static let smallControlHeight: CGFloat = 22
     static let controlHeight: CGFloat = 28
-    /// The vault bar's capsule, inside its rim, at the bottom of the
-    /// sidebar.
-    static let barHeight: CGFloat = 32
-    /// The width of Home's column, at most: the day, the New Note bar,
-    /// the favorites, the cards and the recent notes.
-    static let homeWidth: CGFloat = 880
     /// The inner margin of views inside the content area.
     static let wellPadding: CGFloat = 16
     /// A checkbox in the views and a note's fields (`CheckBox`).
@@ -172,16 +161,16 @@ enum Theme {
     // MARK: Motion
 
     // Four motions, the same on the iPhone, and no other curve or duration
-    // in a view: what slides in (a note, the note panel, a page of
-    // Options) slides on `slide`; what moves in place (a tab, a card under
-    // the pointer, a card that glides, Home's wall) on `motion`; what comes
+    // in a view: what slides in (a note) slides
+    // on `slide`; what moves in place (a tab, a card under the pointer, a
+    // card that glides and the note panel beside it) on `motion`; what comes
     // back to rest on `settle`; a hover, a check or a press on `quick`.
     // Home's folders keep their own spring, `FolderMetrics.spring`. With
     // Reduce Motion, nothing slides or moves: it changes at once, or fades
     // on `quick`.
 
     /// What moves in place: a tab, a card under the pointer or gliding to
-    /// its place, Home's wall. Home's spring, soft, gliding without
+    /// its place. Home's spring, soft, gliding without
     /// bouncing.
     static let motion = Animation.spring(response: motionResponse, dampingFraction: motionDamping)
     /// What comes back to rest: a card let go after a press, cards
@@ -189,13 +178,9 @@ enum Theme {
     static let settle = Animation.spring(response: settleResponse, dampingFraction: settleDamping)
     /// For small, quick changes like a hover, a check or a press.
     static let quick = Animation.easeOut(duration: quickDuration)
-    /// What slides in from the side: a note opening over the page or in
-    /// the panel beside it, a page of Options. Fast, then slowing to rest,
-    /// without bouncing; it leaves on `slideBack`, the same path played
-    /// backwards.
+    /// What slides in from the side: a note opening over the page, a page
+    /// of Options. Fast, then slowing to rest, without bouncing.
     static let slide = Animation.timingCurve(slideCurve, duration: slideDuration)
-    /// What slides away, back where it came from: `slide` backwards.
-    static let slideBack = Animation.timingCurve(slideBackCurve, duration: slideDuration)
     /// The numbers behind them, for what AppKit draws with Core Animation
     /// (the cards, the toolbar's tabs) and for `NotePageTransition`.
     static let motionResponse: Double = 0.35
@@ -206,24 +191,14 @@ enum Theme {
     static let slideDuration: Double = 0.22
     static let slideCurve = UnitCurve.bezier(
         startControlPoint: UnitPoint(x: 0.27, y: 0.75), endControlPoint: UnitPoint(x: 0.22, y: 1))
-    static let slideBackCurve = UnitCurve.bezier(
-        startControlPoint: UnitPoint(x: 0.78, y: 0), endControlPoint: UnitPoint(x: 0.73, y: 0.25))
     /// `slide` for Core Animation.
     static var slideTiming: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.27, 0.75, 0.22, 1) }
-    /// How far a note or a page of Options comes from as it slides in,
+    /// How far a note comes from as it slides in,
     /// and how far what it covers steps aside.
     static let slideDistance: CGFloat = 46
     static let slideAside: CGFloat = 22
     /// How much a card gives under a press (`PressableStyle`).
     static let pressScale: CGFloat = 0.97
-    /// A page of Options: one opened slides in from the right on
-    /// `Theme.slide`, fading in, as a note does; one gone back to, from the
-    /// left. The page it replaces fades out on `quick`.
-    @MainActor static func pageSlide(back: Bool) -> AnyTransition {
-        .asymmetric(
-            insertion: .offset(x: back ? -slideDistance : slideDistance).combined(with: .opacity),
-            removal: .opacity.animation(quick))
-    }
     /// How a floating panel arrives and leaves, as in the Search app: from
     /// a little smaller, fading in, from its top. Shown on `Theme.settle`.
     @MainActor static var arrival: AnyTransition {
@@ -251,17 +226,17 @@ enum Palette {
         appearance.isDark ? NSColor(white: 1, alpha: 0.065) : NSColor(white: 0, alpha: 0.045)
     }
     /// The chosen option of a segmented choice: white in light mode, a
-    /// lighter gray in dark mode, as the tab in front; out of Boring Mode,
+    /// lighter gray in dark mode; out of Boring Mode,
     /// a lighter tint than the page in light mode (`PageTint`).
     static let chosen = drawn("Agate.chosen", resolvedChosen)
-    /// Quiet fills (`Theme.fill`), the same in and out of Boring Mode and
-    /// on the iPhone.
-    static let quiet = NSColor(name: "Agate.quiet") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 0, alpha: 0.06)
-    }
-    /// Under the pointer: a step darker than a quiet fill.
-    static let hover = NSColor(name: "Agate.hover") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.12) : NSColor(white: 0, alpha: 0.08)
+    /// Quiet fills (`Theme.fill`) and what is under the pointer: the gray
+    /// of the cards. One light gray for all, and `pressed`.
+    static let quiet = card
+    static let hover = card
+    /// What is pressed, or chosen over glass: in a list, and the view and
+    /// the tab in front in the toolbar, where it takes the page's tint.
+    static let pressed = NSColor(name: "Agate.pressed") { appearance in
+        appearance.isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.10)
     }
     /// Secondary and tertiary text, the same values as on the iPhone.
     static let secondaryText = NSColor(name: "Agate.secondaryText") { appearance in
@@ -338,6 +313,22 @@ extension NSAppearance {
 extension EnvironmentValues {
     /// True inside a note opened in its own window.
     @Entry var isNoteWindow = false
-    /// True inside the note panel, whose own view closes it on Esc.
+    /// True inside the note panel, whose own view closes it on Esc, and
+    /// whose card of glass stands for the page's color.
     @Entry var isNotePanel = false
+
+    /// What an AppKit view of a note is drawn on: the page, or the glass.
+    @MainActor var notePage: NSColor { isNotePanel ? .clear : Palette.shownPage }
+}
+
+/// What stands beside the page: the chat's card, and an open note's. A
+/// card of Liquid Glass inset from the window's edges, whose edge and
+/// shadow are the system's.
+enum SideCard {
+    /// From the window's edges, and from another card.
+    static let margin: CGFloat = 10
+    /// From the toolbar.
+    static let top: CGFloat = 4
+    static let radius: CGFloat = 24
+    static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
 }

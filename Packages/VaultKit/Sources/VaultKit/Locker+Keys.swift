@@ -167,7 +167,7 @@ extension Locker {
     // MARK: Bases
 
     /// Locks a whole base under a key of its own, as `Name.lockedbase/`:
-    /// its name, icon and color show while it is locked, and its settings,
+    /// its name and icon show while it is locked, and its settings,
     /// notes and files are sealed. Notes locked on their own in it are
     /// sealed with the base's key instead, so the base unlocks in one go.
     @discardableResult
@@ -197,7 +197,7 @@ extension Locker {
         let staging = try Self.makeStaging(in: store.root)
         do {
             let before = try Self.stamps(in: base)
-            try BaseLock(key: wrapped, icon: config.icon, color: config.color).write(to: staging)
+            try BaseLock(key: wrapped, icon: config.icon).write(to: staging)
             try sealer.writeHeader(LockedBaseHeader(name: base.lastPathComponent, config: config), in: staging)
             let extras = staging.appendingPathComponent(Self.extrasDirectory, isDirectory: true)
             /// Seals a file with the dates of the one it comes from, so
@@ -207,7 +207,7 @@ extension Locker {
                 try FileIO.createDirectory(folder)
                 let url = sealer.newLockedURL(in: folder)
                 try sealer.writePayload(payload, to: url)
-                Self.copyDates(from: source, to: url)
+                FileIO.copyDates(from: source, to: url)
                 return url.lastPathComponent
             }
             let basePath = base.standardizedFileURL.path

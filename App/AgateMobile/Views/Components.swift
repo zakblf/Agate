@@ -20,9 +20,9 @@ struct PageHeader<Trailing: View>: View {
                 .minimumScaleFactor(0.7)
             if let isFavorite {
                 Button(action: toggleFavorite) {
-                    Image(systemName: "sparkle")
+                    Image(systemName: isFavorite ? "star.fill" : "star")
                         .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(isFavorite ? Color.primary : Color.primary.opacity(0.16))
+                        .foregroundStyle(isFavorite ? Color.primary : Theme.tertiaryText)
                         .frame(width: 30, height: 30)
                         .contentShape(.rect)
                 }
@@ -30,12 +30,12 @@ struct PageHeader<Trailing: View>: View {
                 .accessibilityLabel(Text(verbatim: isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites")))
             }
             Spacer(minLength: 8)
-            HStack(spacing: 10) {
+            HStack(spacing: Theme.barSpacing) {
                 trailing()
             }
         }
-        .padding(.horizontal, Theme.margin + 4)
-        .padding(.top, 8)
+        .padding(.leading, Theme.margin + 4)
+        .padding(.trailing, Theme.barMargin)
     }
 }
 
@@ -51,9 +51,22 @@ struct RoundIcon: View {
     var isActive = false
 
     var body: some View {
-        // Liquid Glass, as the buttons of the system's toolbars.
-        Image(systemName: systemImage)
-            .font(.system(size: 17, weight: .medium))
+        // As the buttons of the system's toolbars, whose symbols are large.
+        RoundLabel(isActive: isActive) {
+            Image(systemName: systemImage)
+                .font(.system(size: 17, weight: .medium))
+                .imageScale(.large)
+        }
+    }
+}
+
+/// What a round tool button holds, on its Liquid Glass.
+struct RoundLabel<Content: View>: View {
+    var isActive = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
             .foregroundStyle(isActive ? Theme.page : Color.primary)
             .frame(width: Theme.buttonSize, height: Theme.buttonSize)
             .glassEffect(isActive ? .regular.tint(.primary).interactive() : .regular.interactive(), in: .circle)
@@ -75,39 +88,118 @@ struct RoundButton: View {
     }
 }
 
-/// Tabs on one glass capsule, as a base's views and Home's kinds, then
-/// what follows them (a +) in its own glass, the two glasses merging as
-/// they come close.
-struct GlassTabs<Tabs: View, Accessory: View>: View {
-    @ViewBuilder let tabs: Tabs
+/// A choice of a `TabStrip`.
+struct TabItem<ID: Hashable>: Identifiable {
+    let id: ID
+    let title: String
+    var icon: IconChoice?
+}
+
+/// The app's one bar of tabs, for what changes the notes under it: a base's
+/// views, the kinds of recent notes, Home's collections, what search looks
+/// for. The tabs share one glass capsule, the open one on a lighter
+/// capsule; what follows them (a +) is in its own glass, the two merging as
+/// they come close. The bar scrolls sideways when its tabs don't fit, the
+/// one picked coming into sight.
+struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
+    let items: [TabItem<ID>]
+    let selection: ID
+    /// From the screen's edges.
+    var inset: CGFloat = Theme.margin
+    /// Only the open one says its name, as the Mac's views.
+    var namesOpenOnly = false
+    let pick: (ID) -> Void
+    /// A tab as its page needs it: held, dragged, or with a menu.
+    @ViewBuilder let tab: (ID, CapsuleTab) -> Tab
     @ViewBuilder let accessory: Accessory
+    @Namespace private var namespace
+    /// All the tabs side by side: the glass is no wider.
+    @State private var natural: CGFloat = .infinity
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
-                    tabs
+                    ForEach(items) { item in
+                        tab(item.id, CapsuleTab(
+                            title: item.title, icon: item.icon, isSelected: item.id == selection,
+                            showsTitle: !namesOpenOnly || item.id == selection || item.icon == nil, namespace: namespace
+                        ) {
+                            // The spring the Mac's views move on.
+                            withAnimation(Theme.motion) { pick(item.id) }
+                        })
+                        .id(item.id)
+                    }
+                    accessory
                 }
                 .padding(4)
-                .glassEffect(.regular, in: .capsule)
-                accessory
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
+                    // The glass follows the name that opens.
+                    withAnimation(natural == .infinity ? nil : Theme.motion) { natural = width }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            // Under a page's top, the page blurs there, not its tabs.
+            .scrollEdgeEffectHidden(true, for: .all)
+            .frame(maxWidth: natural)
+            // Narrowed, it keeps the open tab in sight.
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { _ in proxy.scrollTo(selection) }
+            // The tabs scroll within the glass, which keeps its place.
+            .clipShape(.capsule)
+            .glassEffect(.regular, in: .capsule)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, inset)
+            .padding(.vertical, 4)
+            .onChange(of: selection) { _, id in
+                withAnimation(Theme.motion) { proxy.scrollTo(id) }
             }
         }
+        .dynamicTypeSize(...Theme.controlTypeLimit)
     }
 }
 
-extension GlassTabs where Accessory == EmptyView {
-    init(@ViewBuilder tabs: () -> Tabs) {
-        self.init(tabs: tabs, accessory: { EmptyView() })
+extension TabStrip where Tab == CapsuleTab, Accessory == EmptyView {
+    init(_ items: [TabItem<ID>], selection: Binding<ID>, inset: CGFloat = Theme.margin) {
+        self.init(
+            items: items, selection: selection.wrappedValue, inset: inset, pick: { selection.wrappedValue = $0 },
+            tab: { _, tab in tab }, accessory: { EmptyView() })
     }
 }
 
-/// A tab in a row of tabs sharing one glass capsule, as the Mac's view
-/// tabs: the open one on a lighter capsule, which slides to the next.
+/// The button of a menu in place of a `TabStrip`, on the same glass: the
+/// open tab's icon, if tabs have one, and its name.
+struct TabMenuLabel: View {
+    let title: String
+    var icon: IconChoice?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let icon {
+                IconGlyph(icon: icon)
+                    .font(.caption.weight(.medium))
+            }
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+            Image(systemName: "chevron.down")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .foregroundStyle(Color.primary)
+        .padding(.horizontal, 16)
+        .frame(height: Theme.buttonSize)
+        .contentShape(.capsule)
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
+/// A tab of a `TabStrip`, as the Mac's view tabs: the open one on a
+/// lighter capsule, which slides to the next.
 struct CapsuleTab: View {
     let title: String
-    let icon: IconChoice
+    let icon: IconChoice?
     let isSelected: Bool
+    var showsTitle = true
     /// Where the lighter capsule slides between the tabs.
     let namespace: Namespace.ID
     let action: () -> Void
@@ -115,11 +207,17 @@ struct CapsuleTab: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                IconGlyph(icon: icon)
-                    .font(.caption.weight(.medium))
-                Text(title)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
+                if let icon {
+                    IconGlyph(icon: icon)
+                        .font(.caption.weight(.medium))
+                }
+                if showsTitle {
+                    Text(title)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .transition(.opacity.animation(Theme.quick))
+                }
             }
             .foregroundStyle(isSelected ? Color.primary : Theme.secondaryText)
             .padding(.horizontal, 14)
@@ -133,9 +231,11 @@ struct CapsuleTab: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
+
 /// An emoji, or a symbol in the color around it, at the font around it.
 struct IconGlyph: View {
     let icon: IconChoice
@@ -144,6 +244,48 @@ struct IconGlyph: View {
         switch icon {
         case .emoji(let emoji): Text(emoji)
         case .symbol(let name): Image(systemName: name)
+        }
+    }
+}
+
+/// A base in one of the system's menus, its emoji or its symbol beside its
+/// name, as in the Mac's.
+struct BaseMenuLabel: View {
+    @Environment(MobileModel.self) private var model
+    let node: SidebarNode
+
+    var body: some View {
+        IconMenuLabel(
+            title: model.displayName(node), icon: IconChoice(model.baseIcon(node)) ?? .baseDefault)
+    }
+}
+
+/// A name after its emoji or its symbol, in one of the system's menus. Such
+/// a menu keeps no color of ours but a picture's, and sets an emoji only
+/// among the letters.
+struct IconMenuLabel: View {
+    let title: String
+    let icon: IconChoice
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            if let picture = icon.menuPicture { Image(uiImage: picture) }
+        }
+    }
+}
+
+extension IconChoice {
+    /// In one of the system's menus.
+    @MainActor var menuPicture: UIImage? {
+        switch self {
+        case .symbol(let name):
+            return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body))
+        case .emoji(let emoji):
+            let text = NSAttributedString(string: emoji, attributes: [.font: UIFont.preferredFont(forTextStyle: .body)])
+            return UIGraphicsImageRenderer(size: text.size()).image { _ in text.draw(at: .zero) }
+                .withRenderingMode(.alwaysOriginal)
         }
     }
 }
@@ -175,36 +317,45 @@ struct PrimaryCapsuleButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: Name capsule
+// MARK: Name bar
 
-/// A name asked over the page, as the Mac's floating windows: the page
-/// blurred behind, the name of what is asked small and gray, then, just
-/// above the keyboard as the search row, one glass capsule with the icon
-/// of what is named, if any, the name typed in place and the round arrow
-/// in the accent, gray while the name is empty, and beside it the cross
-/// that closes it. A name to change arrives selected. In place of the
-/// system's alerts with a field.
-struct NameCapsuleModifier<Icon: View>: ViewModifier {
+extension View {
+    /// Asks for a name in the bar the search opens on the keyboard: what is
+    /// asked in gray until one types, the icon of what is named if it has
+    /// one, the cross, then the round arrow in the accent once there is a
+    /// name. A name to change arrives selected. In place of the system's
+    /// alerts with a field. `submit` runs with the name typed, once it isn't
+    /// empty, and the bar closes. `message` is one gray line under the
+    /// field, when where the thing goes isn't obvious.
+    func nameBar<Icon: View>(
+        _ title: String, isPresented: Binding<Bool>, name: Binding<String>, action: String,
+        message: String? = nil, @ViewBuilder icon: @escaping () -> Icon = { EmptyView() },
+        submit: @escaping () -> Void
+    ) -> some View {
+        modifier(NameBarModifier(
+            isPresented: isPresented, title: title, action: action, name: name,
+            message: message, icon: icon, submit: submit))
+    }
+}
+
+private struct NameBarModifier<Icon: View>: ViewModifier {
     @Binding var isPresented: Bool
     let title: String
-    let placeholder: String
-    /// The arrow's name, for VoiceOver: Create, Rename, Add.
+    /// The arrow's name, for VoiceOver: Create, Rename.
     let action: String
     @Binding var name: String
-    /// One gray line under the capsule, when where the thing goes isn't
-    /// obvious.
     let message: String?
     @ViewBuilder let icon: () -> Icon
     let submit: () -> Void
-    /// Follows `isPresented` without the cover's slide: the capsule fades
-    /// in on its own.
+    /// Follows `isPresented` without the cover's slide: the bar comes with
+    /// the keyboard.
     @State private var isShown = false
 
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: $isShown) {
-                NameCapsuleLayer(
-                    title: title, placeholder: placeholder, action: action, name: $name, message: message,
+                NameBar(
+                    title: title, action: action, name: $name, message: message,
                     icon: icon, submit: submit, close: { isPresented = false })
                     .presentationBackground(.clear)
             }
@@ -219,24 +370,9 @@ struct NameCapsuleModifier<Icon: View>: ViewModifier {
     }
 }
 
-extension View {
-    /// Asks for a name in a glass capsule over the page (`NameCapsuleModifier`).
-    /// `submit` runs with the name typed, once it isn't empty, and the
-    /// capsule closes.
-    func nameCapsule<Icon: View>(
-        _ title: String, isPresented: Binding<Bool>, name: Binding<String>, placeholder: String,
-        action: String, message: String? = nil, @ViewBuilder icon: @escaping () -> Icon = { EmptyView() },
-        submit: @escaping () -> Void
-    ) -> some View {
-        modifier(NameCapsuleModifier(
-            isPresented: isPresented, title: title, placeholder: placeholder, action: action, name: name,
-            message: message, icon: icon, submit: submit))
-    }
-}
-
-private struct NameCapsuleLayer<Icon: View>: View {
+private struct NameBar<Icon: View>: View {
+    @Environment(\.colorScheme) private var scheme
     let title: String
-    let placeholder: String
     let action: String
     @Binding var name: String
     let message: String?
@@ -247,50 +383,22 @@ private struct NameCapsuleLayer<Icon: View>: View {
     @State private var isVisible = false
     @FocusState private var isFocused: Bool
 
-    /// The round arrow's size, inside the capsule.
+    /// The round arrow's size, inside the field.
     private static var arrowSize: CGFloat { 34 }
 
     private var isValid: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // The page behind, blurred; a tap on it closes.
-            Rectangle()
-                .fill(.ultraThinMaterial)
+            // The page darkens behind, as behind the chat; a tap on it
+            // closes.
+            Color.black.opacity(scheme == .dark ? 0.4 : 0.2)
                 .ignoresSafeArea()
+                .contentShape(.rect)
                 .onTapGesture(perform: close)
                 .accessibilityHidden(true)
             VStack(spacing: 8) {
-                Text(title)
-                    .font(Theme.sectionTitle)
-                    .foregroundStyle(Theme.secondaryText)
-                    .accessibilityAddTraits(.isHeader)
-                HStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        icon()
-                        TextField(placeholder, text: $name, selection: $selection)
-                            .font(.body)
-                            .focused($isFocused)
-                            .submitLabel(.done)
-                            .onSubmit(commit)
-                        Button(action: commit) {
-                            Image(systemName: "arrow.right")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(isValid ? Theme.onAccent : .white)
-                                .frame(width: Self.arrowSize, height: Self.arrowSize)
-                                .background(isValid ? Theme.accent : Theme.tertiaryText, in: .circle)
-                                .frame(width: Theme.buttonSize, height: Theme.buttonSize)
-                                .contentShape(.circle)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!isValid)
-                        .accessibilityLabel(action)
-                    }
-                    .padding(.leading, 16)
-                    .frame(minHeight: Theme.buttonSize)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    RoundButton(systemImage: "xmark", label: String(localized: "Cancel"), action: close)
-                }
+                field
                 if let message {
                     Text(message)
                         .font(Theme.small)
@@ -298,8 +406,8 @@ private struct NameCapsuleLayer<Icon: View>: View {
                         .multilineTextAlignment(.center)
                 }
             }
-            .padding(.horizontal, Theme.margin)
-            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            .keyboardBand()
         }
         .opacity(isVisible ? 1 : 0)
         .onAppear {
@@ -312,6 +420,43 @@ private struct NameCapsuleLayer<Icon: View>: View {
             try? await Task.sleep(for: .milliseconds(150))
             if !name.isEmpty { selection = TextSelection(range: name.startIndex..<name.endIndex) }
         }
+        .accessibilityAction(.escape, close)
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            icon()
+            TextField(title, text: $name, selection: $selection)
+                .focused($isFocused)
+                .submitLabel(.done)
+                // As the search's: no row of words over the keyboard.
+                .keyboardType(.webSearch)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.sentences)
+                .onSubmit(commit)
+                .accessibilityLabel(title)
+            HStack(spacing: 0) {
+                BarCross(isEmpty: name.isEmpty, closes: Text("Cancel"), clear: { name = "" }, close: close)
+                if isValid {
+                    Button(action: commit) {
+                        Image(systemName: "arrow.right")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.onAccent)
+                            .frame(width: Self.arrowSize, height: Self.arrowSize)
+                            .background(Theme.accent, in: .circle)
+                            .frame(width: Theme.buttonSize, height: Theme.buttonSize)
+                            .contentShape(.circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(action)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+        }
+        .barField(isFilled: true)
+        .onTapGesture { isFocused = true }
+        .frame(height: SearchField.height)
+        .animation(Theme.quick, value: isValid)
     }
 
     private func commit() {
@@ -327,7 +472,6 @@ struct FieldValueView: View {
     @Environment(\.openURL) private var openURL
     let item: BaseItem
     let field: FieldDefinition
-    var showsUnsetCheckbox = false
 
     var body: some View {
         if let value = ViewEngine.value(of: item, field: field.id) {
@@ -339,8 +483,6 @@ struct FieldValueView: View {
             } else {
                 content(value)
             }
-        } else if showsUnsetCheckbox && field.type == .checkbox {
-            CheckBox(isOn: false, size: 14)
         }
     }
 
@@ -371,7 +513,7 @@ struct FieldValueView: View {
             if let url = PropertyLink.url(for: value.textValue ?? "") {
                 // Opens in Safari rather than the note: the tap is taken
                 // before the row's or card's own.
-                Text(url.host() ?? value.textValue ?? "")
+                Text(PropertyLink.label(for: value.textValue ?? ""))
                     .font(.caption)
                     .foregroundStyle(Theme.accent)
                     .underline(color: Theme.accent.opacity(MarkdownStyler.linkUnderlineOpacity))
@@ -396,108 +538,9 @@ struct FieldValueView: View {
 
 // MARK: Items
 
-/// A note in a list, as a card like the Mac's: its cover on the left when
-/// the view shows covers, its title, marked if it is a PDF or locked, with
-/// the date it was modified on the right, a line of its text, then the
-/// fields the view shows.
-struct ItemRow: View {
-    @Environment(MobileModel.self) private var model
-    let item: BaseItem
-    var fields: [FieldDefinition] = []
-    var showsBase = false
-    /// Whether a line of the note's text shows under the title.
-    var showsContent = true
-    /// How the fields show under it.
-    var fieldStyle: FieldStyle = .compact
-    var cover: URL?
-    /// On a glass panel, as in search's results: no card of its own.
-    var isOnGlass = false
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        // At the largest text sizes, the date goes under the title.
-        let isStacked = typeSize.isAccessibilitySize
-        HStack(alignment: .top, spacing: 12) {
-            if let cover {
-                CoverImage(url: cover, maxPixel: 200)
-                    .frame(width: 64, height: 64)
-                    .clipShape(.rect(cornerRadius: Theme.smallRadius, style: .continuous))
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(item.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(item.kind == .locked ? Theme.secondaryText : Color.primary)
-                        .nameLines()
-                    KindMark(item: item)
-                    Spacer(minLength: 8)
-                    if model.isPending(item) {
-                        Image(systemName: "icloud.and.arrow.down")
-                            .font(.caption)
-                            .foregroundStyle(Theme.tertiaryText)
-                            .accessibilityLabel("Downloading")
-                    }
-                    if !isStacked {
-                        modified.layoutPriority(1)
-                    }
-                }
-                if isStacked {
-                    modified.padding(.top, 2)
-                }
-                if showsContent && !item.excerpt.isEmpty {
-                    Text(item.excerpt.replacingOccurrences(of: "\n", with: " "))
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1)
-                        .padding(.top, 3)
-                }
-                let present = fields.filter { $0.id != "modified" && ViewEngine.value(of: item, field: $0.id) != nil }
-                if !showsBase, !present.isEmpty {
-                    CardFields(item: item, fields: present, style: fieldStyle)
-                        .padding(.top, 6)
-                } else if showsBase {
-                    HStack(spacing: 10) {
-                        if showsBase {
-                            Text(model.baseName(ofItemAt: item.id))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(Theme.secondaryText)
-                                .lineLimit(1)
-                        }
-                        ForEach(present) { field in
-                            if field.id == "created" {
-                                Text(item.created.compactLabel)
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.secondaryText)
-                            } else {
-                                FieldValueView(item: item, field: field)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: 22)
-                    .clipped()
-                    .padding(.top, 6)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isOnGlass ? Color.clear : Theme.card, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
-        .background { if !isOnGlass { Color.clear.lifted() } }
-        .contentShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
-    }
-
-    private var modified: some View {
-        Text(item.modified.compactLabel)
-            .font(.footnote)
-            .foregroundStyle(Theme.secondaryText)
-            .lineLimit(1)
-    }
-}
-
 /// Move to Trash and Lock or Remove Lock, for swipe actions and context
-/// menus. Trash comes first, so a full swipe trashes.
+/// menus. Trash comes first in a swipe, so a full one trashes, and last,
+/// apart, in a menu.
 struct ItemActionButtons: View {
     @Environment(MobileModel.self) private var model
     let item: BaseItem
@@ -513,63 +556,77 @@ struct ItemActionButtons: View {
 
     var body: some View {
         if !isSwipe {
+            if onDone == nil {
+                Button("Open in New Tab", systemImage: "plus.square.on.square") { model.openInNewTab(.note(item.id)) }
+                Divider()
+            }
             let targets = model.moveTargets(for: item)
             if !targets.isEmpty {
                 Menu {
                     ForEach(targets) { node in
-                        Button(model.displayName(node)) {
+                        Button {
                             Task {
                                 await model.move(item, to: node)
                                 onDone?()
                             }
+                        } label: {
+                            BaseMenuLabel(node: node)
                         }
                     }
                 } label: {
                     Label("Move To", systemImage: "folder")
                 }
             }
-            if item.kind == .note, !item.isLocked, !isInLockedBase {
+            if item.kind == .note, !item.isLocked, !isInLockedBase, model.homeBase(of: item) != nil {
                 Button("Use as Template", systemImage: "doc.badge.gearshape") {
                     Task { await model.useAsTemplate(item) }
                 }
             }
         }
-        Button("Move to Trash", systemImage: "trash", role: .destructive) {
-            Task {
-                await model.trash(item)
-                onDone?()
-            }
-        }
+        if isSwipe { moveToTrash }
         if isInLockedBase {
             Button("Lock Base Now", systemImage: "lock") {
                 model.relock(item)
                 onDone?()
             }
-            .tint(Color.gray)
+            .tint(isSwipe ? Color.gray : nil)
         } else {
             if item.isLocked {
                 if item.isUnlocked {
                     Button("Lock Now", systemImage: "lock") { model.relock(item) }
-                        .tint(Color.gray)
+                        .tint(isSwipe ? Color.gray : nil)
                 } else {
                     Button("Unlock", systemImage: "lock.open") {
                         Task { await model.unlock(item) }
                     }
-                    .tint(Color.gray)
+                    .tint(isSwipe ? Color.gray : nil)
                 }
                 Button("Remove Lock", systemImage: "lock.open") {
                     Task {
                         if await model.removeLock(from: item) { onDone?() }
                     }
                 }
-                .tint(Color.gray)
+                .tint(isSwipe ? Color.gray : nil)
             } else {
                 Button("Lock", systemImage: "lock") {
                     Task {
                         if await model.lock(item) { onDone?() }
                     }
                 }
-                .tint(Color.gray)
+                .tint(isSwipe ? Color.gray : nil)
+            }
+        }
+        if !isSwipe {
+            Divider()
+            moveToTrash
+        }
+    }
+
+    private var moveToTrash: some View {
+        Button("Move to Trash", systemImage: "trash", role: .destructive) {
+            Task {
+                await model.trash(item)
+                onDone?()
             }
         }
     }
@@ -615,10 +672,12 @@ struct SyncIndicator: View {
 /// note's path or `base:` and a base's id.
 struct MoveDrop: DropDelegate {
     @Binding var isTargeted: Bool
+    /// Whether what is dragged can land here: if not, the view stays unlit.
+    var accepts: @MainActor () -> Bool = { true }
     let perform: @MainActor @Sendable (String) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.plainText])
+        info.hasItemsConforming(to: [.plainText]) && accepts()
     }
 
     func dropEntered(info: DropInfo) {

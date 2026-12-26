@@ -28,7 +28,7 @@ struct LockedBaseHeader: Codable, Sendable {
 ///
 /// A locked note keeps its file, its text sealed in it. A locked PDF or
 /// image is `Name.pdf.locked`. A locked base is `Name.lockedbase/` holding
-/// `lock.json` (its icon, color and key), `base.sealed` (its settings), one
+/// `lock.json` (its icon and key), `base.sealed` (its settings), one
 /// `<random>.locked` per item, and its other files in `.sealed/`. The
 /// images in `.assets/` that only a locked note's text shows are sealed
 /// there too, so none stays in clear. The first builds named a locked note
@@ -408,7 +408,7 @@ public struct Locker: Sendable {
                 try FileIO.createDirectory(target.deletingLastPathComponent())
             }
             try FileIO.write(payload.data, to: target)
-            Self.copyDates(from: file, to: target)
+            FileIO.copyDates(from: file, to: target)
         }
         for file in files where ItemKind(fileExtension: file.pathExtension).map({ $0 != .locked }) ?? false {
             let place = folder.appendingPathComponent(String(file.path.dropFirst(lockedPath.count)))
@@ -417,7 +417,7 @@ public struct Locker: Sendable {
                 in: place.deletingLastPathComponent(), title: place.deletingPathExtension().lastPathComponent,
                 extension: place.pathExtension)
             try FileIO.write(FileIO.read(file), to: target)
-            Self.copyDates(from: file, to: target)
+            FileIO.copyDates(from: file, to: target)
         }
         // A note locked on its own before its base comes back in clear with
         // the rest, so its sealed images do too.
@@ -425,7 +425,7 @@ public struct Locker: Sendable {
         for (note, attachments, source) in notesWithImages {
             let (text, sealed) = try restore(attachments, in: folder, note: FileIO.read(note))
             try FileIO.write(text, to: note)
-            Self.copyDates(from: source, to: note)
+            FileIO.copyDates(from: source, to: note)
             elsewhere += sealed.filter { !$0.standardizedFileURL.path.hasPrefix(lockedPath) }
         }
         return (elsewhere, notes)
@@ -505,15 +505,6 @@ public struct Locker: Sendable {
         }
     }
 
-    /// Gives `target` the creation and modification dates of `source`.
-    static func copyDates(from source: URL, to target: URL) {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: source.path) else { return }
-        var dates: [FileAttributeKey: Any] = [:]
-        if let created = attributes[.creationDate] { dates[.creationDate] = created }
-        if let modified = attributes[.modificationDate] { dates[.modificationDate] = modified }
-        try? FileManager.default.setAttributes(dates, ofItemAtPath: target.path)
-    }
-
     /// The real name and settings of a locked base.
     public func header(ofLockedBase url: URL) throws -> (name: String, config: BaseConfig) {
         let headerURL = url.appendingPathComponent(Self.headerName)
@@ -526,10 +517,9 @@ public struct Locker: Sendable {
 
     public func saveHeader(name: String, config: BaseConfig, ofLockedBase url: URL) throws {
         try writeHeader(LockedBaseHeader(name: name, config: config), in: url)
-        // The icon and color it shows while locked follow.
-        if var lock = BaseLock.read(at: url), lock.icon != config.icon || lock.color != config.color {
+        // The icon it shows while locked follows.
+        if var lock = BaseLock.read(at: url), lock.icon != config.icon {
             lock.icon = config.icon
-            lock.color = config.color
             try lock.write(to: url)
         }
     }
