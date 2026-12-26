@@ -293,4 +293,23 @@ import Testing
             ViewConfig.self, from: Data(#"{"id":"v","name":"Cards","type":"cards","fieldStyle":"grid"}"#.utf8))
         #expect(later.fieldStyle == .detailed)
     }
+
+    @Test func aListTakesItsPictureFromTheFirstImageField() throws {
+        let config = BaseConfig(fields: [
+            FieldDefinition(id: "poster", name: "Poster", type: .url),
+            FieldDefinition(id: "photo", name: "Photo", type: .image),
+        ])
+        var view = ViewConfig(id: "l", name: "List", type: .list)
+        #expect(view.rowImage(in: config) == "photo")
+        view.cover = "poster"
+        #expect(view.rowImage(in: config) == "poster")
+        view.showsImage = false
+        #expect(view.rowImage(in: config) == nil)
+        #expect(ViewConfig(id: "l", name: "List", type: .list).rowImage(in: BaseConfig()) == nil)
+        #expect(ViewConfig(id: "t", name: "Table", type: .table).rowImage(in: config) == nil)
+        // A size a later build adds reads as the default one.
+        let later = try JSONDecoder().decode(
+            ViewConfig.self, from: Data(#"{"id":"v","name":"List","type":"list","rowSize":"huge"}"#.utf8))
+        #expect(later.rowSize == .large)
+    }
 }

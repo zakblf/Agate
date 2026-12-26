@@ -159,7 +159,7 @@ import Testing
             filter: [FilterRule(field: "title", op: .contains, value: "a")], show: ["title"], groupBy: "s",
             cover: "c", checkbox: "d", hideChecked: true, open: .full, widths: ["title": 100], showsTotals: true,
             coverSize: .small, coverRatio: 0.5, coverFormat: .square, cardWidth: 200, showsContent: true,
-            icon: "star", cardsPerRow: 3, fieldStyle: .inline)
+            icon: "star", cardsPerRow: 3, fieldStyle: .inline, rowSize: .compact, showsImage: false)
         #expect(try keys(view) == ViewConfig.knownKeys)
         let field = FieldDefinition(id: "f", name: "F", type: .rating, options: ["a"], max: 5, visibility: .never)
         #expect(try keys(field) == FieldDefinition.knownKeys)

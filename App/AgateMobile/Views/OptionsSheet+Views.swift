@@ -106,12 +106,52 @@ struct ViewPage: View {
                 get: { view.showsTotals == true },
                 set: { isOn in change { $0.showsTotals = isOn ? true : nil } }))
         case .list, .checklist:
+            pick(String(localized: "Row Size"), "rectangle.grid.1x2", RowSize.allCases, view.rowSize ?? .large) { size in
+                change { $0.rowSize = size == .large ? nil : size }
+            } name: { $0 == .large ? String(localized: "Large") : String(localized: "Compact") }
+            rowImage
             choice(.checkbox)
             if view.layout == .checklist {
                 Toggle("Hide Checked", systemImage: "eye.slash", isOn: Binding(
                     get: { view.hideChecked == true },
                     set: { isOn in change { $0.hideChecked = isOn ? true : nil } }))
             }
+        }
+    }
+
+    /// The picture a List's lines start with: one of the base's fields, the
+    /// first Image one until another, or None, is picked.
+    private var rowImage: some View {
+        let config = model.config(of: node)
+        let current = view.rowImage(in: config)
+        let title = String(localized: "Image")
+        return MenuLine(
+            title: title, symbol: ViewChoice.cover.symbol,
+            value: current.map { ViewEngine.field($0, in: config).name } ?? String(localized: "None")
+        ) {
+            Picker(title, selection: Binding(
+                get: { current },
+                set: { id in
+                    change { view in
+                        view.showsImage = id == nil ? false : nil
+                        if let id { view.cover = id }
+                    }
+                }
+            )) {
+                Text("None").tag(String?.none)
+                ForEach(candidates(for: .cover, in: config)) { field in
+                    Label(field.name, systemImage: field.type.symbol).tag(String?.some(field.id))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+    }
+
+    /// The fields one setting of the view can be.
+    private func candidates(for choice: ViewChoice, in config: BaseConfig?) -> [FieldDefinition] {
+        ViewEngine.allFields(config).filter { field in
+            field.id != "title" && (choice.types.map { $0.contains(field.type) } ?? true)
         }
     }
 
@@ -155,9 +195,7 @@ struct ViewPage: View {
     /// The fields one setting of the view can be, the one it is checked.
     private func choice(_ choice: ViewChoice, title: String? = nil) -> some View {
         let config = model.config(of: node)
-        let candidates = ViewEngine.allFields(config).filter { field in
-            field.id != "title" && (choice.types.map { $0.contains(field.type) } ?? true)
-        }
+        let candidates = candidates(for: choice, in: config)
         return MenuLine(title: title ?? choice.title, symbol: choice.symbol, value: choice.value(of: view, in: config)) {
             Picker(title ?? choice.title, selection: Binding(
                 get: { view[keyPath: choice.keyPath] },

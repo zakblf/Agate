@@ -10,17 +10,10 @@ struct CardFields: View {
     let item: BaseItem
     let fields: [FieldDefinition]
     let style: FieldStyle
-    /// Whether an unset checkbox shows, as in a List.
-    var showsUnsetCheckboxes = false
 
     /// The fields among `fields` the note has a value for.
-    static func present(
-        _ item: BaseItem, _ fields: [FieldDefinition], showsUnsetCheckboxes: Bool = false
-    ) -> [FieldDefinition] {
-        fields.filter {
-            ViewEngine.value(of: item, field: $0.id) != nil
-                || (showsUnsetCheckboxes && $0.type == .checkbox && item.kind != .locked)
-        }
+    static func present(_ item: BaseItem, _ fields: [FieldDefinition]) -> [FieldDefinition] {
+        fields.filter { ViewEngine.value(of: item, field: $0.id) != nil }
     }
 
     var body: some View {
@@ -76,7 +69,7 @@ struct CardFields: View {
                 case .select, .multiSelect, .rating, .date:
                     FieldValueView(item: item, field: field)
                 case .checkbox:
-                    FieldValueView(item: item, field: field, showsUnsetCheckbox: showsUnsetCheckboxes)
+                    FieldValueView(item: item, field: field)
                     Text(field.name)
                         .font(.caption)
                         .foregroundStyle(Theme.secondaryText)

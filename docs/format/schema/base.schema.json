@@ -200,7 +200,7 @@
         },
         "cover": {
           "type": "string",
-          "description": "cards: the image field shown on each card."
+          "description": "cards, list: the image field shown on each card or line."
         },
         "checkbox": {
           "type": "string",
@@ -269,6 +269,17 @@
             "inline",
             "compact"
           ]
+        },
+        "rowSize": {
+          "type": "string",
+          "enum": [
+            "large",
+            "compact"
+          ]
+        },
+        "showsImage": {
+          "type": "boolean",
+          "description": "list: false for lines without a picture."
         }
       }
     },

@@ -426,7 +426,6 @@ struct FieldValueView: View {
     @Environment(\.openURL) private var openURL
     let item: BaseItem
     let field: FieldDefinition
-    var showsUnsetCheckbox = false
 
     var body: some View {
         if let value = ViewEngine.value(of: item, field: field.id) {
@@ -438,8 +437,6 @@ struct FieldValueView: View {
             } else {
                 content(value)
             }
-        } else if showsUnsetCheckbox && field.type == .checkbox {
-            CheckBox(isOn: false, size: 14)
         }
     }
 

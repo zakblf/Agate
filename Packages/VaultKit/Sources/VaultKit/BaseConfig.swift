@@ -174,6 +174,11 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
     /// List, Cards and Kanban: how a note's fields show on its card;
     /// `nil` keeps the layout's default (`defaultFieldStyle`).
     public var fieldStyle: FieldStyle?
+    /// List only, on iPhone: how much room a note takes; `nil` is large.
+    public var rowSize: RowSize?
+    /// List only, on iPhone: `false` for lines without a picture; else
+    /// they show `cover`'s, or the first Image field's (`rowImage`).
+    public var showsImage: Bool?
 
     public init(
         id: String, name: String, type: ViewType,
@@ -182,7 +187,8 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
         hideChecked: Bool? = nil, open: OpenMode? = nil,
         widths: [String: Double]? = nil, showsTotals: Bool? = nil, coverSize: CoverSize? = nil,
         coverRatio: Double? = nil, coverFormat: CoverFormat? = nil, cardWidth: Double? = nil,
-        showsContent: Bool? = nil, icon: String? = nil, cardsPerRow: Int? = nil, fieldStyle: FieldStyle? = nil
+        showsContent: Bool? = nil, icon: String? = nil, cardsPerRow: Int? = nil, fieldStyle: FieldStyle? = nil,
+        rowSize: RowSize? = nil, showsImage: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -205,6 +211,15 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
         self.cardsPerRow = cardsPerRow
         self.showsContent = showsContent
         self.fieldStyle = fieldStyle
+        self.rowSize = rowSize
+        self.showsImage = showsImage
+    }
+
+    /// The field whose picture starts each line of a List: the one picked,
+    /// or the base's first Image field; nil for none.
+    public func rowImage(in config: BaseConfig?) -> String? {
+        guard type == .list, showsImage != false else { return nil }
+        return cover ?? config?.fields.first { $0.type == .image }?.id
     }
 
     /// The fields' style when the view picks none: each name over its
@@ -353,6 +368,17 @@ public enum FieldStyle: String, Sendable, Hashable, Codable, CaseIterable {
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = FieldStyle(rawValue: raw) ?? .detailed
+    }
+}
+
+/// How a List shows a note on iPhone: its picture and its values over
+/// several lines (`large`), or on one, that scrolls (`compact`).
+public enum RowSize: String, Sendable, Hashable, Codable, CaseIterable {
+    case large, compact
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = RowSize(rawValue: raw) ?? .large
     }
 }
 
