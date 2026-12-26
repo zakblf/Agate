@@ -86,8 +86,7 @@ final class DockFold {
     /// the name back and move the tab from under the finger. On a board,
     /// whose columns scroll, and on a view too short to scroll, the name
     /// comes back.
-    func startOver(isBoard: Bool, page: () -> UIView?) async {
-        let keepsRise = rise > 0.5 && !isBoard
+    func startOver(keepsRise: Bool, page: () -> UIView?) async {
         observation = nil
         scroll = nil
         // Over a few frames, as it is laid out.
@@ -153,9 +152,9 @@ final class DockFold {
         // Within the page, a bounce past its ends left out.
         let y = min(max(scroll.contentOffset.y - span.top, 0), span.length)
         noteRise(at: y, of: span.length)
-        // Recent's title leaves as the bar folds, which moves the page as far
-        // as a finger would: read as one, it opened the bar, whose title came
-        // back and folded it again, without end.
+        // What leaves the page as the bar folds may move it as far as a
+        // finger would: read as one, it would open the bar, and what came back
+        // fold it again, without end.
         guard isFolded && y < 1 || span.top == top && .now - changed > Self.settling else {
             top = span.top
             turn = y

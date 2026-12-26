@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Behind a page whose bar hides, as Recent scrolled down: UIKit stops the
+/// Behind a page without the system's bar, as a base or Recent: UIKit stops the
 /// swipe back from the left edge with the bar, so the page allows it itself
 /// while it is in front.
 struct BackSwipe: UIViewControllerRepresentable {

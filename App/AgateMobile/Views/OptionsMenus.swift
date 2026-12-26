@@ -86,8 +86,9 @@ struct RecentOptionsMenu: View {
             RecentSortPicker()
             Section("Cards Show") { RecentCardToggles() }
         } label: {
-            Image(systemName: "slider.horizontal.3")
+            RoundIcon(systemImage: "slider.horizontal.3")
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("Options")
     }
 }

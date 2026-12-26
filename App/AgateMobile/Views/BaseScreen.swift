@@ -9,7 +9,7 @@ struct BaseScreen: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
     let baseID: String
-    @State private var top = BaseTop()
+    @State private var top = PageTop()
     @State private var asksWebImages = false
 
     var body: some View {
@@ -78,15 +78,14 @@ struct BaseScreen: View {
                 })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .modifier(BoardRoom(top: top, isBoard: view.isBoard))
-                .background { BaseTopFollower(top: top, page: .base(baseID), isBoard: view.isBoard) }
+                .background { PageTopFollower(top: top, page: .base(baseID), isBoard: view.isBoard) }
                 // Another view starts at its top, the tabs where they are.
                 .onChange(of: "\(view.id)|\(view.type)|\(view.isBoard)") {
-                    Task { await model.dockFold.startOver(isBoard: view.isBoard) { model.topPage } }
+                    Task { await top.startOver(in: model, isBoard: view.isBoard) }
                 }
                 .safeAreaInset(edge: .top, spacing: 8) {
                     ViewTabs(node: node, selected: view.id)
-                        .padding(.top, BaseTop.gap)
-                        .modifier(RisingTabs(top: top, trailing: BaseTop.button + (offersWebImages ? Theme.buttonSize + Theme.barSpacing : 0)))
+                        .risingTabs(top, buttons: offersWebImages ? 2 : 1)
                 }
             } else {
                 LockedPlaceholder(message: String(localized: "“\(model.displayName(node))” is locked.")) { await model.unlock(node) }
@@ -98,49 +97,25 @@ struct BaseScreen: View {
 
 // MARK: The top
 
-/// How far a base's tabs have risen to its name's place, from 0 to 1. Read
-/// only by what moves: the page is not drawn again as it scrolls.
-@MainActor
-@Observable
-private final class BaseTop {
-    var rise: CGFloat = 0
-
-    /// Between the header's buttons and the tabs' glass.
-    static let gap: CGFloat = 10
-    /// From the tabs' place to the header's line: the strip's glass is as
-    /// high as a button, with 4 points over it.
-    static let climb: CGFloat = Theme.buttonSize + gap + 4
-    /// A round button of the header, and the space beside it.
-    static let button: CGFloat = Theme.buttonSize + 8
-}
-
-/// Back, the base's name, and Options, where the system's bar would have
-/// them. Everything else about the base is in Options.
+/// Back, the base's name, and Options. Everything else about the base is in
+/// Options.
 private struct BaseHeader: View {
     @Environment(MobileModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     /// Nil once the base is gone.
     let node: SidebarNode?
-    let top: BaseTop
+    let top: PageTop
     /// Offers to load the covers that are on the web.
     let showWebImages: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: Theme.barSpacing) {
-            RoundButton(systemImage: "chevron.left", label: String(localized: "Back")) { dismiss() }
+        PageTopLine(top: top) {
             if let node {
                 HStack(spacing: 6) {
                     BaseIcon(icon: model.baseIcon(node), size: 15)
                     Text(model.displayName(node))
-                        .font(.headline)
-                        .lineLimit(1)
                 }
-                .modifier(LeavingName(top: top))
-                .allowsHitTesting(false)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
             }
-            Spacer(minLength: 0)
+        } buttons: {
             // A picture with an orange mark, before Options, offers to turn
             // web images on. Off by default, as a note from someone else
             // could see when it is opened.
@@ -163,83 +138,17 @@ private struct BaseHeader: View {
                 RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) { model.options.open(node.id) }
             }
         }
-        .padding(.horizontal, Theme.barMargin)
-        .dynamicTypeSize(...Theme.controlTypeLimit)
-    }
-}
-
-/// Follows the page's scroll, while this base is the page. A board's columns
-/// scroll, not the board: its tabs rise at once.
-private struct BaseTopFollower: View {
-    @Environment(MobileModel.self) private var model
-    @Environment(Router.self) private var router
-    let top: BaseTop
-    let page: Route
-    let isBoard: Bool
-
-    var body: some View {
-        let rise = model.dockFold.rise
-        Color.clear
-            .onChange(of: rise) {
-                guard router.path.last == page else { return }
-                // All the way at once, it was not by a finger.
-                if !isBoard, abs(top.rise - rise) < 1 {
-                    top.rise = rise
-                } else if rise == 0 || rise == 1 {
-                    withAnimation(Theme.motion) { top.rise = rise }
-                }
-            }
-            // Held between the two, it waits for the finger to leave.
-            .task(id: rise) {
-                guard !isBoard, router.path.last == page else { return }
-                while rise > 0, rise < 1 {
-                    try? await Task.sleep(for: .milliseconds(120))
-                    if Task.isCancelled { return }
-                    model.dockFold.settleRise()
-                }
-            }
-    }
-}
-
-/// The tabs: narrower first, then up between Back and Options, which they
-/// never pass under.
-private struct RisingTabs: ViewModifier {
-    let top: BaseTop
-    let trailing: CGFloat
-
-    func body(content: Content) -> some View {
-        let side = Self.ease(top.rise / 0.45), up = Self.ease((top.rise - 0.2) / 0.8)
-        content
-            .padding(.leading, BaseTop.button * side)
-            .padding(.trailing, trailing * side)
-            .offset(y: -BaseTop.climb * up)
-    }
-
-    private static func ease(_ value: CGFloat) -> CGFloat {
-        let x = min(max(value, 0), 1)
-        return x * x * (3 - 2 * x)
-    }
-}
-
-/// The name, gone before the tabs are at its place.
-private struct LeavingName: ViewModifier {
-    let top: BaseTop
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(1 - min(top.rise * 1.8, 1))
-            .offset(y: -12 * top.rise)
     }
 }
 
 /// A board takes the room its tabs leave, its columns' names staying under
 /// them.
 private struct BoardRoom: ViewModifier {
-    let top: BaseTop
+    let top: PageTop
     let isBoard: Bool
 
     func body(content: Content) -> some View {
-        content.padding(.top, isBoard ? -BaseTop.climb * top.rise : 0)
+        content.padding(.top, isBoard ? -PageTop.climb * top.rise : 0)
     }
 }
 
