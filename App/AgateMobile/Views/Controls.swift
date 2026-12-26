@@ -289,3 +289,170 @@ struct CapsulePicker<Value: Hashable>: View {
     }
 }
 
+/// The system's segmented control, each option's symbol before its name:
+/// a segment shows only one of the two, so they are drawn as one picture.
+struct SegmentPicker<Value: Hashable>: UIViewRepresentable {
+    let options: [Value]
+    @Binding var selection: Value
+    let symbol: (Value) -> String
+    let title: (Value) -> String
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl()
+        control.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .valueChanged)
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.picker = self
+        let size = UIContentSizeCategory(context.environment.dynamicTypeSize)
+        if context.coordinator.drawn != size {
+            context.coordinator.drawn = size
+            control.removeAllSegments()
+            for (index, option) in options.enumerated() {
+                control.insertSegment(with: picture(option, size: size), at: index, animated: false)
+            }
+        }
+        let index = options.firstIndex(of: selection) ?? UISegmentedControl.noSegment
+        if control.selectedSegmentIndex != index { control.selectedSegmentIndex = index }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? uiView.intrinsicContentSize.width, height: Theme.buttonSize)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    private func picture(_ option: Value, size: UIContentSizeCategory) -> UIImage {
+        let traits = UITraitCollection(preferredContentSizeCategory: size)
+        let points = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).pointSize
+        let font = UIFont.systemFont(ofSize: points, weight: .medium)
+        let text = NSAttributedString(string: title(option), attributes: [.font: font])
+        let mark = UIImage(systemName: symbol(option), withConfiguration: UIImage.SymbolConfiguration(font: font))
+        let markSize = mark?.size ?? .zero, textSize = text.size()
+        let gap: CGFloat = 6
+        let whole = CGSize(
+            width: ceil(markSize.width + gap + textSize.width), height: ceil(max(markSize.height, textSize.height)))
+        let picture = UIGraphicsImageRenderer(size: whole).image { _ in
+            mark?.draw(at: CGPoint(x: 0, y: (whole.height - markSize.height) / 2))
+            text.draw(at: CGPoint(x: markSize.width + gap, y: (whole.height - textSize.height) / 2))
+        }.withRenderingMode(.alwaysTemplate)
+        picture.accessibilityLabel = title(option)
+        return picture
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var picker: SegmentPicker
+        /// The text size its pictures were drawn at.
+        var drawn: UIContentSizeCategory?
+
+        init(_ picker: SegmentPicker) { self.picker = picker }
+
+        @objc func changed(_ control: UISegmentedControl) {
+            guard picker.options.indices.contains(control.selectedSegmentIndex) else { return }
+            picker.selection = picker.options[control.selectedSegmentIndex]
+        }
+    }
+}
+
+// MARK: Values
+
+/// A Select or Multi-select value or a tag, as on the Mac: a soft fill of
+/// its color, the text in a deeper shade of it.
+struct TagChip: View {
+    @Environment(\.colorScheme) private var scheme
+    let tag: String
+    let color: Color
+
+    var body: some View {
+        let dark = scheme == .dark
+        Text(tag)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Self.ink(color, dark: dark))
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 22)
+            .background(color.opacity(dark ? 0.22 : 0.16), in: .capsule)
+    }
+
+    /// The color blended toward black in light mode, toward white in dark
+    /// mode, so it reads on its own tint.
+    static func ink(_ color: Color, dark: Bool) -> Color {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
+        let fraction: CGFloat = dark ? 0.45 : 0.42
+        let target: CGFloat = dark ? 1 : 0
+        func mix(_ value: CGFloat) -> CGFloat { value + (target - value) * fraction }
+        return Color(red: mix(red), green: mix(green), blue: mix(blue))
+    }
+}
+
+/// After a note's title, what sets it apart, as on the Mac: a small "PDF"
+/// on a PDF, its extension on an image ("PNG", "JPG"), a padlock on a
+/// locked note. Notes have none.
+struct KindMark: View {
+    let item: BaseItem
+
+    var body: some View {
+        if item.isLocked {
+            Image(systemName: item.isClosed ? "lock.fill" : "lock.open")
+                .font(.caption2)
+                .foregroundStyle(Theme.secondaryText)
+                .accessibilityLabel("Locked")
+        } else if let badge = item.fileBadge {
+            Text(verbatim: badge)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(Theme.fill, in: .capsule)
+        }
+    }
+}
+
+struct StarsView: View {
+    let value: Int
+    let max: Int
+    /// At the default text size; the stars grow with the text.
+    var size: CGFloat = 12
+    var onSet: ((Int?) -> Void)?
+    @ScaledMetric private var scale: CGFloat = 1
+
+    var body: some View {
+        HStack(spacing: onSet == nil ? 2 : 6) {
+            ForEach(1...Swift.max(1, max), id: \.self) { star in
+                Image(systemName: "star.fill")
+                    .font(.system(size: size * scale))
+                    .foregroundStyle(star <= value ? Theme.star : Theme.emptyStar)
+                    .contentShape(.rect)
+                    .onTapGesture {
+                        onSet?(star == value ? nil : star)
+                    }
+            }
+        }
+    }
+}
+
+/// A base's mark: the emoji or the Apple symbol chosen for it, a symbol in
+/// gray as a vault's, or a database until one is chosen, as on the Mac.
+struct BaseIcon: View {
+    /// The icon's text in `base.json`.
+    var icon: String?
+    var size: CGFloat = 15
+
+    var body: some View {
+        switch IconChoice(icon) ?? .baseDefault {
+        case .emoji(let emoji):
+            Text(emoji)
+                .font(.system(size: size))
+                .fixedSize()
+        case .symbol(let name):
+            Image(systemName: name)
+                .font(.system(size: size * 0.95))
+                .foregroundStyle(Theme.secondaryText)
+                .fixedSize()
+        }
+    }
+}
