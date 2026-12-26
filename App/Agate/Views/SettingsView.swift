@@ -289,8 +289,8 @@ private struct LanguageGroup: View {
     }
 }
 
-/// Every vault in one group, each a row after its icon, the open one's in
-/// the accent, that opens its page; then New Vault… and Open Vault….
+/// Every vault in one group, each a row after its icon, the open one's name
+/// in bold, that opens its page; then New Vault… and Open Vault….
 private struct VaultList: View {
     @Environment(AppModel.self) private var model
     let show: (UUID) -> Void
@@ -303,8 +303,7 @@ private struct VaultList: View {
                     show(space.id)
                 } label: {
                     HStack(spacing: 10) {
-                        IconImage(
-                            icon: space.iconChoice, style: AnyShapeStyle(isOpen ? Theme.accent : Theme.secondaryText))
+                        IconImage(icon: space.iconChoice, style: AnyShapeStyle(Theme.secondaryText))
                             .frame(width: 16)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 1) {
@@ -318,9 +317,7 @@ private struct VaultList: View {
                         }
                         Spacer(minLength: 8)
                         if isOpen { SyncLabel(status: model.syncStatus) }
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.tertiaryText)
+                        SettingsChevron()
                     }
                     .contentShape(.rect)
                 }
@@ -403,17 +400,21 @@ private struct VaultPage: View {
                         .onChange(of: isNameFocused) { _, isFocused in if !isFocused { rename() } }
                 }
                 if isOpen {
-                    LabeledContent("Icon") {
-                        Button { picksIcon = true } label: {
-                            IconImage(icon: space.iconChoice, style: AnyShapeStyle(Color.primary), size: 16)
+                    Button { picksIcon = true } label: {
+                        LabeledContent("Icon") {
+                            HStack(spacing: 8) {
+                                IconImage(icon: space.iconChoice, style: AnyShapeStyle(Theme.secondaryText), size: 16)
+                                    .popover(isPresented: $picksIcon, arrowEdge: .bottom) {
+                                        IconPicker(
+                                            current: space.iconChoice.text, choose: { model.setVaultIcon($0) },
+                                            remove: space.icon == nil ? nil : { model.setVaultIcon(nil) })
+                                    }
+                                SettingsChevron()
+                            }
                         }
-                        .accessibilityLabel("Icon")
-                        .popover(isPresented: $picksIcon, arrowEdge: .bottom) {
-                            IconPicker(
-                                current: space.iconChoice.text, choose: { model.setVaultIcon($0) },
-                                remove: space.icon == nil ? nil : { model.setVaultIcon(nil) })
-                        }
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
                 }
                 LabeledContent("Location") {
                     HStack(spacing: 8) {
@@ -1250,6 +1251,15 @@ struct StopFindingSheet: View {
     }
 }
 
+/// At the end of a row that opens something.
+private struct SettingsChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.tertiaryText)
+    }
+}
+
 /// A row that opens a page: its title, a chevron.
 private struct SettingsLinkRow: View {
     let title: String
@@ -1260,9 +1270,7 @@ private struct SettingsLinkRow: View {
             HStack(spacing: 10) {
                 Text(title)
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.tertiaryText)
+                SettingsChevron()
             }
             .contentShape(.rect)
         }
