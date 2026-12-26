@@ -230,6 +230,11 @@ struct SegmentPicker<Value: Hashable>: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSegmentedControl {
         let control = NSSegmentedControl()
         control.trackingMode = .selectOne
+        // The segment chosen is lighter than the others, as on iPhone: a
+        // value's is in the system's own accent, which Agate's is not.
+        #if compiler(>=6.4)
+        if #available(macOS 27, *) { control.role = .tabs }
+        #endif
         control.borderShape = .capsule
         control.controlSize = isWide ? .large : .regular
         control.segmentDistribution = isWide ? .fillEqually : .fit
