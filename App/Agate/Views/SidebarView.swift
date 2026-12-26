@@ -379,7 +379,8 @@ private struct BaseRow: View {
         }
         .badge(base.isOpen ? model.noteCount(of: base) : 0)
         .tag(isFavoriteRow ? SidebarItem.favorite(base.id) : .base(base.id))
-        .sidebarRow(base: base, isFavoriteRow: isFavoriteRow, isSelected: isSelected, isHovered: $isHovered)
+        .sidebarRow(base: base, isFavoriteRow: isFavoriteRow, isSelected: isSelected)
+        .onHover { isHovered = $0 }
         // What other categories, and Favorites, are given when it is
         // dragged there.
         .itemProvider {
@@ -401,31 +402,25 @@ private struct BaseRow: View {
 }
 
 /// In place of a base's icon while the pointer is over its row: an arrow
-/// on a gray circle, darker than the row's, pointing right, then down
-/// once a click unfolds the base's views under it. A click on the name
-/// still opens the base.
+/// alone, as the Finder's, pointing right, then down once a click unfolds
+/// the base's views under it. A click on the name still opens the base.
 private struct UnfoldArrow: View {
     @Binding var isUnfolded: Bool
-    static let size: CGFloat = 20
-    /// From the icon's center to that of the row's rounded end.
-    static let shift: CGFloat = -4
+    /// Room for the click, around the symbol.
+    private static let size: CGFloat = 24
 
     var body: some View {
         Button {
             withAnimation(Theme.motion) { isUnfolded.toggle() }
         } label: {
             Image(systemName: "chevron.right")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
                 .rotationEffect(.degrees(isUnfolded ? 90 : 0))
                 .frame(width: Self.size, height: Self.size)
-                .background(Circle().fill(Theme.pressed))
-                .contentShape(.circle)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        // Set in from the row's capsule as much on the left as above and
-        // below: on the center of the capsule's rounded end.
-        .offset(x: Self.shift)
         .help(isUnfolded ? String(localized: "Hide Views") : String(localized: "Show Views"))
     }
 }
@@ -438,7 +433,6 @@ private struct ViewRow: View {
     let view: ViewConfig
     var isFavoriteRow = false
     var isSelected = false
-    @State private var isHovered = false
 
     var body: some View {
         Label {
@@ -449,16 +443,16 @@ private struct ViewRow: View {
         }
         .padding(.leading, 22)
         .tag(SidebarItem.view(base: base.id, view: view.id, favorite: isFavoriteRow))
-        .sidebarRow(base: base, isFavoriteRow: isFavoriteRow, isSelected: isSelected, isHovered: $isHovered)
+        .sidebarRow(base: base, isFavoriteRow: isFavoriteRow, isSelected: isSelected)
     }
 }
 
 extension View {
-    /// What a base's and a view's rows share: the pointer followed across
-    /// the whole row, the capsule behind it, and notes dropped on it going
-    /// into the base, the row lit while they are held over it.
-    fileprivate func sidebarRow(base: SidebarNode, isFavoriteRow: Bool, isSelected: Bool, isHovered: Binding<Bool>) -> some View {
-        modifier(SidebarRowChrome(base: base, isFavoriteRow: isFavoriteRow, isSelected: isSelected, isHovered: isHovered))
+    /// What a base's and a view's rows share: the whole row under the
+    /// pointer, the capsule behind it, and notes dropped on it going into
+    /// the base, the row lit while they are held over it.
+    fileprivate func sidebarRow(base: SidebarNode, isFavoriteRow: Bool, isSelected: Bool) -> some View {
+        modifier(SidebarRowChrome(base: base, isFavoriteRow: isFavoriteRow, isSelected: isSelected))
     }
 }
 
@@ -467,15 +461,13 @@ private struct SidebarRowChrome: ViewModifier {
     let base: SidebarNode
     let isFavoriteRow: Bool
     let isSelected: Bool
-    @Binding var isHovered: Bool
     @State private var isDropTarget = false
 
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
-            .onHover { isHovered = $0 }
-            .listRowBackground(SelectionPill(isOn: isSelected, isHovered: isHovered))
+            .listRowBackground(SelectionPill(isOn: isSelected))
             .background {
                 // A note held over the row lights it, as a folder in Finder.
                 Capsule()
@@ -587,18 +579,13 @@ private struct SidebarFooter: View {
 
 /// Behind the selected row, in place of the system's highlight, which
 /// the list draws no more: a capsule of Liquid Glass, as the toolbar's
-/// bars; a row under the pointer takes a faint gray one.
+/// bars. A row under the pointer takes nothing, as in the system's sidebars.
 struct SelectionPill: View {
     let isOn: Bool
-    var isHovered = false
 
     var body: some View {
         ZStack {
-            if isOn {
-                Color.clear.glassEffect(.regular, in: .capsule)
-            } else if isHovered {
-                Capsule().fill(Theme.hover)
-            }
+            if isOn { Color.clear.glassEffect(.regular, in: .capsule) }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 1)
