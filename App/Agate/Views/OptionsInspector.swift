@@ -540,7 +540,7 @@ private struct ViewSettings: View {
                               value: view.filterSummary(in: config), page: .filter)
             InspectorPageLine(symbol: "arrow.up.arrow.down", title: String(localized: "Sort"),
                               value: view.sortSummary(in: config), page: .sort)
-            FieldChoiceLine(base: base, view: view, choice: group, title: group.title)
+            FieldChoiceLine(base: base, view: view, choice: group)
             InspectorActionLine(symbol: "trash", title: String(localized: "Delete View"), isDestructive: true) {
                 // Back to the views: in Options, their page; in the views'
                 // menu, the menu's list.
