@@ -171,8 +171,7 @@ struct CommandPalette: View {
                 // move in.
                 .onKeyPress(.rightArrow) { isGrid && query.isEmpty ? move(1, count: rows.count) : .ignored }
                 .onKeyPress(.leftArrow) { isGrid && query.isEmpty ? move(-1, count: rows.count) : .ignored }
-                // Tab goes to the next of Notes, Pictures and Bases, then
-                // back to all.
+                // Tab goes to the next kind, then back to all.
                 .onKeyPress(.tab) {
                     let all = [SearchScope.all] + Self.kinds
                     scope = all[((all.firstIndex(of: scope) ?? 0) + 1) % all.count]
