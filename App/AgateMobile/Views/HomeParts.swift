@@ -147,7 +147,7 @@ private struct HomeRecentCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let cover {
                     CoverImage(url: cover)
-                        .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
+                        .coverShape(cover)
                         .padding([.horizontal, .top], 8)
                 }
                 VStack(alignment: .leading, spacing: 5) {

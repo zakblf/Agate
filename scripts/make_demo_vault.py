@@ -43,13 +43,54 @@ SOLANA = """Solana transactions are made of instructions, each targeting a progr
 > Fees are paid by the first signer.
 """
 
-MIN_PDF = b"""%PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
-3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >> endobj
-trailer << /Root 1 0 R >>
-%%EOF
-"""
+
+def paper(title, author, lines):
+    """A one-page PDF laid out as a paper, for a first page that shows."""
+    def text(font, size, x, y, line):
+        line = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        return f"BT /{font} {size} Tf {x} {y} Td ({line}) Tj ET"
+
+    # Close enough to centered: a letter is about half its size wide.
+    page = [text("B", 20, 306 - len(title) * 4.9, 690, title), text("R", 12, 306 - len(author) * 2.8, 660, author)]
+    page.append(text("B", 12, 90, 615, "Abstract"))
+    page += [text("R", 12, 90, 592 - 17 * i, line) for i, line in enumerate(lines)]
+    content = "\n".join(page)
+    font = "<< /Type /Font /Subtype /Type1 /BaseFont /{} >>".format
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        "/Resources << /Font << /B 5 0 R /R 6 0 R >> >> >>",
+        f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+        font("Times-Bold"), font("Times-Roman"),
+    ]
+    out, offsets = "%PDF-1.4\n", []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n{body}\nendobj\n"
+    start = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n"
+    out += "".join(f"{offset:010} 00000 n \n" for offset in offsets)
+    out += f"trailer << /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n"
+    return out.encode("latin-1")
+
+
+PAPERS = {
+    "Bitcoin Whitepaper.pdf": paper("Notes on Bitcoin", "A demo paper", [
+        "Payments go straight from one person to another, with no bank in",
+        "between. The network agrees on the order they were made in, and",
+        "keeps them in a chain of blocks that is costly to write again.",
+        "As long as most of the work is honest, that chain is the longest,",
+        "and anyone can check it alone, from the first block to the last.",
+    ]),
+    "Ethereum Whitepaper.pdf": paper("Notes on Ethereum", "A demo paper", [
+        "A chain of blocks can hold more than payments: small programs",
+        "live in it too, each with its own account and its own memory.",
+        "Anyone can call one, every node runs it the same way, and the",
+        "caller pays for each step, which keeps a program from running",
+        "for ever.",
+    ]),
+}
 
 OLD_LAYOUT = False
 
@@ -259,7 +300,7 @@ def main(root):
     for name, offset in [("Bitcoin Whitepaper.pdf", 2 * day), ("Ethereum Whitepaper.pdf", 3 * day)]:
         path = os.path.join(crypto, name)
         with open(path, "wb") as f:
-            f.write(MIN_PDF)
+            f.write(PAPERS[name])
         os.utime(path, (now - offset, now - offset))
     write_note(os.path.join(crypto, "Malleability is the ability for a third party.md"), ["Bitcoin", "Ethereum"],
                MALLEABILITY, now - 30 * day, now - 4 * day)

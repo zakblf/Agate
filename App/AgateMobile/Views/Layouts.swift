@@ -409,7 +409,7 @@ struct ItemCard: View {
         VStack(alignment: .leading, spacing: 0) {
             if let cover {
                 CardCover(url: cover, aspect: view.coverAspect, isWhole: view.coverFormat == .original)
-                    .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
+                    .coverShape(cover)
                     .padding([.horizontal, .top], inset)
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -450,6 +450,14 @@ struct ItemCard: View {
 }
 
 extension View {
+    /// A cover's rounded corners inside a card, and, for a PDF, whose paper
+    /// is as white as the page, its edge.
+    func coverShape(_ url: URL) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.coverRadius, style: .continuous)
+        return clipShape(shape)
+            .overlay { if PDFCover.isPDF(url) { shape.strokeBorder(Theme.border, lineWidth: Theme.lineWidth) } }
+    }
+
     /// What a note's card is drawn on: the page's own color inside a thin
     /// line.
     func cardOutline() -> some View {
