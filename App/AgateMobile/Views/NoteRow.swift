@@ -272,9 +272,9 @@ private struct ValuePill: View {
     }
 }
 
-/// The picture at the start of a List's line, cropped to its frame; gone,
+/// The picture at the start of a List's line and of a Table's, cropped to its frame; gone,
 /// with its room, when it cannot be read.
-private struct RowPicture: View {
+struct RowPicture: View {
     let url: URL
     let size: CGSize
     let radius: CGFloat
