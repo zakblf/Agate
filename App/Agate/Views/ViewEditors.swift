@@ -121,6 +121,7 @@ struct FilterEditor: View {
                 set: { text.wrappedValue = DateParsing.dayString($0) }), displayedComponents: .date) {
                 Label(title, systemImage: "calendar")
             }
+            .accentTint()
         default:
             LabeledContent {
                 TextField(title, text: text, prompt: Text(title))

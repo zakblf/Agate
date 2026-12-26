@@ -57,11 +57,10 @@ struct ViewPage: View {
         let config = base.config
         let shown = ShownFields.ids(for: view, config: config).count + (view.isContentShown ? 1 : 0)
         OptionsForm {
-            OptionsSection {
-                LayoutLine(selection: Binding(
-                    get: { view.type },
-                    set: { type in withAnimation(Theme.motion) { model.setLayout(type, of: view) } }))
-            }
+            LayoutPicker(selection: Binding(
+                get: { view.type },
+                set: { type in withAnimation(Theme.motion) { model.setLayout(type, of: view) } }))
+        } content: {
             OptionsSection {
                 PageLine(String(localized: "Visible Fields"), symbol: "eye", value: String(localized: "\(shown) shown"), page: .fields)
                 PageLine(
@@ -175,6 +174,7 @@ struct ViewPage: View {
                 change { $0.cardWidth = widths[picked] == Double(BoardController.defaultCardWidth) ? nil : widths[picked] }
             }), in: 0...Double(widths.count - 1))
             .labelsHidden()
+            .accentTint()
             .frame(width: 130)
             .accessibilityLabel("Card Size")
         } label: {

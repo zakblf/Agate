@@ -10,27 +10,59 @@ extension EnvironmentValues {
 }
 
 /// A page of Options, as tall as its lines, scrolling once they are too
-/// many for the room.
-struct OptionsForm<Content: View>: View {
+/// many for the room. A choice side by side stays over them (`top`).
+struct OptionsForm<Top: View, Content: View>: View {
     @Environment(\.optionsRoom) private var room
-    @ViewBuilder let content: Content
+    private let top: Top?
+    private let content: Content
 
-    static var width: CGFloat { 320 }
+    init(@ViewBuilder top: () -> Top, @ViewBuilder content: () -> Content) {
+        self.top = top()
+        self.content = content()
+    }
+
+    /// The system keeps 20 points around a form's groups, a lot in a
+    /// bubble: this much of them goes, to leave `OptionsPanel.margin`.
+    private static var trimmed: CGFloat { 20 - OptionsPanel.margin }
 
     var body: some View {
         FittedHeight(limit: room) {
-            Form { content }
-                .formStyle(.grouped)
-                .labelStyle(OptionsLabelStyle())
-                .toggleStyle(.switch)
-                .switchTint()
-                .controlSize(.small)
-                // The bubble's own glass shows behind the groups.
-                .scrollContentBackground(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-                .contentMargins(.top, 0, for: .scrollContent)
+            VStack(spacing: 0) {
+                if let top {
+                    top.padding([.top, .horizontal], OptionsPanel.margin)
+                }
+                Form { content }
+                    .formStyle(.grouped)
+                    .labelStyle(OptionsLabelStyle())
+                    .toggleStyle(OptionsSwitchStyle())
+                    // What a menu says is as gray as what a page says.
+                    .tint(Theme.secondaryText)
+                    // The bubble's own surface shows behind the groups.
+                    .scrollContentBackground(.hidden)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .contentMargins(.trailing, Self.trimmed, for: .scrollIndicators)
+                    .padding(-Self.trimmed)
+                    .clipped()
+            }
         }
-        .frame(width: Self.width)
+        .frame(width: OptionsPanel.width)
+    }
+}
+
+extension OptionsForm where Top == Never {
+    init(@ViewBuilder content: () -> Content) {
+        top = nil
+        self.content = content()
+    }
+}
+
+/// The system's switch, in the accent's color.
+private struct OptionsSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration)
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .switchTint()
     }
 }
 
@@ -87,31 +119,12 @@ struct OptionsSection<Content: View>: View {
     }
 }
 
-/// A choice of a few side by side, as wide as the page, all in sight.
-struct SegmentLine<Value: Hashable>: View {
-    let label: String
-    let options: [Value]
-    @Binding var selection: Value
-    let name: (Value) -> String
-
-    var body: some View {
-        Picker(label, selection: $selection) {
-            ForEach(options, id: \.self) { Text(name($0)) }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.regular)
-        .frame(maxWidth: .infinity)
-    }
-}
-
-/// The layouts: a view's, and Recent's.
-struct LayoutLine: View {
+/// The layouts, over a view's lines and Recent's, as wide as the page.
+struct LayoutPicker: View {
     @Binding var selection: ViewType
 
     var body: some View {
-        SegmentLine(
-            label: String(localized: "Layout"), options: ViewType.layouts, selection: $selection, name: { $0.defaultName })
+        CapsulePicker(ViewType.layouts, selection: $selection, isWide: true, symbol: { $0.symbol }) { $0.defaultName }
     }
 }
 
@@ -146,6 +159,7 @@ struct PageLine<Icon: View>: View {
                 HStack(spacing: 5) {
                     if let value {
                         Text(value)
+                            .foregroundStyle(Theme.secondaryText)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -298,7 +312,7 @@ struct PageGone: View {
 
     var body: some View {
         Color.clear
-            .frame(width: OptionsForm<EmptyView>.width, height: 1)
+            .frame(width: OptionsPanel.width, height: 1)
             .onAppear { if window.optionsPath.count > 1 { window.optionsPath.removeLast() } }
     }
 }

@@ -110,6 +110,42 @@ enum CardFields {
         }
     }
 
+    // MARK: Large rows
+
+    /// Whether a large row of a List says the field on its gray line, with
+    /// the note's other texts, rather than on its own under it.
+    static func isPlain(_ type: FieldType) -> Bool {
+        switch type {
+        case .text, .date, .image, .link: true
+        default: false
+        }
+    }
+
+    static func plainText(_ item: BaseItem, _ field: FieldDefinition) -> String {
+        guard let value = ViewEngine.value(of: item, field: field.id) else { return "" }
+        return field.type == .date ? dateLabel(value) : value.nestedLine ?? value.textValue ?? ""
+    }
+
+    /// Whether a value is worth a place in a large row: a box left
+    /// unchecked and no star at all are not.
+    static func saysSomething(_ item: BaseItem, _ field: FieldDefinition) -> Bool {
+        guard let value = ViewEngine.value(of: item, field: field.id) else { return false }
+        switch field.type {
+        case .checkbox: return value.boolValue == true
+        case .rating: return value.stars > 0
+        default: return true
+        }
+    }
+
+    /// The size of the fields' values one after another on one line.
+    static func lineSize(_ item: BaseItem, fields: [FieldDefinition]) -> NSSize {
+        let pieces = pieces(of: item, fields)
+        guard !pieces.isEmpty else { return .zero }
+        return NSSize(
+            width: pieces.reduce(flowSpacing * CGFloat(pieces.count - 1)) { $0 + $1.width },
+            height: pieces.map(\.height).max() ?? 0)
+    }
+
     /// Draws a List line's values side by side, `flowSpacing` apart, as
     /// `compact` does, ending at the line's trailing edge, and returns where
     /// they start. What does not fit in `maxWidth` is left out for a "…"

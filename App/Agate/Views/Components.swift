@@ -137,6 +137,9 @@ struct CapsulePicker<Value: Hashable, OptionMenu: View>: View {
     /// Each option's width; nil fits each to its title.
     var optionWidth: CGFloat?
     var help: ((Value) -> String)?
+    /// Whether the options share all the room there is, each symbol then
+    /// before its title.
+    var isWide = false
     /// Each option's symbol, shown in place of its title.
     var symbol: ((Value) -> String)?
     /// Each option's menu, on a right click.
@@ -146,13 +149,14 @@ struct CapsulePicker<Value: Hashable, OptionMenu: View>: View {
     @Namespace private var namespace
 
     init(
-        _ options: [Value], selection: Binding<Value>, optionWidth: CGFloat? = nil,
+        _ options: [Value], selection: Binding<Value>, optionWidth: CGFloat? = nil, isWide: Bool = false,
         help: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
         menu: @escaping (Value) -> OptionMenu, title: @escaping (Value) -> String
     ) {
         self.options = options
         _selection = selection
         self.optionWidth = optionWidth
+        self.isWide = isWide
         self.help = help
         self.symbol = symbol
         self.menu = menu
@@ -166,10 +170,11 @@ struct CapsulePicker<Value: Hashable, OptionMenu: View>: View {
                 Button {
                     withAnimation(Theme.motion) { selection = option }
                 } label: {
-                    Group {
+                    HStack(spacing: 5) {
                         if let symbol {
                             Image(systemName: symbol(option))
-                        } else {
+                        }
+                        if symbol == nil || isWide {
                             Text(title(option))
                                 .monospacedDigit()
                                 .lineLimit(1)
@@ -179,6 +184,7 @@ struct CapsulePicker<Value: Hashable, OptionMenu: View>: View {
                     .foregroundStyle(isOn ? .primary : .secondary)
                     .padding(.horizontal, isSmall ? 7 : 10)
                     .frame(width: optionWidth, height: isSmall ? 18 : 24)
+                    .frame(maxWidth: isWide ? .infinity : nil)
                     .background {
                         if isOn {
                             ChosenPill()

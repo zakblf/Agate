@@ -246,7 +246,7 @@ private struct PageView: View {
             }
             if window.pageBase != nil {
                 KeptHost(isShown: !isOutOfBases && !coversPage) {
-                    BasePage()
+                    WindowBasePage()
                         .environment(model)
                         .environment(window)
                 }
@@ -330,7 +330,7 @@ private struct PageView: View {
 }
 
 /// The base the window holds, or the padlock of a locked one.
-private struct BasePage: View {
+private struct WindowBasePage: View {
     @Environment(AppModel.self) private var model
     @Environment(WindowModel.self) private var window
 

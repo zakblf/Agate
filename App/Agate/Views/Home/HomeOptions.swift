@@ -10,11 +10,17 @@ struct HomeOptionsPage: View {
 
     var body: some View {
         OptionsForm {
-            OptionsSection(title: String(localized: "Bases")) {
-                SegmentLine(
-                    label: String(localized: "Bases"), options: [2, 3], selection: model.homePref(\.folderColumns)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Bases")
+                    .font(Theme.bodySemibold)
+                    // Where a group's title starts.
+                    .padding(.leading, 10)
+                CapsulePicker(
+                    [2, 3], selection: model.homePref(\.folderColumns), isWide: true,
+                    symbol: { $0 == 2 ? "square.grid.2x2" : "square.grid.3x3" }
                 ) { $0 == 2 ? String(localized: "Large") : String(localized: "Small") }
             }
+        } content: {
             OptionsSection(title: String(localized: "Recent")) {
                 Toggle("Show on Home", systemImage: "eye", isOn: model.homePref(\.showsRecent))
                 if model.homePrefs.showsRecent { RecentSortLine() }
@@ -30,9 +36,8 @@ struct RecentOptionsPage: View {
     var body: some View {
         let layout = model.homePrefs.recentLayout
         OptionsForm {
-            OptionsSection {
-                LayoutLine(selection: model.homePref(\.recentLayout))
-            }
+            LayoutPicker(selection: model.homePref(\.recentLayout))
+        } content: {
             OptionsSection {
                 RecentSortLine()
                 if layout == .list { RowSizeLine(selection: model.homePref(\.recentRowSize)) }

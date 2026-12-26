@@ -601,10 +601,13 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         content.sizingOptions = .preferredContentSize
         let popover = NSPopover()
         popover.behavior = .transient
+        // Its surface goes into its arrow.
+        popover.hasFullSizeContent = true
         popover.contentViewController = content
         popover.delegate = self
         optionsPopover = popover
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        // Under the button, whose own top is up or down as it is flipped.
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: button.isFlipped ? .maxY : .minY)
         // Nothing to type in takes the focus as the bubble opens, but the
         // icons' search, meant to be typed in at once.
         if windowModel.optionsPath.last != .icon { content.view.window?.makeFirstResponder(nil) }

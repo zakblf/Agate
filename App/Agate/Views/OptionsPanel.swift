@@ -79,6 +79,10 @@ struct OptionsPanel: View {
     @Environment(WindowModel.self) private var window
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static let width: CGFloat = 320
+    /// Around a page's groups.
+    static let margin: CGFloat = 12
+
     var body: some View {
         let path = window.optionsPath
         VStack(spacing: 0) {
@@ -97,6 +101,9 @@ struct OptionsPanel: View {
             .clipped()
         }
         .animation(reduceMotion ? nil : Theme.slide, value: path)
+        // Over covers, the bubble's glass alone lets too much through to
+        // read its lines.
+        .background(Theme.page.opacity(0.8))
         .accentTint()
     }
 }
@@ -106,15 +113,13 @@ private struct OptionsHeader: View {
     let title: String
     let goBack: () -> Void
 
-    static let height: CGFloat = 40
-
     var body: some View {
         Text(title)
             .font(Theme.bodySemibold)
             .lineLimit(1)
             .padding(.horizontal, 44)
             .frame(maxWidth: .infinity)
-            .frame(height: Self.height)
+            .frame(height: 22)
             .overlay(alignment: .leading) {
                 Button("Back", systemImage: "chevron.left", action: goBack)
                     .labelStyle(.iconOnly)
@@ -124,6 +129,7 @@ private struct OptionsHeader: View {
                     .help("Back")
                     .padding(.leading, 18)
             }
+            .padding(.top, 11)
     }
 }
 
