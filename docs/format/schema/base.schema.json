@@ -209,7 +209,7 @@
         },
         "cover": {
           "type": "string",
-          "description": "cards, list: the image field shown on each card or line."
+          "description": "The image field shown on each card, or beside the title in a list and a table."
         },
         "checkbox": {
           "type": "string",
@@ -288,7 +288,7 @@
         },
         "showsImage": {
           "type": "boolean",
-          "description": "list: false for lines without a picture."
+          "description": "list, table: false for lines without a picture."
         }
       }
     },

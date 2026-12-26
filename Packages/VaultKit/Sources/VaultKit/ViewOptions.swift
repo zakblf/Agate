@@ -168,7 +168,7 @@ public enum ViewChoice: Hashable, Sendable {
         }
     }
 
-    public var keyPath: WritableKeyPath<ViewConfig, String?> {
+    private var keyPath: WritableKeyPath<ViewConfig, String?> {
         switch self {
         case .group, .columns: \.groupBy
         case .cover: \.cover
@@ -176,8 +176,17 @@ public enum ViewChoice: Hashable, Sendable {
         }
     }
 
+    /// The field the view uses for it; nil for none.
+    public func field(of view: ViewConfig, in config: BaseConfig?) -> String? {
+        self == .cover ? view.coverField(in: config) : view[keyPath: keyPath]
+    }
+
+    public func set(_ field: String?, of view: inout ViewConfig) {
+        if self == .cover { view.setCover(field) } else { view[keyPath: keyPath] = field }
+    }
+
     /// The name of the field the view uses for it, or what none is called.
     public func value(of view: ViewConfig, in config: BaseConfig?) -> String {
-        view[keyPath: keyPath].map { ViewEngine.field($0, in: config).name } ?? L10n.string("None")
+        field(of: view, in: config).map { ViewEngine.field($0, in: config).name } ?? L10n.string("None")
     }
 }

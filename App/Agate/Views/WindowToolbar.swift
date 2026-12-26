@@ -501,7 +501,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     private func followWebImages() {
         let isShown = withObservationTracking {
             guard WebImagesOffer.shared.isOpen, windowModel.selectedBaseID != nil,
-                  let base = windowModel.pageBase, let view = windowModel.currentView, view.type == .cards, let field = view.cover
+                  let base = windowModel.pageBase, let view = windowModel.currentView, let field = view.coverField(in: base.config)
             else { return false }
             return windowModel.items.prefix(24).contains { item in
                 CoverSource.url(for: item, field: field, base: base, model: model).map { !$0.isFileURL } ?? false

@@ -27,7 +27,7 @@ extension MobileModel {
     /// Whether the view's first covers are web addresses, which this
     /// iPhone shows only once web images are on.
     func hasWebCovers(_ view: ViewConfig, of node: SidebarNode) -> Bool {
-        guard let field = view.type == .cards ? view.cover : view.rowImage(in: config(of: node)) else { return false }
+        guard let field = view.coverField(in: config(of: node)) else { return false }
         return loadedItems(of: node).prefix(24).contains { item in
             CoverSource.url(for: item, field: field, base: node.url, model: self).map { !$0.isFileURL } ?? false
         }

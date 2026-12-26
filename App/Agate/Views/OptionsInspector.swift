@@ -634,25 +634,23 @@ private struct FieldChoiceLine: View {
     let base: SidebarNode
     let view: ViewConfig
     let choice: ViewChoice
-    let title: String
 
     var body: some View {
         let candidates = ViewEngine.allFields(base.config).filter { field in
             field.id != "title" && (choice.types.map { $0.contains(field.type) } ?? true)
         }
-        let current = view[keyPath: choice.keyPath]
+        let current = choice.field(of: view, in: base.config)
         let none = String(localized: "None")
         var choices = [LineChoice(id: "", title: none, isOn: current == nil) { set(nil) }]
         choices += candidates.map { field in
             LineChoice(id: field.id, title: field.name, symbol: field.symbol, isOn: current == field.id) { set(field.id) }
         }
-        return InspectorChoiceLine(symbol: choice.symbol, title: title,
-                                value: current.map { ViewEngine.field($0, in: base.config).name } ?? none, choices: choices)
+        return InspectorChoiceLine(symbol: choice.symbol, title: choice.title,
+                                value: choice.value(of: view, in: base.config), choices: choices)
     }
 
     private func set(_ id: String?) {
-        let keyPath = choice.keyPath
-        ViewChanger(model: model, baseID: base.id, viewID: view.id).apply { $0[keyPath: keyPath] = id }
+        ViewChanger(model: model, baseID: base.id, viewID: view.id).apply { [choice] in choice.set(id, of: &$0) }
     }
 }
 
@@ -752,9 +750,10 @@ private struct LayoutSettings: View {
 
     @ViewBuilder
     private var layoutLines: some View {
+        // The same first line in every layout.
+        FieldChoiceLine(base: base, view: view, choice: .cover)
         switch view.layout {
         case .cards, .board:
-            FieldChoiceLine(base: base, view: view, choice: .cover, title: String(localized: "Card Preview"))
             if view.cover != nil { coverFormat }
             fieldStyle
             cardSize
@@ -763,7 +762,7 @@ private struct LayoutSettings: View {
                 change.apply { $0.showsTotals = $0.showsTotals == true ? nil : true }
             }
         case .list, .checklist:
-            FieldChoiceLine(base: base, view: view, choice: .checkbox, title: ViewChoice.checkbox.title)
+            FieldChoiceLine(base: base, view: view, choice: .checkbox)
             if view.layout == .checklist {
                 InspectorToggleLine(symbol: "eye.slash", title: String(localized: "Hide Checked"), isOn: view.hideChecked == true) {
                     change.apply { $0.hideChecked = $0.hideChecked == true ? nil : true }

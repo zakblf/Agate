@@ -74,19 +74,10 @@ struct TableLayout: View {
     /// sight.
     private var titleColumn: CGFloat { min(182 * scale, 240) }
 
-    /// The field whose picture is beside the title, as in a List; nil when
-    /// the view shows it as a column.
-    private func pictureField(beside fields: [FieldDefinition]) -> String? {
-        guard let field = view.cover ?? config?.fields.first(where: { $0.type == .image })?.id,
-              !fields.contains(where: { $0.id == field })
-        else { return nil }
-        return field
-    }
-
     var body: some View {
         let fields = ShownFields.fields(for: view, config: config)
         let columns = fields.reduce(source == nil ? 0 : Self.baseWidth) { $0 + Self.width(of: $1) } * scale
-        let picture = pictureField(beside: fields)
+        let picture = view.coverField(in: config)
         let width = max(titleColumn + columns, viewport)
         // One scroll view for each way, as a page of the App Store with its
         // rows: the system gives each drag to one of them. In a single one

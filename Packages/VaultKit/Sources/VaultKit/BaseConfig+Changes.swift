@@ -84,9 +84,12 @@ extension BaseConfig {
     /// The view with what its layout needs filled in: the cards' cover.
     public func withLayoutDefaults(_ view: ViewConfig) -> ViewConfig {
         var view = view
-        if view.type == .cards, view.cover == nil { view.cover = fields.first { $0.type == .image }?.id }
+        if view.type == .cards, view.cover == nil, view.showsImage != false { view.cover = firstImageField }
         return view
     }
+
+    /// The cover's field until another is picked.
+    var firstImageField: String? { fields.first { $0.type == .image }?.id }
 
     /// A view in today's layouts, from its layout as stored (`storedType`).
     /// A Kanban is a Cards view grouped by a Select field, in columns: it

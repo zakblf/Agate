@@ -21,7 +21,7 @@ extension MobileModel {
     func homeCoverURL(_ item: BaseItem) -> URL? {
         guard let node = homeBase(of: item) else { return nil }
         let config = self.config(of: node)
-        let field = config?.views.lazy.compactMap { $0.cover ?? $0.rowImage(in: config) }.first
+        let field = config?.views.lazy.compactMap { $0.coverField(in: config) }.first
         return CoverSource.url(for: item, field: field, base: node.url, model: self)
     }
 

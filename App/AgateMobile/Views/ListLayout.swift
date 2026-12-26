@@ -69,7 +69,7 @@ struct ChecklistLayout: View {
 
     private func rows(_ items: [BaseItem]) -> some View {
         // What a group's header says is not repeated under it.
-        let picture = view.rowImage(in: config)
+        let picture = view.coverField(in: config)
         let fields = ShownFields.fields(for: view, config: config).filter { $0.id != picture && $0.id != view.groupBy }
         return ForEach(items) { item in
             row(item, fields: fields, picture: picture)

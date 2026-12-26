@@ -160,18 +160,10 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             object: scrollView.contentView)
     }
 
-    /// The field whose picture is beside the title; nil when the view shows
-    /// it as a column.
-    private var pictureField: String? {
-        guard let field = view.cover ?? base?.config?.fields.first(where: { $0.type == .image })?.id,
-              !columns.contains(where: { $0.id == field })
-        else { return nil }
-        return field
-    }
-
+    /// The note's picture, beside its title.
     func picture(of item: BaseItem) -> URL? {
-        guard let base, let pictureField else { return nil }
-        return CoverSource.url(for: item, field: pictureField, base: base, model: model)
+        guard let base, let field = view.coverField(in: base.config) else { return nil }
+        return CoverSource.url(for: item, field: field, base: base, model: model)
     }
 
     // MARK: Updates

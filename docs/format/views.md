@@ -43,7 +43,7 @@ Older builds wrote `"kanban"` and `"checklist"` as types; Agate reads them as a 
 | `groupBy` | all | A field's id: a board's columns, or sections. |
 | `checkbox` | List | The Checkbox field that makes it a checklist. |
 | `hideChecked` | Checklist | `true` hides checked notes instead of listing them last. |
-| `cover` | Cards, List | The Image field shown at the top of each card, or at the start of a List's lines on iPhone, where its absence means the first Image field. |
+| `cover` | all | The Image field shown at the top of each card, or beside the title in a List and a Table, where its absence means the first Image field (in a Table, unless it is in `show`). |
 | `coverFormat` | Cards | `landscape`, `square`, `portrait`, or `original` (each picture's own shape). |
 | `coverRatio` | Cards | A cover's height for each point of width, 0.3 to 1, when there is no `coverFormat`. |
 | `cardsPerRow` | Cards | Columns of cards, 1 to 10. Default 4. |
@@ -51,7 +51,7 @@ Older builds wrote `"kanban"` and `"checklist"` as types; Agate reads them as a 
 | `showsContent` | Cards | Whether the start of a note's text shows under its title. Default: shown on Cards, hidden on a board made by older builds. |
 | `fieldStyle` | List, Cards | `detailed` (each name over its value), `inline` (a value per line after its symbol) or `compact` (values one after another). Default: `compact` on a List, `detailed` on Cards. |
 | `rowSize` | List | On iPhone, `large` (a picture, then the values over several lines; default) or `compact` (the values on one line that scrolls). |
-| `showsImage` | List | On iPhone, `false` for lines without a picture. |
+| `showsImage` | List, Table | `false` for lines without a picture. |
 | `widths` | Table | Column widths in points, by field id. |
 | `showsTotals` | Table | `true` adds a last row with the sum of Number fields. |
 | `open` | all | `"side"` opens a note beside the view (default), `"full"` over it. |

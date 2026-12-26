@@ -294,19 +294,31 @@ import Testing
         #expect(later.fieldStyle == .detailed)
     }
 
-    @Test func aListTakesItsPictureFromTheFirstImageField() throws {
+    @Test func aViewTakesItsCoverFromTheFirstImageField() throws {
         let config = BaseConfig(fields: [
             FieldDefinition(id: "poster", name: "Poster", type: .url),
             FieldDefinition(id: "photo", name: "Photo", type: .image),
         ])
         var view = ViewConfig(id: "l", name: "List", type: .list)
-        #expect(view.rowImage(in: config) == "photo")
+        #expect(view.coverField(in: config) == "photo")
         view.cover = "poster"
-        #expect(view.rowImage(in: config) == "poster")
+        #expect(view.coverField(in: config) == "poster")
         view.showsImage = false
-        #expect(view.rowImage(in: config) == nil)
-        #expect(ViewConfig(id: "l", name: "List", type: .list).rowImage(in: BaseConfig()) == nil)
-        #expect(ViewConfig(id: "t", name: "Table", type: .table).rowImage(in: config) == nil)
+        #expect(view.coverField(in: config) == nil)
+        #expect(ViewConfig(id: "l", name: "List", type: .list).coverField(in: BaseConfig()) == nil)
+        // A Table as a List, unless the field is one of its columns.
+        var table = ViewConfig(id: "t", name: "Table", type: .table)
+        #expect(table.coverField(in: config) == "photo")
+        table.show = ["photo"]
+        #expect(table.coverField(in: config) == nil)
+        table.setCover("photo")
+        #expect(table.coverField(in: config) == "photo")
+        // None stays none in another layout.
+        table.setCover(nil)
+        #expect(table.coverField(in: config) == nil)
+        table.type = .cards
+        #expect(config.withLayoutDefaults(table).coverField(in: config) == nil)
+        #expect(config.withLayoutDefaults(ViewConfig(id: "c", name: "Cards", type: .cards)).coverField(in: config) == "photo")
         // A size a later build adds reads as the default one.
         let later = try JSONDecoder().decode(
             ViewConfig.self, from: Data(#"{"id":"v","name":"List","type":"list","rowSize":"huge"}"#.utf8))

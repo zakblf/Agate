@@ -13,7 +13,9 @@ public enum ShownFields {
             case .list:
                 ids = ["modified"]
             case .table:
-                ids = own
+                // The cover is beside the title.
+                let cover = view.cover ?? config?.firstImageField
+                ids = own.filter { $0 != cover }
             case .cards:
                 ids = Array(own.filter { $0 != view.cover && $0 != view.groupBy }.prefix(3))
             }

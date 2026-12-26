@@ -21,6 +21,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     static let rowHeight: CGFloat = 34
     static let spacing: CGFloat = 2
     static let boxSize: CGFloat = 18
+    static let pictureSize: CGFloat = 24
 
     /// What the checklist shows.
     struct Content: Equatable {
@@ -78,6 +79,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         let isNewPlace = content.baseID != self.content?.baseID || content.view.id != self.content?.view.id
         let looksChanged = content.fields != self.content?.fields || content.tagColors != self.content?.tagColors
             || content.checkbox != self.content?.checkbox
+            || content.view.coverField(in: content.config) != self.content.flatMap { $0.view.coverField(in: $0.config) }
         self.base = base
         let oldSelection = self.selectedItemID
         self.selectedItemID = selectedItemID
@@ -248,8 +250,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         let isSelected = item.id == selectedItemID
         if isSelected || isHovered {
             (isSelected ? CellDrawing.accentFill : Palette.card).setFill()
-            // A capsule, its ends round.
-            NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+            NSBezierPath(roundedRect: rect, xRadius: Theme.controlRadius, yRadius: Theme.controlRadius).fill()
         }
         let midY = rect.midY
         if checkField != nil {
@@ -260,7 +261,14 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
                 box, size: 15, weight: .light, color: boxColor, x: rect.minX + 12 + (Self.boxSize - boxWidth) / 2, midY: midY)
         }
 
-        let titleStart = rect.minX + Self.titleOffset(hasBox: checkField != nil)
+        var titleStart = rect.minX + Self.titleOffset(hasBox: checkField != nil)
+        if let picture = picture(of: item) {
+            let side = Self.pictureSize
+            // As far from the line's left edge as from its top, or after its box.
+            let x = checkField == nil ? rect.minX + (rect.height - side) / 2 : titleStart
+            CellDrawing.thumbnail(picture, failed: false, in: NSRect(x: x, y: midY - side / 2, width: side, height: side), radius: 6)
+            titleStart = x + side + 9
+        }
         let end = rect.maxX - 16
         let fieldsWidth = max(0, (end - titleStart) * 0.6 - 12)
         let fieldsStart = CardFields.drawList(
@@ -276,6 +284,12 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         if item.isLocked {
             CellDrawing.kindMark(item, color: .secondaryLabelColor, x: shownEnd, midY: midY)
         }
+    }
+
+    /// The note's picture, once it is decoded.
+    private func picture(of item: BaseItem) -> NSImage? {
+        guard let base, let content, let field = content.view.coverField(in: content.config) else { return nil }
+        return CoverSource.url(for: item, field: field, base: base, model: model).flatMap { images.image($0, maxPixel: 200) }
     }
 
     // MARK: Data source

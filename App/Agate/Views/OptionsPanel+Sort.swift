@@ -124,7 +124,7 @@ struct ChoicePage: View {
         let candidates = ViewEngine.allFields(base.config).filter { field in
             field.id != "title" && (choice.types.map { $0.contains(field.type) } ?? true)
         }
-        let current = view[keyPath: choice.keyPath]
+        let current = choice.field(of: view, in: base.config)
         VStack(alignment: .leading, spacing: 0) {
             CheckRow(title: String(localized: "None"), isOn: current == nil) { set(nil) }
             ForEach(candidates) { field in
@@ -134,8 +134,7 @@ struct ChoicePage: View {
     }
 
     private func set(_ id: String?) {
-        let keyPath = choice.keyPath
-        change.apply { $0[keyPath: keyPath] = id }
+        change.apply { [choice] in choice.set(id, of: &$0) }
         window.optionsPath.removeLast()
     }
 }

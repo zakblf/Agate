@@ -91,6 +91,8 @@ struct ViewPage: View {
 
     @ViewBuilder
     private var layoutOptions: some View {
+        // The same first line in every layout.
+        choice(.cover)
         switch view.layout {
         case .cards, .board: cards
         case .table:
@@ -101,42 +103,12 @@ struct ViewPage: View {
             RowSizeLine(selection: Binding(
                 get: { view.rowSize ?? .large },
                 set: { size in change { $0.rowSize = size == .large ? nil : size } }))
-            rowImage
             choice(.checkbox)
             if view.layout == .checklist {
                 Toggle("Hide Checked", systemImage: "eye.slash", isOn: Binding(
                     get: { view.hideChecked == true },
                     set: { isOn in change { $0.hideChecked = isOn ? true : nil } }))
             }
-        }
-    }
-
-    /// The picture a List's lines start with: one of the base's fields, the
-    /// first Image one until another, or None, is picked.
-    private var rowImage: some View {
-        let config = model.config(of: node)
-        let current = view.rowImage(in: config)
-        let title = String(localized: "Image")
-        return MenuLine(
-            title: title, symbol: ViewChoice.cover.symbol,
-            value: current.map { ViewEngine.field($0, in: config).name } ?? String(localized: "None")
-        ) {
-            Picker(title, selection: Binding(
-                get: { current },
-                set: { id in
-                    change { view in
-                        view.showsImage = id == nil ? false : nil
-                        if let id { view.cover = id }
-                    }
-                }
-            )) {
-                Text("None").tag(String?.none)
-                ForEach(candidates(for: .cover, in: config)) { field in
-                    Label(field.name, systemImage: field.type.symbol).tag(String?.some(field.id))
-                }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
         }
     }
 
@@ -149,7 +121,6 @@ struct ViewPage: View {
 
     @ViewBuilder
     private var cards: some View {
-        choice(.cover, title: String(localized: "Card Preview"))
         if view.cover != nil {
             pick(String(localized: "Cover Format"), "aspectratio", CoverFormat.allCases, view.coverFormat ?? .landscape) { format in
                 change { view in
@@ -185,13 +156,13 @@ struct ViewPage: View {
     }
 
     /// The fields one setting of the view can be, the one it is checked.
-    private func choice(_ choice: ViewChoice, title: String? = nil) -> some View {
+    private func choice(_ choice: ViewChoice) -> some View {
         let config = model.config(of: node)
         let candidates = candidates(for: choice, in: config)
-        return MenuLine(title: title ?? choice.title, symbol: choice.symbol, value: choice.value(of: view, in: config)) {
-            Picker(title ?? choice.title, selection: Binding(
-                get: { view[keyPath: choice.keyPath] },
-                set: { id in change { $0[keyPath: choice.keyPath] = id } }
+        return MenuLine(title: choice.title, symbol: choice.symbol, value: choice.value(of: view, in: config)) {
+            Picker(choice.title, selection: Binding(
+                get: { choice.field(of: view, in: config) },
+                set: { id in change { choice.set(id, of: &$0) } }
             )) {
                 Text("None").tag(String?.none)
                 ForEach(candidates) { field in

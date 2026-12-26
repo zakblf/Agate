@@ -176,8 +176,8 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
     public var fieldStyle: FieldStyle?
     /// List only, on iPhone: how much room a note takes; `nil` is large.
     public var rowSize: RowSize?
-    /// List only, on iPhone: `false` for lines without a picture; else
-    /// they show `cover`'s, or the first Image field's (`rowImage`).
+    /// `false` once no cover is wanted; else a List and a Table show
+    /// `cover`'s, or the first Image field's (`coverField`).
     public var showsImage: Bool?
 
     public init(
@@ -215,11 +215,21 @@ public struct ViewConfig: Sendable, Hashable, Codable, Identifiable {
         self.showsImage = showsImage
     }
 
-    /// The field whose picture starts each line of a List: the one picked,
-    /// or the base's first Image field; nil for none.
-    public func rowImage(in config: BaseConfig?) -> String? {
-        guard type == .list, showsImage != false else { return nil }
-        return cover ?? config?.fields.first { $0.type == .image }?.id
+    /// The field whose picture shows with each note, on its card or beside
+    /// its title; nil for none. The one picked, or in a List and a Table
+    /// the base's first Image field, unless the Table has it as a column.
+    public func coverField(in config: BaseConfig?) -> String? {
+        if type == .cards { return cover }
+        guard showsImage != false else { return nil }
+        if let cover { return cover }
+        guard let first = config?.firstImageField else { return nil }
+        return type == .table && show?.contains(first) == true ? nil : first
+    }
+
+    /// Picks the cover's field, or none, which another layout keeps.
+    public mutating func setCover(_ id: String?) {
+        cover = id
+        showsImage = id == nil ? false : nil
     }
 
     /// The fields' style when the view picks none: each name over its
