@@ -4,16 +4,16 @@ import VaultKit
 /// The open base's views on the right of the toolbar, on one Liquid Glass
 /// bar as the tabs: each view is its icon and its name, the open one on a
 /// lighter capsule, so one click changes the view. The others are their
-/// icons alone when the names would take too much of the window, or when
-/// the base's options say so. A right click on
+/// icons alone when the base's options say so. A right click on
 /// a view renames, moves or deletes it; Options › Views lists them all,
 /// and adds one. On Recent it holds the kinds of notes, and on Home the
 /// collections, by their names alone.
 ///
 /// When the toolbar is short of room, the tabs narrow first; then the
 /// views that no longer fit leave the bar from its end for the menu of a
-/// "…" that comes after them, the open one always staying. The collections
-/// do from half the window, so a vault with many leaves the tabs theirs.
+/// "…" that comes after them, the open one always staying. Shown by their
+/// names, they do from half the window, so a base with many leaves the tabs
+/// theirs.
 ///
 /// Changing the view moves one lighter capsule from the old view to the
 /// new on a light spring, the bar and the views following with the same
@@ -36,17 +36,15 @@ final class ViewsToolbarView: NSView {
     private var content = Content()
     private var order: [WindowModel.ViewName] { content.views }
     private var openID: String? { content.open }
-    /// The views the bar asks for the room of: all of them, or on Home the
-    /// collections that fit in their share of the window.
+    /// The views the bar asks for the room of: all of them, or by their
+    /// names those that fit in their share of the window.
     private var kept: [WindowModel.ViewName] = []
     /// Whether every view says its name, not the open one alone.
     private var showsNames = false
     private var resizeObserver: NSObjectProtocol?
     /// The most of the window's width the names take: past it, the tabs
     /// would have too little.
-    private static let namesShare: CGFloat = 0.3
-    /// The most of it the collections take.
-    private static let homeShare: CGFloat = 0.45
+    private static let namesShare: CGFloat = 0.45
 
     /// What the bar holds, on this page of the window.
     private struct Content: Equatable {
@@ -144,9 +142,9 @@ final class ViewsToolbarView: NSView {
         refit()
     }
 
-    /// Names come or leave as the window grows or narrows.
+    /// Views come or leave as the window grows or narrows.
     private func refit() {
-        guard !order.isEmpty, namesFit != showsNames || viewsToKeep() != kept else { return }
+        guard !order.isEmpty, viewsToKeep() != kept else { return }
         updateWidths(animated: false)
         place(animated: false)
         settle()
@@ -170,7 +168,7 @@ final class ViewsToolbarView: NSView {
     }
 
     private func show(_ state: Content, animated wanted: Bool) {
-        guard state != content || namesFit != showsNames else { return }
+        guard state != content || windowModel.showsViewNames != showsNames else { return }
         let animated = wanted && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         content = state
         setAccessibilityLabel(state.isHome ? String(localized: "Collections") : String(localized: "Views"))
@@ -225,22 +223,13 @@ final class ViewsToolbarView: NSView {
 
     private func viewsToKeep() -> [WindowModel.ViewName] {
         if content.isMenu { return order.filter { $0.id == openID } }
-        guard content.isHome, let window else { return order }
-        return fitting(window.frame.width * Self.homeShare - TabsToolbarView.inset * 2)
-    }
-
-    /// Whether every view can say its name. A collection has nothing else.
-    private var namesFit: Bool {
-        if content.isHome { return true }
-        guard windowModel.showsViewNames, let window else { return false }
-        let views = order.map { segments[$0.id]?.openWidth ?? Self.iconWidth }.reduce(0, +)
-        let full = TabsToolbarView.inset * 2 + views + CGFloat(max(order.count - 1, 0)) * Self.gap
-        return full <= window.frame.width * Self.namesShare
+        guard showsNames, let window else { return order }
+        return fitting(window.frame.width * Self.namesShare - TabsToolbarView.inset * 2)
     }
 
     /// The bar's width with every view, and with the open one alone.
     private func updateWidths(animated: Bool) {
-        showsNames = namesFit
+        showsNames = windowModel.showsViewNames
         kept = viewsToKeep()
         let inset = TabsToolbarView.inset
         let full = inset * 2 + width(of: kept)

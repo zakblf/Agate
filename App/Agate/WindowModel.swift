@@ -260,7 +260,7 @@ final class WindowModel: Identifiable {
     /// The bases Home shows, picked there too.
     var homeFilter = HomeFilter.all
 
-    /// Whether the views bar says every view's name, if there is room: as
+    /// Whether the views bar says every view's name: as
     /// the base's options say, always on Recent and on Home.
     var showsViewNames: Bool {
         guard selectedBaseID != nil else { return true }
