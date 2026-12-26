@@ -143,7 +143,7 @@ struct TableLayout: View {
         .frame(width: 140)
         .padding(6)
         .glassEffect(.regular, in: .capsule)
-        .padding(.bottom, 8)
+        .padding(.bottom, 76)
     }
 
     /// The line after the titles: always there in a frame, else only once
