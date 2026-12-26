@@ -163,7 +163,7 @@ struct ViewPage: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
-            if candidates.isEmpty, choice == .columns {
+            if choice.fields(in: config).isEmpty, choice == .columns {
                 // Columns are the options of a Select field.
                 Button("Add a Select Field…", systemImage: "plus") { model.options.push(.baseFields) }
             }
