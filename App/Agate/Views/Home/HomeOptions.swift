@@ -15,15 +15,15 @@ struct HomeOptionsPage: View {
                     .font(Theme.bodySemibold)
                     // Where a group's title starts.
                     .padding(.leading, 10)
-                CapsulePicker(
-                    [2, 3], selection: model.homePref(\.folderColumns), isWide: true,
+                SegmentPicker(
+                    options: [2, 3], selection: model.homePref(\.folderColumns), isWide: true,
                     symbol: { $0 == 2 ? "square.grid.2x2" : "square.grid.3x3" }
                 ) { $0 == 2 ? String(localized: "Large") : String(localized: "Small") }
             }
         } content: {
             if !model.favoriteBases.isEmpty || !model.categoryNames.isEmpty {
                 OptionsSection {
-                    PickLine(
+                    SegmentLine(
                         title: String(localized: "Show Collections As"), symbol: "rectangle.split.3x1",
                         values: HomePrefs.collectionTabsStyles, selection: model.homePref(\.collectionTabs)) { $0.title }
                 }
@@ -65,7 +65,7 @@ private struct RecentSortLine: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        PickLine(
+        SegmentLine(
             title: String(localized: "Sort By"), symbol: "arrow.up.arrow.down", values: HomePrefs.Sort.allCases,
             selection: model.homePref(\.sort)) { $0.title }
     }

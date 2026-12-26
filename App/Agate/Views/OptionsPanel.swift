@@ -30,6 +30,8 @@ enum OptionsPage: Hashable {
     /// One template of the base, by id.
     case templateEditor(String)
     case icon
+    /// What a line can be, when its choices do not fit on it.
+    case choice(OptionsChoice)
 
     /// The page's name, at its top.
     @MainActor
@@ -44,6 +46,7 @@ enum OptionsPage: Hashable {
         case .sort: return String(localized: "Sort")
         case .viewIcon, .icon: return String(localized: "Icon")
         case .baseFields: return String(localized: "Fields")
+        case .choice(let choice): return choice.title
         case .baseField(let id): return base?.config?.field(id)?.name ?? String(localized: "Field")
         case .template: return String(localized: "Note Templates")
         case .templateEditor(let id):
@@ -348,6 +351,7 @@ private struct OptionsPageContent: View {
                 PageGone()
             }
         case .icon: BaseIconPicker(baseID: base.id)
+        case .choice(let choice): ChoicePage(choice: choice, base: base, view: view)
         }
     }
 }

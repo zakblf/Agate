@@ -23,24 +23,24 @@ struct BasePage: View {
                     PageLine(String(localized: "Views"), symbol: "square.stack", value: count(max(config?.views.count ?? 0, 1)), page: .views)
                     // An iPhone can show them in a menu too; here, that is
                     // their icons.
-                    PickLine(
+                    SegmentLine(
                         title: String(localized: "Show Views As"), symbol: "rectangle.split.3x1", values: [ViewTabsStyle.names, .icons],
                         selection: Binding(
                             get: { (config?.viewTabs ?? .names) == .names ? .names : .icons },
                             set: { style in model.updateConfig(of: base) { $0.viewTabs = style == .names ? nil : style } })) { $0.title }
                     PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
                     if let pictures = config?.shownPictures, !pictures.isEmpty {
-                        PickLine(
+                        SegmentLine(
                             title: String(localized: "Note Banner"), symbol: "photo", values: BannerStyle.allCases,
                             selection: Binding(
                                 get: { config?.bannerStyle ?? .whole },
-                                set: { style in model.updateConfig(of: base) { $0.bannerStyle = style } })) { $0.title }
-                        if pictures.count > 1, config?.bannerField != nil {
-                            FieldPickLine(
-                                title: String(localized: "Banner Image"), symbol: "photo.stack", allowsNone: false, fields: pictures,
-                                selection: Binding(
-                                    get: { config?.bannerField },
-                                    set: { id in model.updateConfig(of: base) { $0.banner = id } }))
+                                set: { style in model.updateConfig(of: base) { $0.bannerStyle = style } }),
+                            picture: { $0.symbol }
+                        ) { $0.title }
+                        if pictures.count > 1, let field = config?.bannerField {
+                            PageLine(
+                                String(localized: "Banner Image"), symbol: "photo.stack",
+                                value: pictures.first { $0.id == field }?.name, page: .choice(.bannerImage))
                         }
                     }
                     PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .template)
@@ -52,7 +52,9 @@ struct BasePage: View {
                         close { model.sheet = .name(.renameFolder(base)) }
                     }
                     PageLine(title: String(localized: "Icon"), page: .icon) { BaseIcon(base: base, size: 14) }
-                    collection
+                    PageLine(
+                        String(localized: "Collection"), symbol: "rectangle.stack",
+                        value: model.category(of: base) ?? String(localized: "None"), page: .choice(.collection))
                     lock
                     ActionLine(String(localized: "Show in Finder"), symbol: "folder") {
                         close { model.revealInFinder(base.url) }
@@ -79,38 +81,6 @@ struct BasePage: View {
         ) {
             close { if isLocked { model.removeLock(base) } else { model.lock(base) } }
         }
-    }
-
-    /// The base's collection in the sidebar, none, or a new one named.
-    private var collection: some View {
-        let category = model.category(of: base)
-        return ValueLine(
-            title: String(localized: "Collection"), symbol: "rectangle.stack", value: category ?? String(localized: "None")
-        ) {
-            Picker("Collection", selection: Binding(get: { CollectionChoice.of(category) }, set: { choice in
-                switch choice {
-                case .none: put(nil)
-                case .named(let name): put(name)
-                case .new: close { model.sheet = .name(.newCategory) }
-                }
-            })) {
-                Text("None").tag(CollectionChoice.none)
-                ForEach(model.categoryNames, id: \.self) { Text($0).tag(CollectionChoice.named($0)) }
-                Divider()
-                Text("New Collection…").tag(CollectionChoice.new)
-            }
-        }
-    }
-
-    private enum CollectionChoice: Hashable {
-        case none, new
-        case named(String)
-
-        static func of(_ category: String?) -> CollectionChoice { category.map(CollectionChoice.named) ?? .none }
-    }
-
-    private func put(_ category: String?) {
-        if let base = model.base(id: base.id) { model.move(base, to: category, before: nil) }
     }
 
     /// The bubble goes before what acts on the window.

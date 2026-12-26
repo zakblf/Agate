@@ -35,6 +35,14 @@ enum BannerStyle: CaseIterable {
     /// The picture stays among the properties.
     case none
 
+    var symbol: String {
+        switch self {
+        case .whole: "rectangle.center.inset.filled"
+        case .fills: "rectangle.fill"
+        case .none: "nosign"
+        }
+    }
+
     var title: String {
         switch self {
         case .whole: String(localized: "Whole Image")

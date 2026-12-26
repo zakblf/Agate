@@ -1,8 +1,8 @@
 import SwiftUI
 import VaultKit
 
-/// The view's sort, one rule a line: its field and its order, each in its
-/// menu.
+/// The view's sort, one rule a line: its field, which opens a page to pick
+/// another, and its order.
 struct SortPage: View {
     @Environment(AppModel.self) private var model
     let base: SidebarNode
@@ -15,8 +15,7 @@ struct SortPage: View {
         OptionsForm {
             OptionsSection(hint: rules.isEmpty ? String(localized: "Notes show the most recently changed first.") : nil) {
                 ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
-                    // A field another rule sorts on is not offered again.
-                    line(rule, at: index, fields: fields.filter { $0.id == rule.field || unused.contains($0) })
+                    line(rule, at: index)
                 }
                 if let field = unused.first {
                     ActionLine(rules.isEmpty ? String(localized: "Sort By") : String(localized: "Then Sort By"), symbol: "plus") {
@@ -32,19 +31,15 @@ struct SortPage: View {
         }
     }
 
-    private func line(_ rule: SortRule, at index: Int, fields: [FieldDefinition]) -> some View {
-        HStack(spacing: 6) {
-            ValueMenu(value: fields.first { $0.id == rule.field }?.name ?? rule.field) {
-                Picker("Field", selection: Binding(get: { rule.field }, set: { id in edit(index) { $0.field = id } })) {
-                    ForEach(fields) { Label($0.name, systemImage: $0.symbol).tag($0.id) }
-                }
-            }
-            Spacer(minLength: 0)
-            ValueMenu(value: rule.dir.label) {
-                Picker("Order", selection: Binding(get: { rule.dir }, set: { dir in edit(index) { $0.dir = dir } })) {
-                    ForEach([SortRule.Direction.asc, .desc], id: \.self) { Text($0.label) }
-                }
-            }
+    private func line(_ rule: SortRule, at index: Int) -> some View {
+        let field = ViewEngine.field(rule.field, in: base.config)
+        return HStack(spacing: 8) {
+            PageLine(field.name, symbol: field.symbol, page: .choice(.sortField(index)))
+            SegmentPicker(
+                options: [SortRule.Direction.asc, .desc],
+                selection: Binding(get: { rule.dir }, set: { dir in edit(index) { $0.dir = dir } }),
+                symbol: { $0.symbol }
+            ) { $0.label }
             Button("Remove This Sort", systemImage: "minus.circle") {
                 change { view in
                     guard var sort = view.sort, index < sort.count else { return }

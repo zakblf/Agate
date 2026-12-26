@@ -25,21 +25,7 @@ struct ViewsPage: View {
                 }
             }
             OptionsSection {
-                Menu {
-                    ForEach(ViewType.layouts, id: \.self) { type in
-                        Button(type.defaultName, systemImage: type.symbol) {
-                            model.addView(type)
-                            window.optionsPath.append(.view)
-                        }
-                    }
-                } label: {
-                    Label("New View", systemImage: "plus")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(.rect)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
+                PageLine(String(localized: "New View"), symbol: "plus", page: .choice(.newView))
             }
         }
     }
@@ -73,9 +59,10 @@ struct ViewPage: View {
             }
             OptionsSection {
                 layoutOptions
-                PickLine(
-                    title: String(localized: "Open Notes"), symbol: "rectangle.righthalf.inset.filled", values: [false, true],
-                    selection: Binding(get: { view.open == .full }, set: { full in change { $0.open = full ? .full : nil } })
+                SegmentLine(
+                    title: String(localized: "Open Notes"), symbol: "macwindow", values: [false, true],
+                    selection: Binding(get: { view.open == .full }, set: { full in change { $0.open = full ? .full : nil } }),
+                    picture: { $0 ? "rectangle.inset.filled" : "rectangle.righthalf.inset.filled" }
                 ) { $0 ? String(localized: "Full Page") : String(localized: "Beside the View") }
             }
             OptionsSection {
@@ -135,31 +122,39 @@ struct ViewPage: View {
     @ViewBuilder
     private var cards: some View {
         if view.cover != nil {
-            pick(String(localized: "Cover Format"), "aspectratio", CoverFormat.allCases, view.coverFormat ?? .landscape) { format in
-                change { view in
-                    view.coverFormat = format
-                    view.coverRatio = nil
-                    view.coverSize = nil
-                }
-            } name: { format in
+            SegmentLine(
+                title: String(localized: "Cover Format"), symbol: "aspectratio", values: CoverFormat.allCases,
+                selection: Binding(get: { view.coverFormat ?? .landscape }, set: { format in
+                    change { view in
+                        view.coverFormat = format
+                        view.coverRatio = nil
+                        view.coverSize = nil
+                    }
+                }), picture: { $0.symbol }
+            ) { format in
                 format == .original ? format.title : "\(format.title) \(format.ratioLabel)"
             }
         }
         if view.isBoard { boardCardSize } else { columns }
-        pick(String(localized: "Field Style"), "list.bullet.rectangle", FieldStyle.allCases, view.shownFieldStyle) { style in
-            change { $0.fieldStyle = style == $0.defaultFieldStyle ? nil : style }
-        } name: { $0.title }
+        SegmentLine(
+            title: String(localized: "Field Style"), symbol: "list.bullet.rectangle", values: FieldStyle.allCases,
+            selection: Binding(get: { view.shownFieldStyle }, set: { style in
+                change { $0.fieldStyle = style == $0.defaultFieldStyle ? nil : style }
+            }), picture: { $0.symbol }
+        ) { $0.title }
     }
 
     /// How many cards fill the view's width. A pick replaces the card
     /// size of earlier builds, which stood for a number of columns.
     private var columns: some View {
-        pick(String(localized: "Columns"), "square.grid.3x2", Array(ViewConfig.columnCounts), view.columnCount) { count in
-            change { view in
-                view.cardsPerRow = count == ViewConfig.defaultColumnCount ? nil : count
-                view.cardWidth = nil
-            }
-        } name: { "\($0)" }
+        StepLine(
+            title: String(localized: "Columns"), symbol: "square.grid.3x2", range: ViewConfig.columnCounts,
+            selection: Binding(get: { view.columnCount }, set: { count in
+                change { view in
+                    view.cardsPerRow = count == ViewConfig.defaultColumnCount ? nil : count
+                    view.cardWidth = nil
+                }
+            }))
     }
 
     /// How wide a board's cards are, from the narrowest to the widest.
@@ -182,21 +177,9 @@ struct ViewPage: View {
         }
     }
 
-    private func pick<Value: Hashable>(
-        _ title: String, _ symbol: String, _ values: [Value], _ current: Value,
-        set: @escaping (Value) -> Void, name: @escaping (Value) -> String
-    ) -> some View {
-        PickLine(title: title, symbol: symbol, values: values, selection: Binding(get: { current }, set: set), name: name)
-    }
-
-    /// The fields one setting of the view can be, the one it is checked.
+    /// The field one setting of the view uses, picked on its own page.
     private func choice(_ choice: ViewChoice) -> some View {
-        let fields = ViewEngine.allFields(base.config).filter { field in
-            field.id != "title" && (choice.types.map { $0.contains(field.type) } ?? true)
-        }
-        return FieldPickLine(title: choice.title, symbol: choice.symbol, fields: fields, selection: Binding(
-            get: { choice.field(of: view, in: base.config) },
-            set: { id in change { choice.set(id, of: &$0) } }))
+        PageLine(choice.title, symbol: choice.symbol, value: choice.value(of: view, in: base.config), page: .choice(.viewField(choice)))
     }
 }
 

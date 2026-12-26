@@ -3,7 +3,8 @@ import SwiftUI
 import VaultKit
 
 // The lines of the pages of Options, as the iPhone's: a system form, its
-// groups of lines and macOS's own switches and menus.
+// groups of lines and macOS's own switches and segments. A line's few
+// choices are side by side on it, more of them on a page of their own.
 
 extension EnvironmentValues {
     /// The height a page of Options has at most, the room under its button.
@@ -36,7 +37,7 @@ struct OptionsForm<Top: View, Content: View>: View {
                     .formStyle(.grouped)
                     .labelStyle(OptionsLabelStyle())
                     .toggleStyle(OptionsSwitchStyle())
-                    // What a menu says is as gray as what a page says.
+                    // A small button at the end of a line is gray.
                     .tint(Theme.secondaryText)
                     // The bubble's own surface shows behind the groups.
                     .scrollContentBackground(.hidden)
@@ -128,7 +129,7 @@ struct LayoutPicker: View {
     @Binding var selection: ViewType
 
     var body: some View {
-        CapsulePicker(ViewType.layouts, selection: $selection, isWide: true, symbol: { $0.symbol }) { $0.defaultName }
+        SegmentPicker(options: ViewType.layouts, selection: $selection, isWide: true, symbol: { $0.symbol }) { $0.defaultName }
     }
 }
 
@@ -137,7 +138,7 @@ struct RowSizeLine: View {
     @Binding var selection: RowSize
 
     var body: some View {
-        PickLine(
+        SegmentLine(
             title: String(localized: "Row Size"), symbol: "rectangle.grid.1x2", values: RowSize.allCases,
             selection: $selection
         ) { $0 == .large ? String(localized: "Large") : String(localized: "Compact") }
@@ -217,130 +218,103 @@ struct ActionLine: View {
     }
 }
 
-/// A value in gray that opens the system's menu under it.
-struct ValueMenu<Items: View>: View {
-    let value: String
-    @ViewBuilder let items: Items
-    @State private var place = MenuPlace()
+/// The system's segmented control: each option by its name, by its symbol,
+/// or, as wide as the page, by both.
+struct SegmentPicker<Value: Hashable>: NSViewRepresentable {
+    let options: [Value]
+    @Binding var selection: Value
+    var isWide = false
+    var symbol: ((Value) -> String)?
+    let title: (Value) -> String
 
-    var body: some View {
-        Button { place.open(items) } label: {
-            MenuValue(value: value, place: place)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl()
+        control.trackingMode = .selectOne
+        control.borderShape = .capsule
+        control.controlSize = isWide ? .large : .regular
+        control.segmentDistribution = isWide ? .fillEqually : .fit
+        control.target = context.coordinator
+        control.action = #selector(Coordinator.changed)
+        return control
     }
-}
 
-/// A line that opens a menu under its value, wherever it is clicked.
-struct ValueLine<Items: View>: View {
-    let title: String
-    let symbol: String
-    let value: String
-    @ViewBuilder let items: Items
-    @State private var place = MenuPlace()
-
-    var body: some View {
-        Button { place.open(items) } label: {
-            LabeledContent {
-                MenuValue(value: value, place: place)
-            } label: {
-                Label(title, systemImage: symbol)
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.picker = self
+        if control.segmentCount != options.count { control.segmentCount = options.count }
+        for (index, option) in options.enumerated() {
+            let name = title(option)
+            // Set again, even to the same, the control would be laid out anew.
+            if let symbol {
+                if control.image(forSegment: index)?.accessibilityDescription != name {
+                    control.setImage(NSImage(systemSymbolName: symbol(option), accessibilityDescription: name), forSegment: index)
+                }
+                if !isWide, control.toolTip(forSegment: index) != name { control.setToolTip(name, forSegment: index) }
             }
-            .contentShape(.rect)
+            let label = symbol == nil || isWide ? name : ""
+            if control.label(forSegment: index) != label { control.setLabel(label, forSegment: index) }
         }
-        .buttonStyle(.plain)
+        let chosen = options.firstIndex(of: selection) ?? -1
+        if control.selectedSegment != chosen { control.selectedSegment = chosen }
     }
-}
 
-/// What a menu is set to, and two small arrows as light as the chevron of
-/// a line that opens a page, without the gray disc a form's pop-up button
-/// draws around its own.
-private struct MenuValue: View {
-    let value: String
-    let place: MenuPlace
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        let ideal = nsView.intrinsicContentSize
+        return CGSize(width: isWide ? proposal.width ?? ideal.width : ideal.width, height: ideal.height)
+    }
 
-    var body: some View {
-        HStack(spacing: 5) {
-            Text(value)
-                .foregroundStyle(Theme.secondaryText)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(Theme.glyph)
-                .imageScale(.small)
-                .foregroundStyle(Theme.tertiaryText)
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var picker: SegmentPicker
+
+        init(_ picker: SegmentPicker) { self.picker = picker }
+
+        @objc func changed(_ control: NSSegmentedControl) {
+            guard picker.options.indices.contains(control.selectedSegment) else { return }
+            picker.selection = picker.options[control.selectedSegment]
         }
-        .background(MenuPlaceView(place: place))
     }
 }
 
-/// Where a button's menu opens: its items are SwiftUI's or entries, the
-/// menu AppKit's, so all of the button answers a click.
-@MainActor
-final class MenuPlace {
-    weak var view: NSView?
-
-    func open(_ items: some View) {
-        open(NSHostingMenu(rootView: items.pickerStyle(.inline).labelsHidden()))
-    }
-
-    func open(_ entries: [MenuEntry]) { open(MenuBuilder.menu(entries)) }
-
-    private func open(_ menu: NSMenu) {
-        guard let view else { return }
-        menu.popUp(positioning: nil, at: NSPoint(x: -8, y: -5), in: view)
-    }
-}
-
-struct MenuPlaceView: NSViewRepresentable {
-    let place: MenuPlace
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        place.view = view
-        return view
-    }
-
-    func updateNSView(_ view: NSView, context: Context) { place.view = view }
-}
-
-/// A line whose choices are in a menu, the one made on the right.
-struct PickLine<Value: Hashable>: View {
+/// A line whose few choices are all on it, side by side, by their names or,
+/// when these are too long, by their symbols.
+struct SegmentLine<Value: Hashable>: View {
     let title: String
     let symbol: String
     let values: [Value]
     @Binding var selection: Value
+    var picture: ((Value) -> String)?
     let name: (Value) -> String
 
     var body: some View {
-        ValueLine(title: title, symbol: symbol, value: name(selection)) {
-            Picker(title, selection: $selection) {
-                ForEach(values, id: \.self) { Text(name($0)) }
-            }
+        LabeledContent {
+            SegmentPicker(options: values, selection: $selection, symbol: picture, title: name)
+                .accessibilityLabel(title)
+        } label: {
+            Label(title, systemImage: symbol)
         }
     }
 }
 
-/// A line whose choice is one of the base's fields, or none.
-struct FieldPickLine: View {
+/// A line whose choice is a number, one more or one less at a click.
+struct StepLine: View {
     let title: String
     let symbol: String
-    /// Whether the line can be set to no field at all.
-    var allowsNone = true
-    let fields: [FieldDefinition]
-    @Binding var selection: String?
+    let range: ClosedRange<Int>
+    @Binding var selection: Int
 
     var body: some View {
-        ValueLine(
-            title: title, symbol: symbol, value: fields.first { $0.id == selection }?.name ?? String(localized: "None")
-        ) {
-            Picker(title, selection: $selection) {
-                if allowsNone { Text("None").tag(String?.none) }
-                ForEach(fields) { field in
-                    Label(field.name, systemImage: field.symbol).tag(String?.some(field.id))
-                }
+        LabeledContent {
+            HStack(spacing: 8) {
+                Text("\(selection)")
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.secondaryText)
+                Stepper(title, value: $selection, in: range)
+                    .labelsHidden()
             }
+        } label: {
+            Label(title, systemImage: symbol)
         }
     }
 }

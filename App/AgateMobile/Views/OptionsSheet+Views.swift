@@ -112,13 +112,6 @@ struct ViewPage: View {
         }
     }
 
-    /// The fields one setting of the view can be.
-    private func candidates(for choice: ViewChoice, in config: BaseConfig?) -> [FieldDefinition] {
-        ViewEngine.allFields(config).filter { field in
-            field.id != "title" && (choice.types.map { $0.contains(field.type) } ?? true)
-        }
-    }
-
     @ViewBuilder
     private var cards: some View {
         if view.cover != nil {
@@ -158,14 +151,13 @@ struct ViewPage: View {
     /// The fields one setting of the view can be, the one it is checked.
     private func choice(_ choice: ViewChoice) -> some View {
         let config = model.config(of: node)
-        let candidates = candidates(for: choice, in: config)
         return MenuLine(title: choice.title, symbol: choice.symbol, value: choice.value(of: view, in: config)) {
             Picker(choice.title, selection: Binding(
                 get: { choice.field(of: view, in: config) },
                 set: { id in change { choice.set(id, of: &$0) } }
             )) {
                 Text("None").tag(String?.none)
-                ForEach(candidates) { field in
+                ForEach(choice.fields(in: config)) { field in
                     Label(field.name, systemImage: field.type.symbol).tag(String?.some(field.id))
                 }
             }

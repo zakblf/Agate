@@ -168,6 +168,13 @@ public enum ViewChoice: Hashable, Sendable {
         }
     }
 
+    /// The fields it can be.
+    public func fields(in config: BaseConfig?) -> [FieldDefinition] {
+        ViewEngine.allFields(config).filter { field in
+            field.id != "title" && (types.map { $0.contains(field.type) } ?? true)
+        }
+    }
+
     private var keyPath: WritableKeyPath<ViewConfig, String?> {
         switch self {
         case .group, .columns: \.groupBy

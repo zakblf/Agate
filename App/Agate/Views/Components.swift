@@ -378,3 +378,27 @@ struct ArrowButton: View {
         .accessibilityLabel(title)
     }
 }
+
+/// Where a button's menu opens, AppKit's, so all of the button answers a
+/// click.
+@MainActor
+final class MenuPlace {
+    weak var view: NSView?
+
+    func open(_ entries: [MenuEntry]) {
+        guard let view else { return }
+        MenuBuilder.menu(entries).popUp(positioning: nil, at: NSPoint(x: -8, y: -5), in: view)
+    }
+}
+
+struct MenuPlaceView: NSViewRepresentable {
+    let place: MenuPlace
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        place.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { place.view = view }
+}

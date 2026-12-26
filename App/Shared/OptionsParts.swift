@@ -85,6 +85,15 @@ extension CoverFormat {
 }
 
 extension FieldStyle {
+    /// The style drawn small, where its name has no room.
+    var symbol: String {
+        switch self {
+        case .detailed: "list.dash.header.rectangle"
+        case .inline: "list.bullet"
+        case .compact: "text.justify"
+        }
+    }
+
     /// What the style looks like, under its name in the menu.
     var example: String {
         switch self {
@@ -96,6 +105,8 @@ extension FieldStyle {
 }
 
 extension SortRule.Direction {
+    var symbol: String { self == .asc ? "arrow.up" : "arrow.down" }
+
     var label: String {
         switch self {
         case .asc: String(localized: "Ascending")
