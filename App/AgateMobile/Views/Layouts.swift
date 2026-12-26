@@ -128,12 +128,12 @@ struct TableLayout: View {
             title()
                 .frame(width: width, alignment: .leading)
                 .overlay(alignment: .trailing) {
-                    Rectangle().fill(Theme.border).frame(width: Theme.hairline)
+                    Rectangle().fill(Theme.border).frame(width: Theme.lineWidth)
                 }
             HStack(spacing: 0) {
                 cells()
             }
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.hairline) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.lineWidth) }
         }
     }
 
@@ -151,7 +151,7 @@ struct TableLayout: View {
         }
         .padding(.horizontal, 12)
         .frame(width: width, height: rowHeight, alignment: .leading)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.hairline) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.lineWidth) }
         .contentShape(.rect)
         .onTapGesture { router.open(.note(item.id)) }
         .contextMenu { ItemActionButtons(item: item) }
@@ -173,7 +173,7 @@ struct TableLayout: View {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(width: width, height: headerHeight, alignment: .leading)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.hairline) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: Theme.lineWidth) }
     }
 
     @ViewBuilder
@@ -412,7 +412,7 @@ struct ItemCard: View {
         .frame(maxHeight: isUniform ? .infinity : nil, alignment: .top)
         .background(Theme.page)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(Theme.cardLine) }
+        .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.lineWidth) }
         .contentShape(shape)
     }
 }

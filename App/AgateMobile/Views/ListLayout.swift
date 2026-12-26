@@ -77,7 +77,7 @@ struct ChecklistLayout: View {
             row(item, fields: fields, picture: picture)
                 .overlay(alignment: .bottom) {
                     if size == .large, item.id != items.last?.id {
-                        Rectangle().fill(Theme.border).frame(height: Theme.hairline)
+                        Rectangle().fill(Theme.border).frame(height: Theme.lineWidth)
                     }
                 }
                 .listRowBackground(Color.clear)

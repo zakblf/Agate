@@ -203,7 +203,7 @@ private struct TabCard: View {
                     }
                 }
                 .clipShape(shape)
-                .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.hairline) }
+                .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.lineWidth) }
                 .opacity(isAway ? 0 : 1)
                 .overlay {
                     if isActive, isChosen == nil {
@@ -360,7 +360,7 @@ struct FlyingPage: View {
             PageCrop(page: flight.page, size: rect.size, top: flight.isInCard ? PageCrop.statusBar : 0)
                 .clipShape(shape)
                 // Its edge shows over a page of the same color, as its card's.
-                .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.hairline) }
+                .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.lineWidth) }
                 .position(x: rect.midX, y: rect.midY)
         }
         .ignoresSafeArea()

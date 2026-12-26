@@ -123,14 +123,14 @@ struct PropertyRows: View {
                         .padding(.vertical, isStacked ? 8 : 0)
                         .frame(minHeight: rowHeight)
                         if !isFlat, field.id != rows.last?.id || !empty.isEmpty || hasFooter {
-                            Rectangle().fill(Theme.border).frame(height: Theme.hairline)
+                            Rectangle().fill(Theme.border).frame(height: Theme.lineWidth)
                                 .padding(.leading, 12)
                         }
                     }
                     if !empty.isEmpty {
                         emptyButtons(empty)
                         if !isFlat, hasFooter {
-                            Rectangle().fill(Theme.border).frame(height: Theme.hairline)
+                            Rectangle().fill(Theme.border).frame(height: Theme.lineWidth)
                                 .padding(.leading, 12)
                         }
                     }

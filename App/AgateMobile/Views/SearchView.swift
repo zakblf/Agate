@@ -257,7 +257,7 @@ private struct SearchThumbnail: View {
             // A page of a PDF is as white as this one.
             .overlay {
                 RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .strokeBorder(Theme.border, lineWidth: 1)
+                    .strokeBorder(Theme.border, lineWidth: Theme.lineWidth)
             }
             Text(item.title)
                 .font(.caption)

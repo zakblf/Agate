@@ -77,12 +77,13 @@ enum Theme {
         return Color(uiColor: color)
     }
     @MainActor private static var chosenColors: [AccentChoice?: UIColor] = [:]
-    /// Lines between rows and columns, `hairline` thick.
-    static let border = Color.primary.opacity(0.08)
-    /// The thin line around a note's card (`ItemCard`), a point thick.
-    static let cardLine = Color(uiColor: UIColor { traits in
+    /// Every thin line, `lineWidth` thick: around a note's card and a
+    /// picture, between the rows of a List, the cells of a Table and of a
+    /// table in a note, a note's properties, around a value's pill.
+    static let border = Color(uiColor: borderColor)
+    static let borderColor = UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.20) : UIColor(white: 0, alpha: 0.13)
-    })
+    }
     /// Behind ==highlighted== text in a note: a soft honey, as a marker
     /// pen, `#FFCC73`, as on the Mac.
     static let highlight = UIColor { traits in
@@ -116,7 +117,7 @@ enum Theme {
     /// Groups of rows: the bases.
     static let groupRadius: CGFloat = 20
     static let margin: CGFloat = 16
-    static let hairline: CGFloat = 0.5
+    static let lineWidth: CGFloat = 1
     /// Small pills: the sync line, a note's empty properties.
     static let pillHeight: CGFloat = 28
     /// The round buttons of a page's header, the view tabs, fields.

@@ -215,7 +215,7 @@ private struct ValuePill: View {
         .lineLimit(1)
         .padding(.horizontal, 8)
         .frame(minHeight: 22)
-        .overlay { Capsule().strokeBorder(Theme.border, lineWidth: 1) }
+        .overlay { Capsule().strokeBorder(Theme.border, lineWidth: Theme.lineWidth) }
     }
 }
 
@@ -233,7 +233,7 @@ private struct RowPicture: View {
             CoverImage(url: url, maxPixel: Self.maxPixel)
                 .frame(width: size.width, height: size.height)
                 .clipShape(shape)
-                .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.hairline) }
+                .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.lineWidth) }
                 .accessibilityHidden(true)
                 .task {
                     let image = await CoverCache.shared.load(url, maxPixel: Self.maxPixel)

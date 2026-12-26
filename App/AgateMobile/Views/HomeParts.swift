@@ -294,7 +294,7 @@ private struct HomeWallCard: View {
             .overlay {
                 if image != nil {
                     RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                        .strokeBorder(Theme.border, lineWidth: Theme.hairline)
+                        .strokeBorder(Theme.border, lineWidth: Theme.lineWidth)
                 }
             }
             .contentShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))

@@ -78,6 +78,8 @@ enum MarkdownStyler {
         PageTint.drawn.accent.onAccentColor(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
     }
     static let separatorColor = NSColor.separatorColor
+    /// Between the cells of a table.
+    static let lineWidth: CGFloat = 0.5
     static let codeBackground = NSColor.quaternarySystemFill
     static let highlightColor = Theme.highlight
 
@@ -110,7 +112,9 @@ enum MarkdownStyler {
     static let onAccentColor = UIColor { traits in
         PageTint.drawn.accent.onAccentColor(dark: traits.userInterfaceStyle == .dark)
     }
-    static let separatorColor = UIColor.separator
+    static let separatorColor = Theme.borderColor
+    /// Between the cells of a table.
+    static let lineWidth = Theme.lineWidth
     static let codeBackground = UIColor.quaternarySystemFill
     static let highlightColor = Theme.highlight
 

@@ -181,15 +181,16 @@ struct TableGrid {
             MarkdownStyler.codeBackground.setFill()
             PlatformBezierPath(rect: CGRect(x: 0, y: 0, width: gridWidth, height: rowHeights[0])).fill()
             MarkdownStyler.separatorColor.setFill()
+            let line = MarkdownStyler.lineWidth
             var y: CGFloat = 0
             for height in rowHeights.dropLast() {
                 y += height
-                PlatformBezierPath(rect: CGRect(x: 0, y: y - 0.25, width: gridWidth, height: 0.5)).fill()
+                PlatformBezierPath(rect: CGRect(x: 0, y: y - line / 2, width: gridWidth, height: line)).fill()
             }
             var x: CGFloat = 0
             for width in columnWidths.dropLast() {
                 x += width
-                PlatformBezierPath(rect: CGRect(x: x - 0.25, y: 0, width: 0.5, height: gridHeight)).fill()
+                PlatformBezierPath(rect: CGRect(x: x - line / 2, y: 0, width: line, height: gridHeight)).fill()
             }
         }
         MarkdownStyler.separatorColor.setStroke()
