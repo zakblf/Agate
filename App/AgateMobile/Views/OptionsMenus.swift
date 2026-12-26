@@ -46,15 +46,36 @@ struct HomeOptionsMenu: View {
                 }
             }
             Section("Bases") {
-                MenuPicker(
-                    title: String(localized: "Columns"), symbol: "square.grid.3x2", values: [2, 3],
-                    selection: model.homePref(\.folderColumns)) { "\($0)" }
+                FolderSizePicker()
             }
         } label: {
             RoundIcon(systemImage: "slider.horizontal.3")
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Options")
+    }
+}
+
+/// The size of the folders, two to a row or three, as two buttons side by
+/// side.
+private struct FolderSizePicker: View {
+    @Environment(MobileModel.self) private var model
+
+    var body: some View {
+        ControlGroup {
+            choice("Large", symbol: "square.grid.2x2", columns: 2)
+            choice("Small", symbol: "square.grid.3x3", columns: 3)
+        }
+        .controlGroupStyle(.menu)
+    }
+
+    private func choice(_ title: LocalizedStringKey, symbol: String, columns: Int) -> some View {
+        let chosen = model.homePref(\.folderColumns)
+        return Toggle(isOn: Binding { chosen.wrappedValue == columns } set: { _ in chosen.wrappedValue = columns }) {
+            Label(title, systemImage: symbol)
+        }
+        .toggleStyle(.automatic)
+        .menuActionDismissBehavior(.disabled)
     }
 }
 
