@@ -13,7 +13,7 @@ struct ChatBeside: ViewModifier {
     @State private var width: CGFloat = 0
 
     func body(content: Content) -> some View {
-        let room = window.chatWidth + ChatPanel.margin
+        let room = window.chatWidth + SideCard.margin
         content
             // At once, and the card slides over the room made: laid out
             // again at each frame, the page held the card up.
@@ -48,11 +48,6 @@ struct ChatPanel: View {
     /// The toolbar's height, which the page goes under and the card doesn't.
     @State private var toolbar: CGFloat = 0
 
-    /// From the window's edges.
-    nonisolated static let margin: CGFloat = 10
-    /// From the toolbar.
-    static let top: CGFloat = 4
-    nonisolated static let radius: CGFloat = 24
     /// The conversation's column, as a page.
     static let pageWidth: CGFloat = 640
 
@@ -60,7 +55,7 @@ struct ChatPanel: View {
         let chat = window.chat
         let isWide = window.isChatWide
         let card = window.chatWidth
-        let room = max(fullWidth - Self.margin, card)
+        let room = max(fullWidth - SideCard.margin, card)
         let isEmpty = chat.isEmpty && !chat.isRunning
         let isListing = chat.history.isShown
         ZStack(alignment: .topTrailing) {
@@ -72,10 +67,10 @@ struct ChatPanel: View {
             sheet(isWide: isWide)
             Color.clear
                 .frame(width: card)
-                .glassEffect(.regular, in: .rect(cornerRadius: Self.radius, style: .continuous))
+                .glassEffect(.regular, in: SideCard.shape)
                 .overlay(alignment: .leading) { if !isWide { edge } }
-                .padding(.top, Self.top)
-                .padding([.trailing, .bottom], Self.margin)
+                .padding(.top, SideCard.top)
+                .padding([.trailing, .bottom], SideCard.margin)
             sheet(isWide: isWide)
                 .animation(isWide ? Theme.quick : Theme.quick.delay(Theme.motionResponse / 2)) {
                     $0.opacity(isWide ? 1 : 0)
@@ -96,8 +91,8 @@ struct ChatPanel: View {
                         .transition(.opacity.animation(Theme.quick))
                 }
             }
-            .padding(.top, Self.top)
-            .padding([.trailing, .bottom], Self.margin)
+            .padding(.top, SideCard.top)
+            .padding([.trailing, .bottom], SideCard.margin)
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { toolbar = $0 }
         .animation(reduceMotion ? nil : Theme.motion, value: isWide)
@@ -111,7 +106,7 @@ struct ChatPanel: View {
 
     /// The page's color, as large as the card or the page.
     private func sheet(isWide: Bool) -> some View {
-        GrowingPage(progress: isWide ? 1 : 0, card: window.chatWidth, top: toolbar + Self.top)
+        GrowingPage(progress: isWide ? 1 : 0, card: window.chatWidth, top: toolbar + SideCard.top)
             .fill(Theme.page)
             .allowsHitTesting(isWide)
             .ignoresSafeArea()
@@ -241,11 +236,11 @@ private struct GrowingPage: Shape {
     func path(in rect: CGRect) -> Path {
         // Not past either end, where the spring goes a little.
         let left = 1 - min(max(progress, 0), 1)
-        let margin = ChatPanel.margin * left
-        let x = rect.minX + (rect.width - card - ChatPanel.margin) * left
+        let margin = SideCard.margin * left
+        let x = rect.minX + (rect.width - card - SideCard.margin) * left
         let y = rect.minY + top * left
         let sheet = CGRect(x: x, y: y, width: max(rect.maxX - margin - x, 0), height: max(rect.maxY - margin - y, 0))
-        return Path(roundedRect: sheet, cornerRadius: ChatPanel.radius * left, style: .continuous)
+        return Path(roundedRect: sheet, cornerRadius: SideCard.radius * left, style: .continuous)
     }
 }
 

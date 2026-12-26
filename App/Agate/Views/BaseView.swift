@@ -85,8 +85,8 @@ struct BaseView: View {
     }
 }
 
-/// The open note on the right of the other views. Its edge is dragged
-/// to resize it; the view keeps at least 320 points. Each base keeps its
+/// The open note on the right of the other views, in a card of glass as the
+/// chat's (`SideCard`). Its edge is dragged to resize it; the view keeps at least 320 points. Each base keeps its
 /// own width, in its `base.json`; a base never resized takes the width
 /// dragged last in any base. The page hands over the base's id and width
 /// alone, so the panel is worked out again only when they change.
@@ -133,9 +133,12 @@ private struct NotePanel: View {
                 ) { note in
                     ItemDetailView(item: note)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(alignment: .leading) {
-                            Color(nsColor: .separatorColor).frame(width: 1)
-                        }
+                        .clipShape(SideCard.shape)
+                        // Beside the note rather than on it: glass changes
+                        // the colors of what it holds.
+                        .background { Color.clear.glassEffect(.regular, in: SideCard.shape) }
+                        .padding(.top, SideCard.top)
+                        .padding([.trailing, .bottom], SideCard.margin)
                         .environment(model)
                         .environment(window)
                         .environment(\.isNotePanel, true)
@@ -188,12 +191,16 @@ extension NotePanel {
 }
 
 /// Where the note panel shows: its width from the page's right edge, even
-/// once it has given its room back.
+/// once it has given its room back, and around it the room of the glass's
+/// shadow. Not past that edge, where the chat can be.
 private struct PanelRoom: Shape {
     let width: CGFloat
+    private static let shadow: CGFloat = 40
 
     func path(in rect: CGRect) -> Path {
-        Path(CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: rect.height))
+        Path(CGRect(
+            x: rect.maxX - width - Self.shadow, y: rect.minY - Self.shadow,
+            width: width + Self.shadow, height: rect.height + Self.shadow * 2))
     }
 }
 

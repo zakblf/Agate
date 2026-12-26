@@ -58,7 +58,8 @@ extension AccentChoice {
         func redraw(_ view: NSView) {
             view.needsDisplay = true
             if let pdf = view as? PDFView {
-                pdf.backgroundColor = Palette.page
+                // In the note panel, it is clear, on the card's glass.
+                if pdf.backgroundColor != .clear { pdf.backgroundColor = Palette.page }
             } else if let editor = view as? MarkdownTextView {
                 editor.linkTextAttributes = MarkdownEditor.linkAttributes
                 MarkdownStyler.style(editor)

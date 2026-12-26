@@ -323,6 +323,22 @@ extension NSAppearance {
 extension EnvironmentValues {
     /// True inside a note opened in its own window.
     @Entry var isNoteWindow = false
-    /// True inside the note panel, whose own view closes it on Esc.
+    /// True inside the note panel, whose own view closes it on Esc, and
+    /// whose card of glass stands for the page's color.
     @Entry var isNotePanel = false
+
+    /// What an AppKit view of a note is drawn on: the page, or the glass.
+    @MainActor var notePage: NSColor { isNotePanel ? .clear : Palette.shownPage }
+}
+
+/// What stands beside the page: the chat's card, and an open note's. A
+/// card of Liquid Glass inset from the window's edges, whose edge and
+/// shadow are the system's.
+enum SideCard {
+    /// From the window's edges, and from another card.
+    static let margin: CGFloat = 10
+    /// From the toolbar.
+    static let top: CGFloat = 4
+    static let radius: CGFloat = 24
+    static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
 }

@@ -8,6 +8,7 @@ import VaultKit
 /// shows; a file gets a preview of its own.
 struct ItemDetailView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isNotePanel) private var isNotePanel
     let item: BaseItem
 
     var body: some View {
@@ -24,7 +25,8 @@ struct ItemDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.page)
+        // In the note panel, the card's glass shows instead.
+        .background { if !isNotePanel { Theme.page } }
     }
 }
 
@@ -69,6 +71,27 @@ private struct TitleUnderBanner: ViewModifier {
 
     func body(content: Content) -> some View {
         content.offset(y: bannerHeight == 0 ? 0 : scroll.top + max(NoteLayout.bannerTop + bannerHeight - scroll.offset, 0))
+    }
+}
+
+/// Hides what has scrolled under a note's title, once its banner has
+/// scrolled away and the title stays at the top. The title has no fill of
+/// its own, which would show as a band on the note panel's glass.
+private struct ClippedUnderTitle: ViewModifier {
+    let scroll: NoteScroll
+    let bannerHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        let isUnder = bannerHeight > 0 && scroll.offset >= NoteLayout.bannerTop + bannerHeight
+        content.clipShape(BelowTop(inset: isUnder ? scroll.top + NoteLayout.titleHeight : 0))
+    }
+
+    private struct BelowTop: Shape {
+        let inset: CGFloat
+
+        func path(in rect: CGRect) -> Path {
+            Path(CGRect(x: rect.minX, y: rect.minY + inset, width: rect.width, height: max(rect.height - inset, 0)))
+        }
     }
 }
 
@@ -220,7 +243,6 @@ struct NoteDetailView: View {
                 .padding(.horizontal, inset)
                 .padding(.top, NoteLayout.titleTop)
                 .padding(.bottom, NoteLayout.titleBottom)
-                .background { if banner != nil { Theme.page } }
                 .modifier(TitleUnderBanner(scroll: scroll, bannerHeight: bannerHeight))
                 .zIndex(1)
 
@@ -238,6 +260,7 @@ struct NoteDetailView: View {
                         scroll.move(to: offset, top: 0)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .modifier(ClippedUnderTitle(scroll: scroll, bannerHeight: bannerHeight))
                     .padding(.top, banner == nil ? 0 : -NoteLayout.titleHeight)
                 } else {
                     // The properties scroll away with the text; the title stays.
@@ -256,6 +279,7 @@ struct NoteDetailView: View {
                         imageBase: note.isLocked ? nil : note.url.deletingLastPathComponent(),
                         resolveImage: { model.imageURL(for: $0, in: note.url.deletingLastPathComponent()) })
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .modifier(ClippedUnderTitle(scroll: scroll, bannerHeight: bannerHeight))
                         // Behind the title, which follows the banner.
                         .padding(.top, banner == nil ? 0 : -NoteLayout.titleHeight)
                 }
@@ -441,13 +465,13 @@ struct PDFDataPreview: NSViewRepresentable {
     func makeNSView(context: Context) -> PDFView {
         let view = PDFView()
         view.autoScales = true
-        view.backgroundColor = Palette.page
+        view.backgroundColor = context.environment.notePage
         view.document = PDFDocument(data: data)
         return view
     }
 
     func updateNSView(_ view: PDFView, context: Context) {
-        view.backgroundColor = Palette.shownPage
+        view.backgroundColor = context.environment.notePage
     }
 }
 

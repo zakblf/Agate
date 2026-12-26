@@ -62,6 +62,7 @@ struct TableLayout: View {
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
     /// The page's width, which a table of few columns fills.
     @State private var viewport: CGFloat = 0
+    @State private var slide = TableSlide()
 
     // Rows and columns grow with the text size picked in iOS, up to
     // `Theme.cardTypeLimit`, where the base's screen stops the text.
@@ -87,40 +88,50 @@ struct TableLayout: View {
         let columns = fields.reduce(source == nil ? 0 : Self.baseWidth) { $0 + Self.width(of: $1) } * scale
         let picture = pictureField(beside: fields)
         let width = max(titleColumn + columns, viewport)
-        ScrollView([.horizontal, .vertical]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                headerRow(fields: fields, width: width)
-                if let node, let groupBy = view.groupBy {
-                    ForEach(model.groups(of: node, view: view, by: groupBy, includeEmptyOptions: false)) { group in
+        // One scroll view for each way, as a page of the App Store with its
+        // rows: the system gives each drag to one of them. In a single one
+        // going both ways, a slanted drag slid the columns, and one it held
+        // back seemed not to answer. The one that goes down is inside, for
+        // its rows to be made as they come.
+        ScrollView(.horizontal) {
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    headerRow(fields: fields, width: width)
+                    if let node, let groupBy = view.groupBy {
+                        ForEach(model.groups(of: node, view: view, by: groupBy, includeEmptyOptions: false)) { group in
+                            row(width: width) {
+                                GroupHeader(value: group.value, field: ViewEngine.field(groupBy, in: config), count: group.items.count)
+                                    .padding(.leading, Theme.margin - 6)
+                                    .frame(height: headerHeight)
+                                    .padding(.top, 12)
+                            } cells: {
+                                EmptyView()
+                            }
+                            rows(group.items, fields: fields, picture: picture, width: width)
+                        }
+                    } else {
+                        rows(items, fields: fields, picture: picture, width: width)
+                    }
+                    if view.showsTotals == true {
                         row(width: width) {
-                            GroupHeader(value: group.value, field: ViewEngine.field(groupBy, in: config), count: group.items.count)
-                                .padding(.leading, Theme.margin - 6)
-                                .frame(height: headerHeight)
-                                .padding(.top, 12)
+                            totalCell(ColumnTotal.count(items.count), width: titleColumn, inset: Theme.margin, weight: .medium)
                         } cells: {
-                            EmptyView()
-                        }
-                        rows(group.items, fields: fields, picture: picture, width: width)
-                    }
-                } else {
-                    rows(items, fields: fields, picture: picture, width: width)
-                }
-                if view.showsTotals == true {
-                    row(width: width) {
-                        totalCell(ColumnTotal.count(items.count), width: titleColumn, inset: Theme.margin, weight: .medium)
-                    } cells: {
-                        if source != nil { Color.clear.frame(width: Self.baseWidth * scale, height: headerHeight) }
-                        ForEach(fields) { field in
-                            totalCell(ColumnTotal.text(of: items, field: field), width: Self.width(of: field) * scale)
+                            if source != nil { Color.clear.frame(width: Self.baseWidth * scale, height: headerHeight) }
+                            ForEach(fields) { field in
+                                totalCell(ColumnTotal.text(of: items, field: field), width: Self.width(of: field) * scale)
+                            }
                         }
                     }
                 }
+                .padding(.bottom, 12)
             }
-            .padding(.bottom, 12)
-            .background(DirectionalLock())
+            .frame(width: width)
+            .modifier(IndicatorInSight(slide: slide, hidden: width - viewport))
         }
-        .defaultScrollAnchor(.topLeading, for: .alignment)
         .scrollIndicators(.hidden, axes: .horizontal)
+        // A table as wide as the page doesn't move sideways.
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { slide.x = $1 }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }
     }
 
@@ -298,65 +309,23 @@ struct TableLayout: View {
     }
 }
 
-/// Makes the scroll view it sits in scroll one way at a time, across or
-/// down, as the board does: SwiftUI has no setting for it, and UIKit's
-/// own directional lock still lets a slanted drag go both ways. Each drag
-/// picks its way from where the finger first goes, and the table keeps to
-/// it until the drag and its glide end.
-private struct DirectionalLock: UIViewRepresentable {
-    func makeUIView(context: Context) -> LockView { LockView() }
-    func updateUIView(_ view: LockView, context: Context) {}
+/// How far a table's columns have slid. Read by its scroll indicator alone:
+/// the rows are not made again as they slide.
+@MainActor
+@Observable
+private final class TableSlide {
+    var x: CGFloat = 0
+}
 
-    final class LockView: UIView {
-        private enum Axis { case across, down }
-        private weak var scroll: UIScrollView?
-        private var observation: NSKeyValueObservation?
-        private var axis: Axis?
-        /// Where the scroll view was when the drag began.
-        private var start = CGPoint.zero
+/// Keeps the indicator of a table wider than the page at the page's edge,
+/// not at the last column's.
+private struct IndicatorInSight: ViewModifier {
+    let slide: TableSlide
+    /// The width of the table past the page's.
+    let hidden: CGFloat
 
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            var view = superview
-            while let current = view, !(current is UIScrollView) { view = current.superview }
-            guard let found = view as? UIScrollView, found !== scroll else { return }
-            scroll?.panGestureRecognizer.removeTarget(self, action: #selector(panned(_:)))
-            scroll = found
-            found.isDirectionalLockEnabled = true
-            found.panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
-            observation = found.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
-                MainActor.assumeIsolated { self?.hold(scroll) }
-            }
-        }
-
-        @objc private func panned(_ pan: UIPanGestureRecognizer) {
-            guard let scroll, pan.state == .began else { return }
-            start = scroll.contentOffset
-            let velocity = pan.velocity(in: scroll)
-            let moved = pan.translation(in: scroll)
-            let dx = abs(velocity.x) + abs(moved.x)
-            let dy = abs(velocity.y) + abs(moved.y)
-            // Only one way to go: no need to choose.
-            let wide = scroll.contentSize.width > scroll.bounds.width
-            let tall = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
-                > scroll.bounds.height
-            axis = !wide ? .down : !tall ? .across : dx > dy ? .across : .down
-        }
-
-        /// Puts back the way the drag does not go.
-        private func hold(_ scroll: UIScrollView) {
-            guard let axis else { return }
-            guard scroll.isTracking || scroll.isDragging || scroll.isDecelerating else {
-                self.axis = nil
-                return
-            }
-            var offset = scroll.contentOffset
-            switch axis {
-            case .across: offset.y = start.y
-            case .down: offset.x = start.x
-            }
-            if offset != scroll.contentOffset { scroll.contentOffset = offset }
-        }
+    func body(content: Content) -> some View {
+        content.contentMargins(.trailing, min(max(hidden - slide.x, 0), max(hidden, 0)), for: .scrollIndicators)
     }
 }
 

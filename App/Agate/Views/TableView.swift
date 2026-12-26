@@ -701,7 +701,10 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
 
     private func editorFrame(row: Int, column: Int) -> NSRect {
         let rect = table.frameOfCell(atColumn: column, row: row)
-        return NSRect(x: rect.minX + 8, y: rect.midY - 10, width: max(rect.width - 16, 40), height: 20)
+        // As high as its text, which starts at its top: on the line's middle,
+        // as the other cells'.
+        let height = editor.intrinsicContentSize.height
+        return NSRect(x: rect.minX + 8, y: rect.midY - height / 2, width: max(rect.width - 16, 40), height: height)
     }
 
     /// The cell being typed in may move under the text, when notes arrive
