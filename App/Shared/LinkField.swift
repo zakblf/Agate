@@ -38,6 +38,7 @@ struct LinkField: View {
         .task { if startsEditing { isEditing = true } }
         #if os(macOS)
         .popover(isPresented: $isEditing, arrowEdge: .bottom) { editor }
+        .frame(maxWidth: .infinity, alignment: .leading)
         #else
         .sheet(isPresented: $isEditing) { editor.fittedSheet() }
         #endif
@@ -54,7 +55,8 @@ struct LinkField: View {
             .lineLimit(1)
             #if os(macOS)
             .padding(.horizontal, 8)
-            .frame(maxWidth: 360, minHeight: Theme.controlHeight, alignment: .leading)
+            // The arrow is right after the address it opens.
+            .frame(maxWidth: value == nil ? 360 : nil, minHeight: Theme.controlHeight, alignment: .leading)
             .contentShape(.rect)
             .hoverHighlight()
             #else
