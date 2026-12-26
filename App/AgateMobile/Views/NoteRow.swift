@@ -13,6 +13,10 @@ struct NoteRow: View {
     let image: URL?
     let size: RowSize
     let isChecked: Bool
+    /// Its base and its date, in Recent.
+    var source: NoteSource?
+    /// The start of its text, in Recent: the lines of a large row.
+    var excerpt: String?
     /// Opens the note, from the values that scroll, which keep the taps.
     let open: () -> Void
     /// The values of a compact row have left their start.
@@ -33,6 +37,14 @@ struct NoteRow: View {
             if let image { RowPicture(url: image, size: CGSize(width: 74, height: 98), radius: Theme.cardRadius).id(image) }
             VStack(alignment: .leading, spacing: 5) {
                 title(lines: 2)
+                if let source { SourceLine(source: source).font(.footnote) }
+                if let excerpt {
+                    Text(excerpt)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
                 if !texts.isEmpty {
                     Text(texts.joined(separator: " · "))
                         .font(.footnote)
@@ -59,6 +71,7 @@ struct NoteRow: View {
             if let image { RowPicture(url: image, size: CGSize(width: 48, height: 48), radius: 12).id(image) }
             VStack(alignment: .leading, spacing: 6) {
                 title(lines: 1)
+                if let source { SourceLine(source: source).font(.caption) }
                 if !values.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 6) {
@@ -143,6 +156,32 @@ struct NoteRow: View {
         case "modified": item.modified.compactLabel
         default: DateParsing.parse(text)?.shortLabel ?? text
         }
+    }
+}
+
+/// Where a note is and when it changed, as Recent says it.
+struct NoteSource: Equatable {
+    /// Its base's name, with its icon's text; nil when it is not shown.
+    var base: String?
+    var icon: String?
+    var date: String?
+}
+
+/// The base after its icon, then the date.
+struct SourceLine: View {
+    let source: NoteSource
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let base = source.base {
+                BaseIcon(icon: source.icon, size: 11)
+                Text(base).lineLimit(1)
+            }
+            if source.base != nil, source.date != nil { Text(verbatim: "·") }
+            if let date = source.date { Text(date).lineLimit(1).layoutPriority(1) }
+        }
+        .foregroundStyle(Theme.secondaryText)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -1,9 +1,8 @@
 import SwiftUI
 import VaultKit
 
-// Home's recent notes, in a row on Home and on a wall of their own. The
-// wall's layout, the cards and the settings are shared with the Mac
-// (App/Shared); here, the iPhone's pictures and taps.
+// Home's recent notes, in a row of cards, and what their own page
+// (`RecentScreen`) reads as well.
 
 extension MobileModel {
     /// The open vault's Home settings.
@@ -21,7 +20,29 @@ extension MobileModel {
     /// when it is a picture or a PDF.
     func homeCoverURL(_ item: BaseItem) -> URL? {
         guard let node = homeBase(of: item) else { return nil }
-        return CoverSource.url(for: item, field: config(of: node)?.views.first { $0.cover != nil }?.cover, base: node.url, model: self)
+        let config = self.config(of: node)
+        let field = config?.views.lazy.compactMap { $0.cover ?? $0.rowImage(in: config) }.first
+        return CoverSource.url(for: item, field: field, base: node.url, model: self)
+    }
+
+    /// The same, none while it is on the web and web images are off, rather
+    /// than an empty picture.
+    func recentCover(_ item: BaseItem, loadsWeb: Bool) -> URL? {
+        homeCoverURL(item).flatMap { $0.isFileURL || loadsWeb ? $0 : nil }
+    }
+
+    /// What a recent note says under its title: its base and its date, as
+    /// Recent's options show them; nil for neither.
+    func noteSource(_ item: BaseItem, _ prefs: HomePrefs, showsDate: Bool = true) -> NoteSource? {
+        var source = NoteSource()
+        if prefs.showsBase {
+            source.base = baseName(ofItemAt: item.id)
+            source.icon = homeBase(of: item).flatMap(baseIcon)
+        }
+        if prefs.showsDate, showsDate {
+            source.date = (prefs.sort == .created ? item.created : item.modified).compactLabel
+        }
+        return source == NoteSource() ? nil : source
     }
 
     /// A base's last three notes, the last changed first; its recent ones
@@ -38,9 +59,9 @@ extension MobileModel {
         return last
     }
 
-    /// The notes the wall shows for a kind: the last changed, or the last
-    /// made, as Home's settings sort them.
-    func homeWallItems(_ kind: WallKind) -> [BaseItem] {
+    /// The recent notes of a kind: the last changed, or the last made, as
+    /// their options sort them.
+    func recentNotes(_ kind: WallKind) -> [BaseItem] {
         let items = switch homePrefs.sort {
         case .modified: recentItems
         case .created:
@@ -76,83 +97,107 @@ struct HomeRecentTitle: View {
     }
 }
 
-/// The last notes, side by side.
+/// The last notes, side by side: the bases' cards, all of one size.
 struct HomeRecent: View {
     @Environment(MobileModel.self) private var model
     let prefs: HomePrefs
 
-    static let height: CGFloat = 160
-    /// A page of text's width; a picture keeps its own shape.
-    static let pageWidth: CGFloat = 126
-
-    /// A picture's width at the row's height: its own shape, from a book's
-    /// cover to a film's 16:9. Past those, its sides are cut.
-    static func width(of shape: CGFloat) -> CGFloat {
-        min(max(height * shape, 100), height * 16 / 9)
-    }
+    static let size = CGSize(width: 148, height: 156)
+    /// Taller with the text.
+    @ScaledMetric private var height = HomeRecent.size.height
 
     var body: some View {
-        let items = model.homeWallItems(.all).prefix(10)
+        let items = model.recentNotes(.all).prefix(10)
         if items.isEmpty {
-            HomeSkeleton(isRow: true)
+            HomeSkeleton()
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
                     ForEach(items) { item in
-                        HomeWallCard(item: item, prefs: cardPrefs, isInRow: true)
+                        HomeRecentCard(item: item, prefs: prefs)
+                            .frame(width: Self.size.width, height: height)
                     }
                 }
                 .padding(.horizontal, HomeLook.inset)
             }
             .scrollClipDisabled()
-            .frame(height: Self.height)
-            // Those of the page Recent opens, before it does.
-            .task(id: model.recentItems.map(\.id)) {
-                await CoverCache.shared.readShapes(of: model.homeWallItems(.all).compactMap(model.homeCoverURL))
-            }
+            .frame(height: height)
+            .dynamicTypeSize(...Theme.cardTypeLimit)
             .animation(Theme.motion, value: items.map(\.id))
             .animation(Theme.motion, value: prefs)
         }
     }
+}
 
-    /// Too narrow for a date beside the base's name.
-    private var cardPrefs: HomePrefs {
-        var prefs = prefs
-        prefs.showsDate = false
-        return prefs
+/// A recent note on Home: its picture over its title, or its title and the
+/// start of its text, its base at the foot. Too narrow for a date as well.
+private struct HomeRecentCard: View {
+    @Environment(MobileModel.self) private var model
+    @Environment(Router.self) private var router
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
+    let item: BaseItem
+    let prefs: HomePrefs
+
+    var body: some View {
+        let cover = model.recentCover(item, loadsWeb: loadsWebImages)
+        let source = model.noteSource(item, prefs, showsDate: false)
+        Button {
+            router.open(.note(item.id))
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                if let cover {
+                    CoverImage(url: cover)
+                        .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
+                        .padding([.horizontal, .top], 8)
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(item.title)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(cover == nil ? 2 : 1)
+                            .multilineTextAlignment(.leading)
+                        KindMark(item: item)
+                    }
+                    if cover == nil {
+                        // What the title and the base leave.
+                        Text(prefs.showsExcerpt ? item.plainExcerpt : "")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryText)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                    if let source { SourceLine(source: source).font(.caption) }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+            }
+            .cardOutline()
+        }
+        .buttonStyle(.pressable)
+        .contextMenu { ItemActionButtons(item: item) }
     }
 }
 
-/// The shape the notes take once they are read, in gray, while a vault is
-/// read for the first time: a row on Home, two columns on their page. It
-/// shows only after a moment, so a quick read does not flash it, and
+/// The cards of the row, in gray, while a vault is read for the first time.
+/// It shows only after a moment, so a quick read does not flash it, and
 /// breathes slowly unless motion is reduced.
 struct HomeSkeleton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var isRow = false
     @State private var isShown = false
     @State private var isDim = false
 
     var body: some View {
-        Group {
-            if isRow {
-                HStack(spacing: 12) {
-                    ForEach(0..<3, id: \.self) { _ in
-                        card(HomeRecent.height)
-                            .frame(width: HomeRecent.pageWidth)
-                    }
-                }
-                .padding(.leading, HomeLook.inset)
-                // The last one leaves the screen, as the notes do.
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .clipped()
-            } else {
-                HStack(alignment: .top, spacing: 12) {
-                    column([150, 210, 120])
-                    column([220, 130, 180])
-                }
+        HStack(spacing: 12) {
+            ForEach(0..<3, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                    .fill(Theme.fill)
+                    .frame(width: HomeRecent.size.width, height: HomeRecent.size.height)
             }
         }
+        .padding(.leading, HomeLook.inset)
+        // The last one leaves the screen, as the notes do.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .clipped()
         .opacity(isShown ? (isDim ? 0.55 : 1) : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading recent notes")
@@ -169,154 +214,5 @@ struct HomeSkeleton: View {
             }
         }
         .transition(.opacity)
-    }
-
-    private func column(_ heights: [CGFloat]) -> some View {
-        VStack(spacing: 12) {
-            ForEach(Array(heights.enumerated()), id: \.offset) { _, height in card(height) }
-        }
-    }
-
-    private func card(_ height: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-            .fill(Theme.fill)
-            .frame(height: height)
-    }
-}
-
-// MARK: Wall
-
-/// The recent notes in columns, as on the Mac: each in the shortest
-/// column, a wide picture across two, holes filled by the pages.
-struct HomeWall: View {
-    @Environment(MobileModel.self) private var model
-    let kind: WallKind
-    let prefs: HomePrefs
-    /// The shapes, width over height, of the pictures whose shape was not
-    /// known before they were read, as those of the web.
-    @State private var aspects: [String: CGFloat] = [:]
-    /// The first notes alone while the page slides in, more than it shows:
-    /// all at once held it up.
-    @State private var isWhole = false
-
-    private static let first = 12
-
-    var body: some View {
-        let items = model.homeWallItems(kind)
-        Group {
-            if items.isEmpty {
-                Text(kind.emptyMessage)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 30)
-            } else {
-                // Two columns: an iPhone holds no more.
-                WallLayout(columns: 2, spacing: HomePrefs().spacing) {
-                    ForEach(isWhole ? items : Array(items.prefix(Self.first))) { item in
-                        let shape = aspects[item.id] ?? model.homeCoverURL(item).flatMap(CoverCache.shared.shape(of:))
-                        HomeWallCard(item: item, prefs: prefs) { aspect in
-                            if shape == nil {
-                                withAnimation(Theme.motion) { aspects[item.id] = aspect }
-                            }
-                        }
-                        .transition(.opacity)
-                        .layoutValue(key: WallSpan.self, value: (shape ?? 0) >= 0.9 ? 2 : 1)
-                        // A page until its picture is read.
-                        .layoutValue(key: WallStretches.self, value: shape == nil)
-                    }
-                }
-            }
-        }
-        .animation(Theme.motion, value: items.map(\.id))
-        .animation(Theme.motion, value: prefs)
-        .task {
-            try? await Task.sleep(for: .milliseconds(600))
-            isWhole = true
-        }
-    }
-}
-
-/// A recent note: its picture with its words on a rising blur, or a page
-/// of its text. It gives a little under a press.
-private struct HomeWallCard: View {
-    @Environment(MobileModel.self) private var model
-    @Environment(Router.self) private var router
-    let item: BaseItem
-    let prefs: HomePrefs
-    /// In Home's row, where every card has the same height; as tall as
-    /// what it shows on the wall.
-    var isInRow = false
-    var onAspect: (CGFloat) -> Void = { _ in }
-    @State private var loaded: UIImage?
-    /// Read again once web images are turned on.
-    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
-
-    var body: some View {
-        let url = model.homeCoverURL(item)
-        // At once when it is already in memory: the row does not shift.
-        let image = url.flatMap { loaded ?? CoverCache.shared.cached($0, maxPixel: 700) }
-            .flatMap { $0.size.width > 0 && $0.size.height > 0 ? $0 : nil }
-        // Known before the picture is here, it already has its place.
-        let shape = image.map { $0.size.width / $0.size.height } ?? url.flatMap(CoverCache.shared.shape(of:))
-        Button {
-            router.open(.note(item.id))
-        } label: {
-            Group {
-                // Its page of text until the picture is here, which may
-                // still be coming down from iCloud, rather than an empty card.
-                if let image {
-                    WallPictureArt(
-                        image: Image(uiImage: image), aspect: shape ?? 1,
-                        hasCaption: prefs.showsTitle || prefs.showsBase || prefs.showsDate
-                    ) {
-                        if prefs.showsTitle {
-                            Text(item.title)
-                                .font(.subheadline.weight(.semibold))
-                                .lineLimit(2)
-                        }
-                        meta.foregroundStyle(.white.opacity(0.7))
-                    }
-                } else if let shape {
-                    Theme.fill
-                        .aspectRatio(shape, contentMode: .fit)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    WallPageArt(item: item, prefs: prefs, isCompact: true, isCut: isInRow) { meta }
-                }
-            }
-            .frame(
-                width: isInRow ? shape.map(HomeRecent.width(of:)) ?? HomeRecent.pageWidth : nil,
-                height: isInRow ? HomeRecent.height : nil)
-            .animation(Theme.motion, value: image != nil)
-            .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
-            // A page of a PDF, white, shows its edge on the white page.
-            .overlay {
-                if image != nil {
-                    RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                        .strokeBorder(Theme.border, lineWidth: Theme.lineWidth)
-                }
-            }
-            .contentShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
-        }
-        .buttonStyle(.pressable)
-        .contextMenu { ItemActionButtons(item: item) }
-        .task(id: "\(loadsWebImages)|\(url?.absoluteString ?? "")") {
-            guard let url else {
-                loaded = nil
-                return
-            }
-            loaded = await CoverCache.shared.load(url, maxPixel: 700)
-            if let loaded, loaded.size.height > 0 { onAspect(loaded.size.width / loaded.size.height) }
-        }
-    }
-
-    private var meta: some View {
-        let node = model.homeBase(of: item)
-        return WallMetaArt(item: item, prefs: prefs, baseName: model.baseName(ofItemAt: item.id), size: 11) {
-            if let node {
-                BaseIcon(icon: model.baseIcon(node), size: 10)
-            }
-        }
     }
 }

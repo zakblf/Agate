@@ -11,11 +11,6 @@ enum PDFCover {
         url.pathExtension.lowercased() == "pdf"
     }
 
-    /// The first page's size, read without drawing it.
-    static func size(of file: URL) -> CGSize? {
-        firstPage(file).flatMap(size(of:))
-    }
-
     private static func firstPage(_ file: URL) -> CGPDFPage? {
         guard let document = CGPDFDocument(file as CFURL) else { return nil }
         if document.isEncrypted, !document.unlockWithPassword("") { return nil }

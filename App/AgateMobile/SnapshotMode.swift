@@ -76,7 +76,7 @@ enum SnapshotMode {
 
     private static func scene(named name: String) -> Scene {
         switch name {
-        case "recent":
+        case "recent", "options-recent":
             Scene(path: [.recent])
         case "search":
             Scene(tab: .search)
@@ -132,6 +132,10 @@ enum SnapshotMode {
             model.options.open("Reads", at: first, then: Array(pages.dropFirst()))
         }
         switch screen {
+        case "options-home":
+            model.options.open(.home)
+        case "options-recent":
+            model.options.open(.recent)
         case "tabs":
             for route in [Route.base("Reads"), .note("Reads/Dune.md"), .note("Reminders/Pay the electricity bill.md")] {
                 try? await Task.sleep(for: .seconds(1.5))

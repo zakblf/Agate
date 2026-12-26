@@ -37,17 +37,9 @@ struct ViewPage: View {
     var body: some View {
         let config = model.config(of: node)
         OptionsForm {
-            Section {
-                SegmentPicker(
-                    options: ViewType.layouts,
-                    selection: Binding(
-                        get: { view.type },
-                        set: { type in Task { await model.setLayout(type, of: view.id, in: node) } }),
-                    symbol: { $0.symbol }, title: { $0.defaultName })
-                    .dynamicTypeSize(...Theme.controlTypeLimit)
-                    .listRowInsets(EdgeInsets())
-            }
-            .listRowBackground(Color.clear)
+            LayoutSection(selection: Binding(
+                get: { view.type },
+                set: { type in Task { await model.setLayout(type, of: view.id, in: node) } }))
             OptionsSection {
                 PageLine(String(localized: "Visible Fields"), symbol: "eye", value: shownCount(config), page: .fields)
                 PageLine(
@@ -106,9 +98,9 @@ struct ViewPage: View {
                 get: { view.showsTotals == true },
                 set: { isOn in change { $0.showsTotals = isOn ? true : nil } }))
         case .list, .checklist:
-            pick(String(localized: "Row Size"), "rectangle.grid.1x2", RowSize.allCases, view.rowSize ?? .large) { size in
-                change { $0.rowSize = size == .large ? nil : size }
-            } name: { $0 == .large ? String(localized: "Large") : String(localized: "Compact") }
+            RowSizeLine(selection: Binding(
+                get: { view.rowSize ?? .large },
+                set: { size in change { $0.rowSize = size == .large ? nil : size } }))
             rowImage
             choice(.checkbox)
             if view.layout == .checklist {
@@ -176,9 +168,9 @@ struct ViewPage: View {
                 model.setColumnsPerScreen($0, of: view.id, in: node)
             } name: { "\($0)" }
         } else {
-            pick(String(localized: "Columns"), "square.grid.3x2", [1, 2, 3], model.cardsPerRow(view.id, in: node)) {
-                model.setCardsPerRow($0, of: view.id, in: node)
-            } name: { "\($0)" }
+            CardColumnsLine(selection: Binding(
+                get: { model.cardsPerRow(view.id, in: node) },
+                set: { model.setCardsPerRow($0, of: view.id, in: node) }))
         }
         pick(String(localized: "Field Style"), "list.bullet.rectangle", FieldStyle.allCases, view.shownFieldStyle) { style in
             change { $0.fieldStyle = style == $0.defaultFieldStyle ? nil : style }

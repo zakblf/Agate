@@ -29,15 +29,24 @@ enum OptionsPage: Hashable {
     case templateEditor(String)
 }
 
-/// The sheet of a base's options over the app: which base's, and the page
-/// it is at. One for the whole app, as only one can be open.
+/// The sheet of options over the app: whose, and the page it is at. One for the whole app, as only one can be open.
 @MainActor @Observable
 final class OptionsSheet {
-    /// What it opened on.
-    struct Subject: Identifiable {
-        /// The base's.
-        let id: String
-        let first: OptionsPage
+    /// Whose options it shows.
+    enum Subject: Identifiable {
+        /// A base's, by id, from one of its pages.
+        case base(String, first: OptionsPage)
+        case home
+        case recent
+
+        var id: String {
+            switch self {
+            case .base(let id, _): id
+            // No base has a name that starts so.
+            case .home: "/home"
+            case .recent: "/recent"
+            }
+        }
     }
 
     /// Nil while it is closed.
@@ -54,7 +63,13 @@ final class OptionsSheet {
     func open(_ base: String, at first: OptionsPage = .base, then path: [OptionsPage] = []) {
         draft = nil
         self.path = path
-        subject = Subject(id: base, first: first)
+        subject = .base(base, first: first)
+    }
+
+    /// Home's or Recent's, one page each.
+    func open(_ subject: Subject) {
+        path = []
+        self.subject = subject
     }
 
     func close() { subject = nil }
@@ -82,7 +97,7 @@ final class OptionsSheet {
 
     /// Back from `page`, unless it was left already.
     func leave(_ page: OptionsPage) {
-        if (path.last ?? subject?.first) == page { back() }
+        if case .base(_, let first) = subject, (path.last ?? first) == page { back() }
     }
 
     // MARK: Filters

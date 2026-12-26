@@ -11,12 +11,14 @@ extension View {
 
 private struct OptionsSheetHost: ViewModifier {
     @Environment(MobileModel.self) private var model
+    /// Home's few lines, no taller than they need, to see the page follow.
+    @ScaledMetric private var homeHeight: CGFloat = 316
 
     func body(content: Content) -> some View {
         @Bindable var options = model.options
         content.sheet(item: $options.subject, onDismiss: options.closed) { subject in
             NavigationStack(path: $options.path) {
-                OptionsPageView(baseID: subject.id, page: subject.first)
+                first(of: subject)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             CloseButton { options.close() }
@@ -28,8 +30,21 @@ private struct OptionsSheetHost: ViewModifier {
             .toggleStyle(.accentSwitch)
             .modifier(ErrorAlert())
             .modifier(BasePrompts(isOverOptions: true))
-            .presentationDetents([.medium, .large])
+            .presentationDetents(detents(of: subject))
         }
+    }
+
+    @ViewBuilder
+    private func first(of subject: OptionsSheet.Subject) -> some View {
+        switch subject {
+        case .base(let id, let first): OptionsPageView(baseID: id, page: first)
+        case .home: HomeOptionsPage().navigationTitle("Options").navigationBarTitleDisplayMode(.inline)
+        case .recent: RecentOptionsPage().navigationTitle("Options").navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private func detents(of subject: OptionsSheet.Subject) -> Set<PresentationDetent> {
+        if case .home = subject { [.height(homeHeight)] } else { [.medium, .large] }
     }
 }
 

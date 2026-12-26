@@ -88,7 +88,7 @@ private struct HomePage: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
-                    HomeOptionsMenu()
+                    RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) { model.options.open(.home) }
                     VaultSwitcher()
                 }
                 .padding(.trailing, Theme.barMargin)

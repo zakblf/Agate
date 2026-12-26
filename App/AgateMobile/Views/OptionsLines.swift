@@ -42,6 +42,65 @@ struct OptionsSection<Content: View>: View {
     }
 }
 
+/// A choice of a few side by side, as wide as the page, all in sight.
+struct SegmentSection<Value: Hashable>: View {
+    var title: String?
+    let options: [Value]
+    @Binding var selection: Value
+    let symbol: (Value) -> String
+    let name: (Value) -> String
+
+    var body: some View {
+        Group {
+            if let title {
+                Section { picker } header: { Text(title) }
+            } else {
+                Section { picker }
+            }
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    private var picker: some View {
+        SegmentPicker(options: options, selection: $selection, symbol: symbol, title: name)
+            .dynamicTypeSize(...Theme.controlTypeLimit)
+            .listRowInsets(EdgeInsets())
+    }
+}
+
+/// The layouts: a view's, and Recent's.
+struct LayoutSection: View {
+    @Binding var selection: ViewType
+
+    var body: some View {
+        SegmentSection(
+            options: ViewType.layouts, selection: $selection, symbol: { $0.symbol }, name: { $0.defaultName })
+    }
+}
+
+/// How much room a List's lines take.
+struct RowSizeLine: View {
+    @Binding var selection: RowSize
+
+    var body: some View {
+        PickLine(
+            title: String(localized: "Row Size"), symbol: "rectangle.grid.1x2", values: RowSize.allCases,
+            selection: $selection
+        ) { $0 == .large ? String(localized: "Large") : String(localized: "Compact") }
+    }
+}
+
+/// How many cards fill this iPhone's width.
+struct CardColumnsLine: View {
+    @Binding var selection: Int
+
+    var body: some View {
+        PickLine(
+            title: String(localized: "Columns"), symbol: "square.grid.3x2", values: [1, 2, 3], selection: $selection
+        ) { "\($0)" }
+    }
+}
+
 /// A line that opens a page, what it is now on the right.
 struct PageLine<Icon: View>: View {
     let title: String

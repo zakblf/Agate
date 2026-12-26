@@ -75,9 +75,6 @@ final class CoverCache {
     /// The images being decoded: a folder shows each twice, behind its glass
     /// and through it.
     private var decoding: [NSString: Task<CGImage?, Never>] = [:]
-    /// Each picture's width over its height, once known: kept apart from
-    /// the pictures, which the cache lets go, so a card keeps its place.
-    private var shapes: [URL: CGFloat] = [:]
 
     private func key(_ url: URL, _ maxPixel: Int) -> NSString {
         "\(maxPixel)|\(url.absoluteString)" as NSString
@@ -121,39 +118,8 @@ final class CoverCache {
             return nil
         }
         let image = UIImage(cgImage: decoded)
-        shapes[url] = Self.shape(width: decoded.width, height: decoded.height)
         cache.setObject(image, forKey: key, cost: decoded.bytesPerRow * decoded.height)
         return image
-    }
-
-    /// A picture's width over its height; nil until it is read.
-    func shape(of url: URL) -> CGFloat? { shapes[url] }
-
-    /// Reads the shapes of files not read yet, from their first bytes, so
-    /// a page of them is laid out once, before its pictures are decoded.
-    func readShapes(of urls: [URL]) async {
-        let new = urls.filter { $0.isFileURL && shapes[$0] == nil }
-        guard !new.isEmpty else { return }
-        let read = await Task.detached(priority: .utility) {
-            new.compactMap { url in Self.readShape(url).map { (url, $0) } }
-        }.value
-        for (url, shape) in read { shapes[url] = shape }
-    }
-
-    nonisolated private static func shape(width: Int, height: Int) -> CGFloat? {
-        width > 0 && height > 0 ? CGFloat(width) / CGFloat(height) : nil
-    }
-
-    nonisolated private static func readShape(_ file: URL) -> CGFloat? {
-        if PDFCover.isPDF(file) { return PDFCover.size(of: file).map { $0.width / $0.height } }
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int
-        else { return nil }
-        // From 5 on, a photo is shown turned a quarter.
-        let isTurned = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
-        return isTurned ? shape(width: height, height: width) : shape(width: width, height: height)
     }
 
     /// Whether iCloud still has to bring the file down: its placeholder

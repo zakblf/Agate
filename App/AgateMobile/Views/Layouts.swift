@@ -50,10 +50,13 @@ struct GroupHeader: View {
 struct TableLayout: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
-    let node: SidebarNode
+    /// Nil in Recent, whose notes are from every base.
+    let node: SidebarNode?
     let view: ViewConfig
     let config: BaseConfig?
     let items: [BaseItem]
+    /// Each note's base, in a column after its title, in Recent.
+    var source: ((BaseItem) -> NoteSource?)?
 
     // Rows and columns grow with the text size picked in iOS, up to
     // `Theme.cardTypeLimit`, where the base's screen stops the text.
@@ -72,11 +75,12 @@ struct TableLayout: View {
                 row(width: titleColumn) {
                     header(String(localized: "Title"), width: titleColumn)
                 } cells: {
+                    if source != nil { header(String(localized: "Base"), width: Self.baseWidth * scale) }
                     ForEach(fields) { field in
                         header(field.name, width: Self.width(of: field) * scale)
                     }
                 }
-                if let groupBy = view.groupBy {
+                if let node, let groupBy = view.groupBy {
                     ForEach(model.groups(of: node, view: view, by: groupBy, includeEmptyOptions: false)) { group in
                         row(width: titleColumn) {
                             GroupHeader(value: group.value, field: ViewEngine.field(groupBy, in: config), count: group.items.count)
@@ -113,6 +117,15 @@ struct TableLayout: View {
             row(width: titleColumn) {
                 titleCell(item, width: titleColumn)
             } cells: {
+                if let source {
+                    Group {
+                        if let source = source(item) { SourceLine(source: source).font(.footnote) } else { Color.clear }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(width: Self.baseWidth * scale, height: rowHeight, alignment: .leading)
+                    .contentShape(.rect)
+                    .onTapGesture { router.open(.note(item.id)) }
+                }
                 ForEach(fields) { field in
                     cell(item, field)
                 }
@@ -227,6 +240,8 @@ struct TableLayout: View {
         .clipped()
     }
 
+    private static let baseWidth: CGFloat = 150
+
     static func width(of field: FieldDefinition) -> CGFloat {
         switch field.type {
         case .checkbox: 84
@@ -308,8 +323,6 @@ private struct DirectionalLock: UIViewRepresentable {
 /// largest text sizes.
 struct CardsLayout: View {
     @Environment(MobileModel.self) private var model
-    @Environment(Router.self) private var router
-    @Environment(\.dynamicTypeSize) private var typeSize
     let node: SidebarNode
     let view: ViewConfig
     let config: BaseConfig?
@@ -336,14 +349,35 @@ struct CardsLayout: View {
     }
 
     private func grid(_ items: [BaseItem], fields: [FieldDefinition]) -> some View {
-        let columns = typeSize.isAccessibilitySize ? 1 : model.cardsPerRow(view.id, in: node)
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns),
-                         alignment: .leading, spacing: 12) {
+        CardGrid(items: items, columns: model.cardsPerRow(view.id, in: node)) { item in
+            ItemCard(
+                item: item, fields: fields,
+                cover: CoverSource.url(for: item, field: view.cover, base: node.url, model: model),
+                view: view, isUniform: true)
+        }
+    }
+}
+
+/// Notes as cards side by side, a tap opening one: one to a row at the
+/// largest text sizes.
+struct CardGrid<Card: View>: View {
+    @Environment(Router.self) private var router
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let items: [BaseItem]
+    let columns: Int
+    @ViewBuilder let card: (BaseItem) -> Card
+
+    var body: some View {
+        let column = GridItem(.flexible(), spacing: 12, alignment: .top)
+        LazyVGrid(
+            columns: Array(repeating: column, count: typeSize.isAccessibilitySize ? 1 : columns),
+            alignment: .leading, spacing: 12
+        ) {
             ForEach(items) { item in
                 Button {
                     router.open(.note(item.id))
                 } label: {
-                    ItemCard(item: item, fields: fields, node: node, view: view, isUniform: true)
+                    card(item)
                 }
                 .buttonStyle(.pressable)
                 .contextMenu { ItemActionButtons(item: item) }
@@ -363,15 +397,15 @@ struct ItemCard: View {
     @Environment(MobileModel.self) private var model
     let item: BaseItem
     let fields: [FieldDefinition]
-    let node: SidebarNode
+    let cover: URL?
     let view: ViewConfig
+    /// Its base and its date, in Recent.
+    var source: NoteSource?
     var compact = false
     var isUniform = false
 
     var body: some View {
-        let cover = CoverSource.url(for: item, field: view.cover, base: node.url, model: model)
         let inset: CGFloat = compact ? 7 : 8
-        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             if let cover {
                 CardCover(url: cover, aspect: view.coverAspect, isWhole: view.coverFormat == .original)
@@ -400,6 +434,7 @@ struct ItemCard: View {
                         .lineLimit(4)
                         .lineSpacing(3)
                 }
+                if let source { SourceLine(source: source).font(.caption) }
                 let present = CardFields.present(item, fields)
                 if !present.isEmpty {
                     CardFields(item: item, fields: present, style: view.shownFieldStyle)
@@ -410,10 +445,19 @@ struct ItemCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxHeight: isUniform ? .infinity : nil, alignment: .top)
-        .background(Theme.page)
-        .clipShape(shape)
-        .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.lineWidth) }
-        .contentShape(shape)
+        .cardOutline()
+    }
+}
+
+extension View {
+    /// What a note's card is drawn on: the page's own color inside a thin
+    /// line.
+    func cardOutline() -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+        return background(Theme.page)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.lineWidth) }
+            .contentShape(shape)
     }
 }
 
@@ -482,14 +526,15 @@ struct KanbanLayout: View {
     /// A card of a column, which the board's column lists. Held, it shows
     /// its menu; dragged, it moves to another column, as on the Mac.
     private func card(_ item: BaseItem, field: FieldDefinition, fields: [FieldDefinition]) -> some View {
-        Button {
+        let cover = CoverSource.url(for: item, field: view.cover, base: node.url, model: model)
+        return Button {
             router.open(.note(item.id))
         } label: {
-            ItemCard(item: item, fields: fields, node: node, view: view, compact: true)
+            ItemCard(item: item, fields: fields, cover: cover, view: view, compact: true)
         }
         .buttonStyle(.plain)
         .draggable(item.id) {
-            ItemCard(item: item, fields: [], node: node, view: view, compact: true)
+            ItemCard(item: item, fields: [], cover: cover, view: view, compact: true)
                 .frame(width: 220)
                 .environment(model)
         }
