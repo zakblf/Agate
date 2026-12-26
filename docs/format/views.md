@@ -50,7 +50,7 @@ Older builds wrote `"kanban"` and `"checklist"` as types; Agate reads them as a 
 | `cardWidth` | Board | A card's width in points, 160 to 600. |
 | `showsContent` | Cards | Whether the start of a note's text shows under its title. Default: shown on Cards, hidden on a board made by older builds. |
 | `fieldStyle` | List, Cards | `detailed` (each name over its value), `inline` (a value per line after its symbol) or `compact` (values one after another). Default: `compact` on a List, `detailed` on Cards. |
-| `rowSize` | List | On iPhone, `large` (a picture, then the values over several lines; default) or `compact` (the values on one line that scrolls). |
+| `rowSize` | List | `large` (a picture, then the values over several lines; default) or `compact` (the values on one line that scrolls). |
 | `showsImage` | List, Table | `false` for lines without a picture. |
 | `widths` | Table | Column widths in points, by field id. |
 | `showsTotals` | Table | `true` adds a last row with the sum of Number fields. |

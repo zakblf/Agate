@@ -35,6 +35,8 @@ enum NamePrompt {
     case renameFolder(SidebarNode)
     case renameCategory(String)
     case renameNote(BaseItem)
+    /// A view of the open base.
+    case renameView(ViewConfig)
     case renameSpace(Space)
 
     var id: String {
@@ -44,6 +46,7 @@ enum NamePrompt {
         case .renameFolder(let node): "folder-\(node.id)"
         case .renameCategory(let name): "category-\(name)"
         case .renameNote(let item): "note-\(item.id)"
+        case .renameView(let view): "view-\(view.id)"
         case .renameSpace(let space): "space-\(space.id)"
         }
     }
@@ -55,6 +58,7 @@ enum NamePrompt {
         case .renameFolder: String(localized: "Rename Base")
         case .renameCategory: String(localized: "Rename Collection")
         case .renameNote: String(localized: "Rename Note")
+        case .renameView: String(localized: "Rename View")
         case .renameSpace: String(localized: "Rename Vault")
         }
     }
@@ -65,6 +69,7 @@ enum NamePrompt {
         case .newBase, .renameFolder: String(localized: "Base Name")
         case .newCategory, .renameCategory: String(localized: "Collection Name")
         case .renameNote: String(localized: "Note Name")
+        case .renameView: String(localized: "View Name")
         case .renameSpace: String(localized: "Vault Name")
         }
     }
@@ -82,6 +87,7 @@ enum NamePrompt {
         case .renameFolder(let node): node.name
         case .renameCategory(let name): name
         case .renameNote(let item): item.title
+        case .renameView(let view): view.name
         case .renameSpace(let space): space.name
         }
     }
@@ -122,6 +128,7 @@ struct NamePromptSheet: View {
         case .renameFolder(let node): model.renameFolder(node, to: name)
         case .renameCategory(let old): model.renameCategory(old, to: name)
         case .renameNote(let item): model.renameItem(item, to: name)
+        case .renameView(let view): model.renameView(view, to: name)
         case .renameSpace(let space): model.renameSpace(space.id, to: name)
         }
     }

@@ -73,8 +73,8 @@ extension AppModel {
         updateConfig(of: base) { $0.renameView(view.id, to: name) }
     }
 
-    /// Adds a view of the open base and opens it: with its name given, or
-    /// with the layout's name, typed over at once in the views' menu.
+    /// Adds a view of the open base and opens it, with its name given or the
+    /// layout's.
     func addView(_ type: ViewType, named name: String? = nil) {
         guard let base = selectedBase else { return }
         let config = base.config ?? BaseConfig()
@@ -83,7 +83,6 @@ extension AppModel {
         let view = config.withLayoutDefaults(ViewConfig(id: id, name: typed.isEmpty ? type.defaultName : typed, type: type))
         updateConfig(of: base) { $0.views.append(view) }
         selectView(id)
-        if name == nil { activeWindow?.renamingViewID = id }
     }
 
     /// Shows a view with another layout, keeping its filters and sorts.

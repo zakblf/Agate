@@ -23,6 +23,7 @@ struct OptionsForm<Content: View>: View {
                 .formStyle(.grouped)
                 .labelStyle(OptionsLabelStyle())
                 .toggleStyle(.switch)
+                .switchTint()
                 .controlSize(.small)
                 // The bubble's own glass shows behind the groups.
                 .scrollContentBackground(.hidden)
@@ -132,10 +133,13 @@ struct PageLine<Icon: View>: View {
     let title: String
     var value: String?
     let page: OptionsPage
+    /// What a click does first, such as showing the view the page is about.
+    var willOpen: (() -> Void)?
     @ViewBuilder let icon: Icon
 
     var body: some View {
         Button {
+            willOpen?()
             window.optionsPath.append(page)
         } label: {
             LabeledContent {

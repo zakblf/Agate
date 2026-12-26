@@ -36,10 +36,11 @@ extension AppModel {
         sidebar.flatMap(\.allBases).filter(\.isOpen)
     }
 
-    /// The base New Note writes to: the open one, or on Home the base of
-    /// the note changed last, or the first base.
+    /// The base New Note writes to: the open one, or on Home the one shown
+    /// last, else the base of the note changed last, or the first base.
     var newNoteBase: SidebarNode? {
         if let base = selectedBase { return base.isOpen ? base : nil }
+        if let shown = activeWindow?.pageBase, shown.isOpen { return shown }
         if let last = recentItems.lazy.compactMap({ self.base(of: $0) }).first(where: \.isOpen) { return last }
         return openBases.first
     }

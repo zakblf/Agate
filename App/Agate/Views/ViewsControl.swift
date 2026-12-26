@@ -109,9 +109,9 @@ final class ViewsToolbarView: NSView {
     }
 
     private var current: (views: [WindowModel.ViewName], open: String?) {
-        // On Home, the kinds of notes the wall shows.
+        // On Recent, the kinds of its notes; on Home, the bar is hidden.
         if windowModel.selectedBaseID == nil {
-            return (WindowModel.homeKinds, windowModel.homeKind)
+            return (WindowModel.recentKinds, windowModel.recentKind.rawValue)
         }
         let views = windowModel.viewNames
         let open = views.contains { $0.id == windowModel.openViewID } ? windowModel.openViewID : views.first?.id
@@ -359,7 +359,7 @@ final class ViewsToolbarView: NSView {
     fileprivate func pick(_ id: String) {
         guard id != openID else { return }
         if windowModel.selectedBaseID == nil {
-            windowModel.homeKind = id
+            windowModel.recentKind = RecentKind(rawValue: id) ?? .all
             return
         }
         windowModel.selectView(id)

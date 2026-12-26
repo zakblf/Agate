@@ -7,7 +7,7 @@ import VaultKit
 struct RecentScreen: View {
     @Environment(MobileModel.self) private var model
     @State private var top = PageTop()
-    @State private var kind = WallKind.all
+    @State private var kind = RecentKind.all
 
     var body: some View {
         let prefs = model.homePrefs
@@ -20,7 +20,7 @@ struct RecentScreen: View {
             .onChange(of: "\(kind)|\(prefs.recentLayout)") { Task { await top.startOver(in: model) } }
             .safeAreaInset(edge: .top, spacing: 8) {
                 TabStrip(
-                    WallKind.allCases.map { TabItem(id: $0, title: $0.title, icon: .symbol($0.symbol)) },
+                    RecentKind.allCases.map { TabItem(id: $0, title: $0.title, icon: .symbol($0.symbol)) },
                     selection: $kind
                 )
                 .risingTabs(top, buttons: 1)
@@ -45,7 +45,7 @@ private struct RecentNotes: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
-    let kind: WallKind
+    let kind: RecentKind
     let prefs: HomePrefs
 
     var body: some View {

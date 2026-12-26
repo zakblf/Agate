@@ -61,7 +61,7 @@ extension MobileModel {
 
     /// The recent notes of a kind: the last changed, or the last made, as
     /// their options sort them.
-    func recentNotes(_ kind: WallKind) -> [BaseItem] {
+    func recentNotes(_ kind: RecentKind) -> [BaseItem] {
         let items = switch homePrefs.sort {
         case .modified: recentItems
         case .created:

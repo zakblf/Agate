@@ -131,7 +131,7 @@ extension ToggleStyle where Self == BoxToggleStyle {
 /// One of a few options, as the view tabs show it: a gray capsule, the
 /// option chosen on a lighter one that slides to the next. Small, its
 /// options are set in small type.
-struct CapsulePicker<Value: Hashable>: View {
+struct CapsulePicker<Value: Hashable, OptionMenu: View>: View {
     let options: [Value]
     @Binding var selection: Value
     /// Each option's width; nil fits each to its title.
@@ -139,6 +139,8 @@ struct CapsulePicker<Value: Hashable>: View {
     var help: ((Value) -> String)?
     /// Each option's symbol, shown in place of its title.
     var symbol: ((Value) -> String)?
+    /// Each option's menu, on a right click.
+    let menu: (Value) -> OptionMenu
     let title: (Value) -> String
     @Environment(\.controlSize) private var controlSize
     @Namespace private var namespace
@@ -146,13 +148,14 @@ struct CapsulePicker<Value: Hashable>: View {
     init(
         _ options: [Value], selection: Binding<Value>, optionWidth: CGFloat? = nil,
         help: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
-        title: @escaping (Value) -> String
+        menu: @escaping (Value) -> OptionMenu, title: @escaping (Value) -> String
     ) {
         self.options = options
         _selection = selection
         self.optionWidth = optionWidth
         self.help = help
         self.symbol = symbol
+        self.menu = menu
         self.title = title
     }
 
@@ -185,6 +188,7 @@ struct CapsulePicker<Value: Hashable>: View {
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
+                .contextMenu { menu(option) }
                 .help(help?(option) ?? "")
                 .accessibilityLabel(help?(option) ?? title(option))
                 .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -195,6 +199,18 @@ struct CapsulePicker<Value: Hashable>: View {
     }
 
     private var isSmall: Bool { controlSize == .small || controlSize == .mini }
+}
+
+extension CapsulePicker where OptionMenu == EmptyView {
+    init(
+        _ options: [Value], selection: Binding<Value>, optionWidth: CGFloat? = nil,
+        help: ((Value) -> String)? = nil, symbol: ((Value) -> String)? = nil,
+        title: @escaping (Value) -> String
+    ) {
+        self.init(
+            options, selection: selection, optionWidth: optionWidth, help: help, symbol: symbol,
+            menu: { _ in EmptyView() }, title: title)
+    }
 }
 
 /// Under the option chosen in a segmented choice: a white capsule that

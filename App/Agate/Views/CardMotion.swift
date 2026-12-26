@@ -25,7 +25,7 @@ enum CardMotion {
     static let hover = Spring(response: Theme.motionResponse, damping: Theme.motionDamping)
     /// Home's cards arriving, and a card let go: `Theme.settle`.
     static let settle = Spring(response: Theme.settleResponse, damping: Theme.settleDamping)
-    /// Home's wall as its notes change: `Theme.motion`.
+    /// Cards as their notes change: `Theme.motion`.
     static let glide = Spring(response: Theme.motionResponse, damping: Theme.motionDamping)
     /// The note panel beside the cards, at their pace, and never past its
     /// place: it would leave a gap at the window's edge.

@@ -400,7 +400,7 @@ private struct TabStandIn: View {
                 // The close button's line. The gray lets the page through, so
                 // it is never laid twice.
                 Theme.card.frame(height: 28)
-                WallPageArt(item: item, prefs: HomePrefs(), isCompact: true, isCut: true) { EmptyView() }
+                NotePageArt(item: item)
             }
         } else {
             Group {
@@ -453,5 +453,64 @@ private extension MobileModel {
             if path.hasSuffix("." + VaultLayout.lockedNoteExtension) { return String(localized: "Locked Note") }
             return ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         }
+    }
+}
+
+/// A note as a page: its title, then the start of its text, or of its
+/// checklist, cut where the page ends.
+private struct NotePageArt: View {
+    let item: BaseItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(item.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                // A note locked on its own, open for now, says so.
+                KindMark(item: item)
+            }
+            Group {
+                if let rows = Self.checklist(item.excerpt) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(Array(rows.prefix(4).enumerated()), id: \.offset) { _, row in
+                            HStack(spacing: 8) {
+                                Image(systemName: row.done ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(Theme.tertiaryText)
+                                Text(row.text)
+                                    .strikethrough(row.done)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                } else {
+                    Text(item.plainExcerpt)
+                        .lineSpacing(3)
+                        .lineLimit(6)
+                }
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(Theme.secondaryText)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.card)
+    }
+
+    /// The text's checklist, when it holds two items or more.
+    private static func checklist(_ text: String) -> [(text: String, done: Bool)]? {
+        var rows: [(text: String, done: Bool)] = []
+        for line in text.split(separator: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let lower = trimmed.lowercased()
+            if trimmed.hasPrefix("- [ ] ") || trimmed.hasPrefix("* [ ] ") {
+                rows.append((String(trimmed.dropFirst(6)), false))
+            } else if lower.hasPrefix("- [x] ") || lower.hasPrefix("* [x] ") {
+                rows.append((String(trimmed.dropFirst(6)), true))
+            }
+        }
+        return rows.count >= 2 ? rows : nil
     }
 }

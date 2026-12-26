@@ -495,7 +495,7 @@ extension AppModel {
                     })
                 }
                 commands.append(PaletteCommand(id: "rename-view", title: String(localized: "Rename View…"), systemImage: "pencil") { [weak self] in
-                    self?.activeWindow?.renamingViewID = view.id
+                    self?.sheet = .name(.renameView(view))
                 })
             }
             commands.append(PaletteCommand(id: "fields", title: String(localized: "Edit Fields…"), systemImage: "list.bullet.rectangle", shortcut: "⌥⌘,") { [weak self] in
@@ -565,6 +565,9 @@ extension AppModel {
         }
         commands.append(PaletteCommand(id: "home", title: String(localized: "Home"), systemImage: "house", shortcut: "⇧⌘H") { [weak self] in
             self?.openHome(inNewTab: false)
+        })
+        commands.append(PaletteCommand(id: "recent", title: String(localized: "Recent"), systemImage: "clock") { [weak self] in
+            self?.openRecent()
         })
         commands.append(PaletteCommand(id: "new-base", title: String(localized: "New Base…"), systemImage: "square.stack", shortcut: "⇧⌘N") { [weak self] in
             self?.sheet = .name(.newBase(in: nil))

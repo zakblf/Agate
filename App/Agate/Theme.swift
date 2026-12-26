@@ -93,6 +93,8 @@ enum Theme {
 
     /// Inside a cell: the "Open" chip, a cell's outline, a checkbox.
     static let cellRadius: CGFloat = 4
+    /// The line around a note's card.
+    static let lineWidth: CGFloat = 1
     /// Fields, icon wells, rows: under the pointer, open, or where a note
     /// is dropped.
     static let controlRadius: CGFloat = 8
@@ -114,10 +116,6 @@ enum Theme {
     /// The glass panel of a floating window, as Import Notes or Turn On
     /// Encryption (`FloatingWindow`).
     static let panelRadius: CGFloat = 22
-    /// The Options panel and the views' menu: their width, and the height
-    /// of a line in them.
-    static let panelWidth: CGFloat = 320
-    static let panelLineHeight: CGFloat = 30
     static let smallControlHeight: CGFloat = 22
     static let controlHeight: CGFloat = 28
     /// The inner margin of views inside the content area.
@@ -164,15 +162,14 @@ enum Theme {
     // Four motions, the same on the iPhone, and no other curve or duration
     // in a view: what slides in (a note, a page of Options) slides
     // on `slide`; what moves in place (a tab, a card under the pointer, a
-    // card that glides and the note panel beside it, Home's wall) on
-    // `motion`; what comes
+    // card that glides and the note panel beside it) on `motion`; what comes
     // back to rest on `settle`; a hover, a check or a press on `quick`.
     // Home's folders keep their own spring, `FolderMetrics.spring`. With
     // Reduce Motion, nothing slides or moves: it changes at once, or fades
     // on `quick`.
 
     /// What moves in place: a tab, a card under the pointer or gliding to
-    /// its place, Home's wall. Home's spring, soft, gliding without
+    /// its place. Home's spring, soft, gliding without
     /// bouncing.
     static let motion = Animation.spring(response: motionResponse, dampingFraction: motionDamping)
     /// What comes back to rest: a card let go after a press, cards

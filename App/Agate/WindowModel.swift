@@ -52,7 +52,7 @@ final class WindowModel: Identifiable {
 
     // MARK: Place
 
-    /// The open base; nil shows Home.
+    /// The open base; nil shows Home, or Recent.
     var selectedBaseID: String? {
         didSet {
             guard selectedBaseID != oldValue else { return }
@@ -63,6 +63,26 @@ final class WindowModel: Identifiable {
             baseChanged()
         }
     }
+    /// Whether what shows with no base open is Recent rather than Home. It
+    /// stays as it was under a base, for a note opened from there to close
+    /// back to it.
+    private(set) var isRecentOpen = false
+    var isHome: Bool { selectedBaseID == nil && !isRecentOpen }
+
+    func openHome() { leaveBase(forRecent: false) }
+    func openRecent() { leaveBase(forRecent: true) }
+
+    private func leaveBase(forRecent isRecent: Bool) {
+        guard selectedBaseID != nil || isRecentOpen != isRecent else { return }
+        isRecentOpen = isRecent
+        if selectedBaseID != nil {
+            selectedBaseID = nil
+        } else {
+            if !optionsPath.isEmpty { optionsPath = [] }
+            placeChanged()
+        }
+    }
+
     /// The base whose page the window holds: the open base, or on Home the
     /// base shown last. Its page stays made under Home, hidden and as it
     /// was, so going Home and back takes nothing out of the window and
@@ -92,7 +112,7 @@ final class WindowModel: Identifiable {
         homeNoteID != nil && homeNoteID == selectedItemID
     }
 
-    /// A note opened over Home closes back there.
+    /// A note opened over Home, or over Recent, closes back there.
     func openNoteFromHome(_ item: BaseItem) {
         homeNoteID = nil
         if selectedBaseID == nil, !app.wantsNewTab, let base = app.base(id: app.baseID(of: item)),
@@ -162,12 +182,6 @@ final class WindowModel: Identifiable {
     var sheet: AppSheet? {
         didSet { window?.isUnderFloatingWindow = sheet != nil }
     }
-    /// The view whose name is to be typed in the view bar, as one is added
-    /// or Rename is picked.
-    var renamingViewID: String?
-    /// Whether the pages below show in the views' menu, under the view
-    /// button, rather than in the Options panel.
-    var optionsInViews = false
     /// The open view's filters as the Filter pages edit them.
     var filterDraft: FilterDraft?
     /// The edited filters' save, after a pause.
@@ -184,19 +198,13 @@ final class WindowModel: Identifiable {
     /// Whether the last change of `optionsPath` went back a page, so the
     /// page shown slides in from the left rather than the right.
     @ObservationIgnored private(set) var optionsWentBack = false
-    /// Opens the open view's options in the views' menu, at a page of them.
-    func showViewOptions(_ page: OptionsPage? = nil) {
-        optionsInViews = true
-        optionsPath = page.map(\.viewPath) ?? [.view]
-    }
-
     /// Whether the Options panel shows the open view's filters, or one
     /// of them.
     var isFilterPanelOpen: Bool {
         get { optionsPath.contains(.filter) }
         set {
             if newValue {
-                showViewOptions(.filter)
+                optionsPath = OptionsPage.filter.path
             } else if optionsPath.contains(.filter) {
                 optionsPath = []
             }
@@ -242,11 +250,10 @@ final class WindowModel: Identifiable {
     private(set) var canGoForward = false
     @ObservationIgnored private var isStarted = false
 
-    /// The kind of notes Home's wall shows, picked in the toolbar's views
-    /// bar.
-    var homeKind = "all"
+    /// The kind of notes Recent shows, picked in the toolbar's views bar.
+    var recentKind = RecentKind.all
 
-    static let homeKinds: [ViewName] = WallKind.allCases.map { kind in
+    static let recentKinds: [ViewName] = RecentKind.allCases.map { kind in
         ViewName(id: kind.rawValue, name: kind.title, icon: .symbol(kind.symbol))
     }
 
@@ -338,7 +345,7 @@ final class WindowModel: Identifiable {
 
     /// What the window shows, as its history and its saved tab keep it.
     var place: Place {
-        guard let base = selectedBase else { return .home }
+        guard let base = selectedBase else { return isRecentOpen ? .recent : .home }
         return Place(
             baseID: base.id, viewID: currentView?.id, itemID: selectedItemID,
             isExpanded: selectedItemID == nil ? nil : isNoteExpanded)
@@ -448,7 +455,8 @@ final class WindowModel: Identifiable {
         guard !isApplyingPlace else { return }
         let place = self.place
         guard place != recordedPlace else { return }
-        let isStep = recordedPlace.baseID != place.baseID || (place.itemID != nil && recordedPlace.itemID != place.itemID)
+        let isStep = recordedPlace.baseID != place.baseID || recordedPlace.isRecent != place.isRecent
+            || (place.itemID != nil && recordedPlace.itemID != place.itemID)
         if isStep {
             if Date().timeIntervalSince(lastStep) > 0.8 {
                 back.append(recordedPlace)
@@ -472,7 +480,7 @@ final class WindowModel: Identifiable {
             refreshChrome()
         }
         guard let baseID = place.baseID, let base = app.base(id: baseID) else {
-            selectedBaseID = nil
+            leaveBase(forRecent: place.isRecent == true)
             return
         }
         if let viewID = place.viewID, viewIDs[baseID] != viewID { viewIDs[baseID] = viewID }
@@ -623,7 +631,7 @@ final class WindowModel: Identifiable {
     /// Back to Home with no history, when the vault closes.
     func reset() {
         isApplyingPlace = true
-        selectedBaseID = nil
+        openHome()
         isApplyingPlace = false
         pageBaseID = nil
         viewIDs = [:]
@@ -742,9 +750,9 @@ final class WindowModel: Identifiable {
 }
 
 /// A base whose icon is being picked, and where its picker shows: in the
-/// Options panel, or beside the base's row or tile whose menu was opened.
+/// Options panel, or beside the base's row or folder whose menu was opened.
 struct IconPicking: Equatable {
-    enum Anchor { case toolbar, sidebar, favorites }
+    enum Anchor { case toolbar, sidebar, favorites, home }
     let baseID: String
     let anchor: Anchor
 }

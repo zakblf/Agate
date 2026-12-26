@@ -55,7 +55,7 @@ ZONES = [
      "The window around the page: sidebar, toolbar, tabs, views bar, transitions."),
     ("mac-note", ["App/Agate/Views/ItemDetailView", "App/Agate/Views/PropertiesView", "App/Agate/Views/ImageField"],
      "A note's page: header and properties around the editor."),
-    ("mac-home", ["App/Agate/Views/Home", "App/Shared/HomeWall"], "Home."),
+    ("mac-home", ["App/Agate/Views/Home", "App/Shared/HomePrefs"], "Home."),
     ("mac-other", ["App/Agate/"], "Settings, import, command palette, menus and panels: opened on demand."),
     ("iphone-state", ["App/AgateMobile/MobileModel", "App/AgateMobile/SavedVault", "App/AgateMobile/Undo"],
      "The iPhone's observed state."),

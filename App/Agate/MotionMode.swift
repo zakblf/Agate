@@ -133,7 +133,7 @@ enum MotionMode {
         // Back from Home.
         model.selectView("cards")
         try? await Task.sleep(for: .seconds(1.5))
-        model.selectedBaseID = nil
+        model.openHome(inNewTab: false)
         try? await Task.sleep(for: .seconds(1.5))
         model.selectedBaseID = env["AGATE_MOTION_BASE"] ?? "Reads"
         await film(window, "09-back-from-home", seconds: 1.2, to: output)
@@ -163,7 +163,7 @@ enum MotionMode {
             try? await Task.sleep(for: .milliseconds(500))
             let baseID = windowModel.selectedBaseID
             if fromHome {
-                windowModel.selectedBaseID = nil
+                windowModel.openHome()
                 try? await Task.sleep(for: .milliseconds(500))
                 windowModel.openNoteFromHome(item)
             } else {

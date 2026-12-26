@@ -447,7 +447,7 @@ final class AppModel {
             }
             // A base that is gone, deleted here or elsewhere, leaves Home.
             for window in windows {
-                if let id = window.selectedBaseID, basesByID[id] == nil { window.selectedBaseID = nil }
+                if let id = window.selectedBaseID, basesByID[id] == nil { window.openHome() }
             }
         } catch {
             show(error)

@@ -596,14 +596,14 @@ extension NSAppearance {
     }
 }
 
-/// A tab's icon: Home's house, or its base's icon.
+/// A tab's icon: Home's house, Recent's clock, or its base's icon.
 struct TabIcon: Equatable {
-    private let choice: IconChoice?
+    private let choice: IconChoice
 
     @MainActor
     init(place: Place, app: AppModel) {
         guard let baseID = place.baseID else {
-            choice = nil
+            choice = .symbol(place.isRecent == true ? "clock" : "house")
             return
         }
         choice = app.base(id: baseID)?.config?.iconChoice ?? .baseDefault
@@ -612,8 +612,6 @@ struct TabIcon: Equatable {
     @MainActor
     var image: NSImage? {
         switch choice {
-        case nil:
-            Self.symbol("house")
         case .symbol(let name):
             Self.symbol(name) ?? Self.symbol(IconChoice.baseDefault.text)
         case .emoji(let emoji):

@@ -465,9 +465,9 @@ extension SearchScope {
     /// The recent notes' symbols, for the same kinds.
     fileprivate var symbol: String {
         switch self {
-        case .all: WallKind.all.symbol
-        case .pictures: WallKind.pictures.symbol
-        case .notes: WallKind.notes.symbol
+        case .all: RecentKind.all.symbol
+        case .pictures: RecentKind.pictures.symbol
+        case .notes: RecentKind.notes.symbol
         case .bases: "square.stack"
         }
     }

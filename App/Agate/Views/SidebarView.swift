@@ -45,7 +45,7 @@ struct SidebarView: View {
         return List(selection: selection) {
             Label("Home", systemImage: "house")
                 .tag(SidebarItem.home)
-                .listRowBackground(SelectionPill(isOn: window.selectedBaseID == nil))
+                .listRowBackground(SelectionPill(isOn: window.isHome))
                 .background(ListTuner())
 
             if !model.favoriteBases.isEmpty {
@@ -203,7 +203,7 @@ struct SidebarView: View {
     private var selection: Binding<SidebarItem?> {
         Binding(
             get: {
-                guard let id = window.selectedBaseID else { return .home }
+                guard let id = window.selectedBaseID else { return window.isRecentOpen ? nil : .home }
                 let favorite = isFavoriteSelected && model.favoriteBases.contains { $0.id == id }
                 if let base = model.base(id: id), unfolded.contains(SidebarEntry.base(base, favorite: favorite).id),
                    !base.unfoldedViews.isEmpty, let view = window.currentView {
@@ -214,7 +214,7 @@ struct SidebarView: View {
             set: { item in
                 switch item {
                 case .home:
-                    window.selectedBaseID = nil
+                    window.openHome()
                 case .base(let id):
                     isFavoriteSelected = false
                     window.selectedBaseID = id

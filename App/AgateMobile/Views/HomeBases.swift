@@ -1,12 +1,6 @@
 import SwiftUI
 import VaultKit
 
-/// The bases Home shows: all of them, the favorites, or a collection's.
-enum HomeFilter: Hashable {
-    case all, favorites
-    case collection(String)
-}
-
 /// Says how many bases there are, or how many the tab picked has.
 struct HomeBasesTitle: View {
     @Environment(MobileModel.self) private var model

@@ -15,8 +15,7 @@ extension AppModel {
         let index = views.firstIndex { $0.id == viewID } ?? 0
         return [
             .action(String(localized: "Rename View…"), "pencil") { [weak self] in
-                self?.selectView(viewID)
-                self?.activeWindow?.renamingViewID = viewID
+                self?.sheet = .name(.renameView(view))
             },
             .action(String(localized: "Duplicate View"), "plus.square.on.square") { [weak self] in self?.duplicateView(view) },
             .divider,
