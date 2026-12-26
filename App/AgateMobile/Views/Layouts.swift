@@ -159,7 +159,7 @@ struct TableLayout: View {
 
     private func headerRow(fields: [FieldDefinition], width: CGFloat) -> some View {
         row(width: width, isHeader: true) {
-            header(String(localized: "Title"), width: titleColumn, inset: titleInset)
+            header(String(localized: "Title"), symbol: "textformat", width: titleColumn, inset: titleInset)
         } cells: {
             if source != nil {
                 header(String(localized: "Base"), symbol: "cylinder.split.1x2", width: Self.baseWidth * scale)
