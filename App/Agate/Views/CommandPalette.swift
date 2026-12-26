@@ -63,17 +63,14 @@ struct CommandPalette: View {
         guard !trimmed.isEmpty else {
             switch scope {
             case .all: return model.recentItems.prefix(6).map(Row.item)
-            case .notes: return model.recentItems.filter { !$0.isPicture }.prefix(12).map(Row.item)
-            case .pictures: return model.recentItems.filter(\.isPicture).prefix(24).map(Row.item)
             case .bases: return bases.map(Row.base)
+            default: return model.recentItems.filter(scope.holds).prefix(isGrid ? 24 : 12).map(Row.item)
             }
         }
         let words = trimmed.split(separator: " ").map(String.init)
         func matches(_ text: String) -> Bool { words.allSatisfy { text.localizedStandardContains($0) } }
         let named = bases.filter { matches($0.name) }.map(Row.base)
         switch scope {
-        case .notes: return results.filter { !$0.isPicture }.map(Row.item)
-        case .pictures: return results.filter(\.isPicture).map(Row.item)
         case .bases: return named
         case .all:
             let commands = model.paletteCommands(openSettings: { openSettings() }).filter { matches($0.title) }.prefix(6)
@@ -82,6 +79,7 @@ struct CommandPalette: View {
             all += commands.map(Row.command)
             all += newNote.map(Row.command)
             return all
+        default: return results.filter(scope.holds).map(Row.item)
         }
     }
 
@@ -409,7 +407,7 @@ private struct PaletteImage: View {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    Image(systemName: item.isPicture ? "photo" : "doc.text")
+                    Image(systemName: item.kind == .pdf ? "doc" : item.isPicture ? "photo" : "doc.text")
                         .font(.system(size: 20))
                         .foregroundStyle(Theme.secondaryText)
                 }

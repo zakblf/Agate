@@ -1,17 +1,24 @@
 import Foundation
 import VaultKit
 
-/// What search finds: the scopes of ⌘K on the Mac and of Search on the
-/// iPhone.
+/// What search finds, on both devices: the kinds of Recent, then the bases.
 enum SearchScope: CaseIterable {
-    case all, pictures, notes, bases
+    case all, pictures, notes, files, bases
 
-    var title: String {
+    var title: String { kind?.title ?? String(localized: "Bases") }
+    var symbol: String { kind?.symbol ?? "square.stack" }
+
+    /// Whether a note is found in it.
+    func holds(_ item: BaseItem) -> Bool { kind?.holds(item) ?? false }
+
+    /// Recent's own, but for the bases.
+    private var kind: RecentKind? {
         switch self {
-        case .all: String(localized: "All")
-        case .pictures: String(localized: "Pictures")
-        case .notes: String(localized: "Notes")
-        case .bases: String(localized: "Bases")
+        case .all: .all
+        case .pictures: .pictures
+        case .notes: .notes
+        case .files: .files
+        case .bases: nil
         }
     }
 }

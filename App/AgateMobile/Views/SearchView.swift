@@ -352,12 +352,7 @@ final class SearchQuery {
     /// index also finds those whose name only starts as its own.
     func holds(_ item: BaseItem) -> Bool {
         if case .base(let id, _, _) = filter, (item.id as NSString).deletingLastPathComponent != id { return false }
-        return switch scope {
-        case .all: true
-        case .pictures: item.isPicture
-        case .notes: !item.isPicture
-        case .bases: false
-        }
+        return scope.holds(item)
     }
 
     func clear() {
@@ -458,18 +453,6 @@ struct SearchField: View {
         Toggle(isOn: Binding { search.filter == filter } set: { search.filter = $0 ? filter : nil }, label: label)
             // The app's own is not one a menu can draw.
             .toggleStyle(.automatic)
-    }
-}
-
-extension SearchScope {
-    /// The recent notes' symbols, for the same kinds.
-    fileprivate var symbol: String {
-        switch self {
-        case .all: RecentKind.all.symbol
-        case .pictures: RecentKind.pictures.symbol
-        case .notes: RecentKind.notes.symbol
-        case .bases: "square.stack"
-        }
     }
 }
 
