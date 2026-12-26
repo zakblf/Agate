@@ -43,14 +43,6 @@ struct GroupHeader: View {
 
 // MARK: Table
 
-/// How a table is drawn: in a frame, with its lines, or its values alone on
-/// the page. Both are in the app only while one is being chosen.
-enum TableStyle: String, CaseIterable {
-    case framed, open
-
-    static let key = "tableStyle"
-}
-
 /// Rows and columns, the title column scrolling with the others, one way at
 /// a time as on the board: across or down, never on a slant. Only the rows
 /// on screen are made, so a base of thousands of notes opens as fast as a
@@ -85,11 +77,17 @@ struct TableLayout: View {
     /// Before a title: the page's margin when nothing frames the table.
     private var titleInset: CGFloat { isFramed ? 12 : Theme.margin }
 
-    /// The field whose picture is beside the title, as in a List.
-    private var pictureField: String? { view.cover ?? config?.fields.first { $0.type == .image }?.id }
+    /// The field whose picture is beside the title, as in a List; nil when
+    /// the view shows it as a column.
+    private var pictureField: String? {
+        guard let field = view.cover ?? config?.fields.first(where: { $0.type == .image })?.id,
+              !ShownFields.fields(for: view, config: config).contains(where: { $0.id == field })
+        else { return nil }
+        return field
+    }
 
     var body: some View {
-        let fields = ShownFields.fields(for: view, config: config).filter { $0.id != pictureField }
+        let fields = ShownFields.fields(for: view, config: config)
         let columns = fields.reduce(source == nil ? 0 : Self.baseWidth) { $0 + Self.width(of: $1) } * scale
         let width = max(titleColumn + columns, viewport - (isFramed ? 2 * Theme.margin : 0))
         ScrollView([.horizontal, .vertical]) {
@@ -166,13 +164,6 @@ struct TableLayout: View {
             }
             ForEach(fields) { field in
                 header(field.name, symbol: field.type.symbol, width: Self.width(of: field) * scale)
-            }
-        }
-        .background {
-            if isFramed {
-                UnevenRoundedRectangle(
-                    topLeadingRadius: Theme.cardRadius, topTrailingRadius: Theme.cardRadius, style: .continuous)
-                    .fill(Theme.card)
             }
         }
     }

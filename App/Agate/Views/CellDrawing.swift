@@ -418,8 +418,8 @@ enum CellDrawing {
 
     /// A small rounded picture, or a quiet sign when it cannot be shown.
     /// No border, as the thumbnail of the Image field.
-    static func thumbnail(_ image: NSImage?, failed: Bool, in rect: NSRect) {
-        let path = NSBezierPath(roundedRect: rect, xRadius: Theme.cellRadius, yRadius: Theme.cellRadius)
+    static func thumbnail(_ image: NSImage?, failed: Bool, in rect: NSRect, radius: CGFloat = Theme.cellRadius) {
+        let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
         quietFill.setFill()
         path.fill()
         if let image {
