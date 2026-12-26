@@ -85,15 +85,6 @@ extension CoverFormat {
 }
 
 extension FieldStyle {
-    /// The style drawn small, where its name has no room.
-    var symbol: String {
-        switch self {
-        case .detailed: "list.dash.header.rectangle"
-        case .inline: "list.bullet"
-        case .compact: "text.justify"
-        }
-    }
-
     /// What the style looks like, under its name in the menu.
     var example: String {
         switch self {

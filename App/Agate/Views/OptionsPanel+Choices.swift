@@ -10,7 +10,11 @@ enum OptionsChoice: Hashable {
     case newView
     /// The field one setting of the open view uses.
     case viewField(ViewChoice)
-    /// The field a note's banner takes its picture from.
+    /// How a view's cards show their fields.
+    case fieldStyle
+    /// How much of its picture a note's banner shows.
+    case bannerStyle
+    /// The field it takes the picture from.
     case bannerImage
     case collection
     /// The type of one of the base's fields, by id.
@@ -24,6 +28,8 @@ enum OptionsChoice: Hashable {
         switch self {
         case .newView: String(localized: "New View")
         case .viewField(let choice): choice.title
+        case .fieldStyle: String(localized: "Field Style")
+        case .bannerStyle: String(localized: "Note Banner")
         case .bannerImage: String(localized: "Banner Image")
         case .collection: String(localized: "Collection")
         case .fieldType: String(localized: "Type")
@@ -48,6 +54,8 @@ struct ChoicePage: View {
         switch choice {
         case .newView: newView
         case .viewField(let choice): viewField(choice)
+        case .fieldStyle: fieldStyle
+        case .bannerStyle: bannerStyle
         case .bannerImage:
             fieldList(base.config?.shownPictures ?? [], base.config?.bannerField) { id in
                 model.updateConfig(of: base) { $0.banner = id }
@@ -65,8 +73,10 @@ struct ChoicePage: View {
         if window.optionsPath.last == .choice(choice) { window.optionsPath.removeLast() }
     }
 
-    private func line(_ title: String, symbol: String? = nil, isOn: Bool, pick: @escaping () -> Void) -> some View {
-        ChoiceLine(title: title, symbol: symbol, isOn: isOn) {
+    private func line(
+        _ title: String, detail: String? = nil, symbol: String? = nil, isOn: Bool, pick: @escaping () -> Void
+    ) -> some View {
+        ChoiceLine(title: title, detail: detail, symbol: symbol, isOn: isOn) {
             pick()
             goBack()
         }
@@ -91,6 +101,19 @@ struct ChoicePage: View {
                     ActionLine(type.defaultName, symbol: type.symbol) {
                         model.addView(type)
                         window.optionsPath = OptionsPage.views.path + [.view]
+                    }
+                }
+            }
+        }
+    }
+
+    private var bannerStyle: some View {
+        let current = base.config?.bannerStyle ?? .whole
+        return OptionsForm {
+            OptionsSection {
+                ForEach(BannerStyle.allCases, id: \.self) { style in
+                    line(style.title, detail: style.example, isOn: style == current) {
+                        model.updateConfig(of: base) { $0.bannerStyle = style }
                     }
                 }
             }
@@ -155,6 +178,18 @@ struct ChoicePage: View {
                 ForEach(choice.fields(in: base.config)) { field in
                     line(field.name, symbol: field.symbol, isOn: field.id == current) {
                         change { choice.set(field.id, of: &$0) }
+                    }
+                }
+            }
+        }
+    }
+
+    private var fieldStyle: some View {
+        OptionsForm {
+            OptionsSection {
+                ForEach(FieldStyle.allCases, id: \.self) { style in
+                    line(style.title, detail: style.example, isOn: style == view.shownFieldStyle) {
+                        change { $0.fieldStyle = style == $0.defaultFieldStyle ? nil : style }
                     }
                 }
             }
@@ -241,6 +276,8 @@ struct ChoicePage: View {
 /// One choice of a page of them, checked once it is the one.
 private struct ChoiceLine: View {
     let title: String
+    /// What it does, under its name, when that does not say it.
+    let detail: String?
     let symbol: String?
     let isOn: Bool
     let pick: () -> Void
@@ -251,8 +288,15 @@ private struct ChoiceLine: View {
                 if let symbol {
                     Label(title, systemImage: symbol)
                 } else {
-                    Text(title)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .lineLimit(1)
+                        if let detail {
+                            Text(detail)
+                                .font(Theme.small)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                    }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "checkmark")

@@ -30,13 +30,9 @@ struct BasePage: View {
                             set: { style in model.updateConfig(of: base) { $0.viewTabs = style == .names ? nil : style } })) { $0.title }
                     PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
                     if let pictures = config?.shownPictures, !pictures.isEmpty {
-                        SegmentLine(
-                            title: String(localized: "Note Banner"), symbol: "photo", values: BannerStyle.allCases,
-                            selection: Binding(
-                                get: { config?.bannerStyle ?? .whole },
-                                set: { style in model.updateConfig(of: base) { $0.bannerStyle = style } }),
-                            picture: { $0.symbol }
-                        ) { $0.title }
+                        PageLine(
+                            String(localized: "Note Banner"), symbol: "photo", value: (config?.bannerStyle ?? .whole).title,
+                            page: .choice(.bannerStyle))
                         if pictures.count > 1, let field = config?.bannerField {
                             PageLine(
                                 String(localized: "Banner Image"), symbol: "photo.stack",

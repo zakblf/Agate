@@ -136,12 +136,9 @@ struct ViewPage: View {
             }
         }
         if view.isBoard { boardCardSize } else { columns }
-        SegmentLine(
-            title: String(localized: "Field Style"), symbol: "list.bullet.rectangle", values: FieldStyle.allCases,
-            selection: Binding(get: { view.shownFieldStyle }, set: { style in
-                change { $0.fieldStyle = style == $0.defaultFieldStyle ? nil : style }
-            }), picture: { $0.symbol }
-        ) { $0.title }
+        PageLine(
+            String(localized: "Field Style"), symbol: "list.bullet.rectangle", value: view.shownFieldStyle.title,
+            page: .choice(.fieldStyle))
     }
 
     /// How many cards fill the view's width. A pick replaces the card

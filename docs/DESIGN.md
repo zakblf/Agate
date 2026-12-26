@@ -194,7 +194,7 @@ Before writing a control, check whether it exists here. The chat's are in `App/S
 | `GlassMenu` | A menu of those rows beside its button, for logos a system menu can't draw: Settings › AI. A delete in it is `isDestructive`, red | Mac |
 | `GlassSearch` | The search on top of a list, in a capsule of glass; at the bottom of All Chats on iPhone | Mac, iPhone |
 | `OptionsForm`, `OptionsSection`, `PageLine`, `ActionLine` (`OptionsLines`) | The pages of Options: a system form, its lines that open a page or act | Mac, iPhone |
-| `SegmentLine`, `StepLine`, `ChoicePage` | A choice in Options: two to four side by side at the end of the line, by their names, or by their symbols with the names in a tooltip; a number with the system's stepper; more on a page, the one made checked, which goes back once one is picked | Mac |
+| `SegmentLine`, `StepLine`, `ChoicePage` | A choice in Options: two to four side by side at the end of the line, by their names, or by their symbols when each draws its choice (a cover's shape), the names in a tooltip; choices a symbol would not explain (Note Banner, Field Style) are on a page, a line under each name saying what it does; a number with the system's stepper; more on a page, the one made checked, which goes back once one is picked | Mac |
 | `PickLine` | A choice in Options, in a menu | iPhone |
 | `SegmentSection`, `LayoutSection` | In Options, a choice of a few side by side, all in sight, on the system's segmented control, a symbol before each name: a view's layout, Recent's, the size of Home's folders | iPhone |
 | `RowButton`, `DiscButton` | What a row can do, a symbol alone; a small round button, as Send, Save, Cancel | Mac, iPhone |
