@@ -58,6 +58,9 @@ enum Theme {
     /// Background of what is under the pointer: a row of the sidebar, of
     /// a view or of a panel, a button. The same gray everywhere.
     static let hover = Color(nsColor: Palette.hover)
+    /// What is pressed, or chosen in a list over glass: the one gray
+    /// darker than the rest.
+    static let pressed = Color(nsColor: Palette.pressed)
     /// The accent color chosen in Settings, Ink unless picked.
     @MainActor static var accent: Color { Color(nsColor: AccentChoice.current.color) }
     /// Ink drawn on top of an accent-filled surface (buttons, arrows,
@@ -97,13 +100,11 @@ enum Theme {
     static let lineWidth: CGFloat = 1
     /// Fields, icon wells, rows: under the pointer, open, or where a note
     /// is dropped.
-    static let controlRadius: CGFloat = 8
-    /// A row's highlight: selected, under the pointer, dragged or lit by
-    /// a drop, at `controlRadius`; near the corners of what holds it, a
-    /// popover or a window, concentric to them.
-    static var rowShape: ConcentricRectangle {
-        ConcentricRectangle(corners: .concentric(minimum: .fixed(controlRadius)), isUniform: false)
-    }
+    static let controlRadius: CGFloat = 12
+    /// A line's highlight, under the pointer or chosen, and a small button's:
+    /// a capsule on one line of text, as on the iPhone, and as round on more.
+    static let rowRadius: CGFloat = 16
+    static var rowShape: RoundedRectangle { RoundedRectangle(cornerRadius: rowRadius, style: .continuous) }
     /// Cards, tiles, choices, the groups of Settings.
     static let cardRadius: CGFloat = 14
     /// A cover inside a card, `cardRadius` less 6: inset 8 from the card's
@@ -228,14 +229,13 @@ enum Palette {
     /// lighter gray in dark mode, as the tab in front; out of Boring Mode,
     /// a lighter tint than the page in light mode (`PageTint`).
     static let chosen = drawn("Agate.chosen", resolvedChosen)
-    /// Quiet fills (`Theme.fill`), the same in and out of Boring Mode and
-    /// on the iPhone.
-    static let quiet = NSColor(name: "Agate.quiet") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.10) : NSColor(white: 0, alpha: 0.06)
-    }
-    /// Under the pointer: a step darker than a quiet fill.
-    static let hover = NSColor(name: "Agate.hover") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.12) : NSColor(white: 0, alpha: 0.08)
+    /// Quiet fills (`Theme.fill`) and what is under the pointer: the gray
+    /// of the cards. One light gray for all, and `pressed`.
+    static let quiet = card
+    static let hover = card
+    /// What is pressed, or chosen in a list over glass.
+    static let pressed = NSColor(name: "Agate.pressed") { appearance in
+        appearance.isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.10)
     }
     /// Secondary and tertiary text, the same values as on the iPhone.
     static let secondaryText = NSColor(name: "Agate.secondaryText") { appearance in

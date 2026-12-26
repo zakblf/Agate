@@ -508,9 +508,9 @@ private final class TabView: NSView {
         if isActive || isLifted {
             fill = isDark ? NSColor(white: 1, alpha: isPressed ? 0.2 : 0.15) : PageTint.drawnChosenWhite.withAlphaComponent(isPressed ? 0.8 : 1)
         } else if isPressed {
-            fill = appearance.resolved(.labelColor).withAlphaComponent(0.1)
+            fill = appearance.resolved(Palette.pressed)
         } else if isHovered {
-            fill = appearance.resolved(.labelColor).withAlphaComponent(0.06)
+            fill = appearance.resolved(Palette.hover)
         } else {
             fill = .clear
         }

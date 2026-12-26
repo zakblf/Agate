@@ -544,9 +544,9 @@ private final class ViewSegment: NSView {
         if isOpen {
             fill = .clear
         } else if isPressed {
-            fill = appearance.resolved(.labelColor).withAlphaComponent(0.1)
+            fill = appearance.resolved(Palette.pressed)
         } else if isHovered {
-            fill = appearance.resolved(.labelColor).withAlphaComponent(0.06)
+            fill = appearance.resolved(Palette.hover)
         } else {
             fill = .clear
         }

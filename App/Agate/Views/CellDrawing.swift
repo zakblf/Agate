@@ -404,9 +404,9 @@ enum CellDrawing {
         return rects
     }
 
-    /// A small rounded picture, or a quiet sign when it cannot be shown.
+    /// A small rounded picture, gray until it is decoded.
     /// No border, as the thumbnail of the Image field.
-    static func thumbnail(_ image: NSImage?, failed: Bool, in rect: NSRect, radius: CGFloat = Theme.cellRadius) {
+    static func thumbnail(_ image: NSImage?, in rect: NSRect, radius: CGFloat = Theme.cellRadius) {
         let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
         quietFill.setFill()
         path.fill()
@@ -418,8 +418,6 @@ enum CellDrawing {
             let target = NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2, width: size.width, height: size.height)
             image.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             NSGraphicsContext.restoreGraphicsState()
-        } else if failed {
-            drawSymbol("photo", size: rect.width * 0.42, color: .tertiaryLabelColor, x: rect.midX - rect.width * 0.27, midY: rect.midY)
         }
     }
 
@@ -489,8 +487,10 @@ enum CellDrawing {
             let url = model.imageURL(for: raw, in: item.url.deletingLastPathComponent())
             let picture = url.flatMap { images?.image($0, maxPixel: 200) }
             let failed = url.map { CoverCache.shared.hasFailed($0) } ?? true
-            thumbnail(picture, failed: failed, in: NSRect(x: x, y: midY - 10, width: 20, height: 20))
-            return text(ImageSource.label(for: raw), font: body, color: .secondaryLabelColor, x: x + 28, midY: midY, maxX: maxX)
+            // A picture that can't be shown leaves its link alone.
+            if !failed { thumbnail(picture, in: NSRect(x: x, y: midY - 10, width: 20, height: 20)) }
+            return text(
+                ImageSource.label(for: raw), font: body, color: .secondaryLabelColor, x: failed ? x : x + 28, midY: midY, maxX: maxX)
         case .url:
             return link(value.textValue ?? "", font: body, color: textColor, x: x, midY: midY, maxX: maxX, links: links)
         default:

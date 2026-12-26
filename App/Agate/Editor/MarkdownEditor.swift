@@ -23,9 +23,6 @@ struct MarkdownEditor: NSViewRepresentable {
     /// laid out and measured the properties at every key (H1 in
     /// docs/perf/HOTSPOTS.md). Nil gives it again at each update.
     var headerKey: AnyHashable?
-    /// How far the text has scrolled, from the top of the header, and where
-    /// the text's top is in the editor, lower under the find bar.
-    var onScroll: ((_ offset: CGFloat, _ top: CGFloat) -> Void)?
     /// Called with the text inside a clicked `[[link]]`.
     var openLink: (String) -> Void = { _ in }
     /// Note titles for `[[` completion.
@@ -75,7 +72,6 @@ struct MarkdownEditor: NSViewRepresentable {
         textView.string = document.untrackedText
         context.coordinator.isReplacing = false
         textView.saveImage = saveImage
-        textView.onScroll = onScroll
         textView.resolveImage = resolveImage
         textView.imageBase = imageBase
         textView.folds.attach(to: textView.textContentStorage)
@@ -120,7 +116,6 @@ struct MarkdownEditor: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let textView = scrollView.documentView as? MarkdownTextView else { return }
         textView.saveImage = saveImage
-        textView.onScroll = onScroll
         textView.resolveImage = resolveImage
         if textView.imageBase != imageBase {
             textView.imageBase = imageBase
@@ -434,7 +429,6 @@ final class MarkdownTextView: NSTextView {
         didSet { if imageBase != oldValue { images.removeAll() } }
     }
     var resolveImage: ((String) -> URL?)?
-    var onScroll: ((_ offset: CGFloat, _ top: CGFloat) -> Void)?
     private(set) lazy var slashMenu = SlashMenu(textView: self)
     private(set) lazy var formatBar = FormatBar(textView: self)
     /// Images loaded, by the source written in the note.
@@ -641,7 +635,6 @@ final class MarkdownTextView: NSTextView {
     }
 
     @objc private func textScrolled() {
-        if let onScroll, let clip = followedClip { onScroll(clip.bounds.minY, clip.frame.minY) }
         slashMenu.close()
         formatBar.update()
         layoutWaitingTables()

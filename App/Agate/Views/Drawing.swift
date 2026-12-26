@@ -5,7 +5,7 @@ import SwiftUI
 
 extension View {
     /// A soft background while the pointer is over the view.
-    func hoverHighlight(cornerRadius: CGFloat = Theme.controlRadius) -> some View {
+    func hoverHighlight(cornerRadius: CGFloat = Theme.rowRadius) -> some View {
         modifier(HoverHighlight(cornerRadius: cornerRadius))
     }
 }
@@ -16,7 +16,7 @@ private struct HoverHighlight: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: cornerRadius))
+            .background(isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: cornerRadius, style: .continuous))
             .onHover { isHovered = $0 }
     }
 }

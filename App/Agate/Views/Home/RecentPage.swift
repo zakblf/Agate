@@ -94,7 +94,7 @@ private struct RecentRow: View {
                 case .compact: compact(cover)
                 }
             }
-            .background(isHovered ? Theme.card : .clear, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
+            .background(isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
             .contentShape(.rect)
         }
     }
@@ -234,7 +234,7 @@ private struct RecentTableRow: View {
             .font(Theme.body)
             .lineLimit(1)
             .frame(height: TableController.rowHeight)
-            .background(isHovered ? Theme.card : .clear, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
+            .background(isHovered ? Theme.hover : .clear, in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
             .contentShape(.rect)
         }
     }

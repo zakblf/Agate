@@ -94,7 +94,7 @@ struct CommandPalette: View {
     private static let topHit = String(localized: "Top Hit")
     private static let pictures = String(localized: "Pictures")
     /// The row the arrows are on: a quiet gray, not the accent.
-    static let selection = Color.primary.opacity(0.1)
+    static let selection = Theme.pressed
 
     var body: some View {
         let sections = self.sections

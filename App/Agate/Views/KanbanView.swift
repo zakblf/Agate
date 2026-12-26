@@ -410,7 +410,7 @@ final class BoardColumn: NSView, NoteTablePointer, NSTableViewDataSource, NSTabl
         CellDrawing.text("\(group.items.count)", font: CellDrawing.smallNumber, color: .tertiaryLabelColor, x: end + 8, midY: midY, maxX: plus.minX - 4)
         if isPlusHovered {
             CellDrawing.hover.setFill()
-            NSBezierPath(roundedRect: plus, xRadius: Theme.controlRadius, yRadius: Theme.controlRadius).fill()
+            NSBezierPath(ovalIn: plus).fill()
         }
         CellDrawing.drawSymbol(
             "plus", size: 12, weight: .medium, color: isPlusHovered ? .labelColor : .secondaryLabelColor,

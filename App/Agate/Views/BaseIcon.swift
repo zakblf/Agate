@@ -132,7 +132,7 @@ struct KindMark: View {
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
                 .frame(height: 14)
-                .background(.secondary.opacity(0.14), in: .capsule)
+                .background(Theme.fill, in: .capsule)
         }
     }
 }
@@ -304,7 +304,7 @@ private struct IconCell<Content: View>: View {
             label
                 .frame(maxWidth: .infinity)
                 .frame(height: 28)
-                .background(isChosen ? Theme.fill : (isHovered ? Theme.hover : .clear),
+                .background(isChosen ? Theme.pressed : (isHovered ? Theme.hover : .clear),
                             in: .rect(cornerRadius: Theme.controlRadius, style: .continuous))
                 .contentShape(.rect)
         }

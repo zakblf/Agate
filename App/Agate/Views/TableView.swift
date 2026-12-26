@@ -1037,8 +1037,7 @@ final class GridRowView: NSTableRowView {
     var tint: NSColor? {
         guard kind == .item else { return nil }
         if isOpen || isProposed { return CellDrawing.accentFill }
-        // As a List's line.
-        return isHovered ? Palette.card : nil
+        return isHovered ? CellDrawing.hover : nil
     }
 
     /// The title cell, once the row has its cells: before that, as when
@@ -1196,7 +1195,7 @@ final class GridCell: NSView, DrawsLinks {
                 // As far from the tint's left edge as from its top.
                 x = gutter + (bounds.height - 2 - side) / 2
                 CellDrawing.thumbnail(
-                    picture, failed: false, in: NSRect(x: x, y: midY - side / 2, width: side, height: side), radius: 6)
+                    picture, in: NSRect(x: x, y: midY - side / 2, width: side, height: side), radius: 6)
                 x += side + 9
             }
             let end = CellDrawing.text(
@@ -1241,7 +1240,7 @@ final class GridCell: NSView, DrawsLinks {
         let width = CellDrawing.width(of: String(localized: "Open"), font: CellDrawing.smallMedium) + 16
         let rect = NSRect(x: maxX - width, y: midY - 10, width: width, height: 20)
         CellDrawing.quietFill.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: Theme.cellRadius, yRadius: Theme.cellRadius).fill()
+        NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
         CellDrawing.text(String(localized: "Open"), font: CellDrawing.smallMedium, color: .secondaryLabelColor, x: rect.minX + 8, midY: midY, maxX: rect.maxX - 7)
         return rect.minX
     }
@@ -1293,10 +1292,13 @@ final class GridCell: NSView, DrawsLinks {
             CellDrawing.text(text, font: CellDrawing.body, color: .secondaryLabelColor, x: end + 4, midY: midY, maxX: maxX)
         case .image:
             guard let raw = value.textValue else { return }
-            CellDrawing.thumbnail(thumbnail.image, failed: thumbnail.failed, in: NSRect(x: x, y: midY - 10, width: 20, height: 20))
+            // A picture that can't be shown leaves its link alone.
+            if !thumbnail.failed {
+                CellDrawing.thumbnail(thumbnail.image, in: NSRect(x: x, y: midY - 10, width: 20, height: 20))
+            }
             CellDrawing.text(
                 ImageSource.label(for: raw), font: CellDrawing.body, color: editable ? .labelColor : .secondaryLabelColor,
-                x: x + 28, midY: midY, maxX: maxX)
+                x: thumbnail.failed ? x : x + 28, midY: midY, maxX: maxX)
         case .url:
             if editable {
                 CellDrawing.editableLink(value.textValue ?? "", font: CellDrawing.body, x: x, midY: midY, maxX: maxX, links: links)

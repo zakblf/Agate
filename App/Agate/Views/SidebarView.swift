@@ -419,7 +419,7 @@ private struct UnfoldArrow: View {
                 .foregroundStyle(.secondary)
                 .rotationEffect(.degrees(isUnfolded ? 90 : 0))
                 .frame(width: Self.size, height: Self.size)
-                .background(Circle().fill(Theme.hover))
+                .background(Circle().fill(Theme.pressed))
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -597,7 +597,7 @@ struct SelectionPill: View {
             if isOn {
                 Color.clear.glassEffect(.regular, in: .capsule)
             } else if isHovered {
-                Capsule().fill(Theme.card)
+                Capsule().fill(Theme.hover)
             }
         }
         .padding(.horizontal, 10)

@@ -324,7 +324,7 @@ private struct ChatIcon: View {
             .font(Theme.bodyMedium)
             .foregroundStyle(Theme.secondaryText)
             .frame(width: 34, height: 34)
-            .background(isOn ? Theme.fill : isHovered && isEnabled ? GlassRows.hover : .clear, in: Circle().inset(by: 3))
+            .background(isOn ? Theme.pressed : isHovered && isEnabled ? GlassRows.hover : .clear, in: Circle().inset(by: 3))
             .contentShape(.circle)
             .opacity(isEnabled ? 1 : 0.35)
             .onHover { isHovered = $0 }

@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import VaultKit
 
-// The picture across the top of a note, the same on the Mac and the
+// The picture at the top of a note, the same on the Mac and the
 // iPhone: its base's Image field, shown as a banner rather than among the
 // properties. Each platform places it and offers its own way to change it.
 
@@ -98,8 +98,32 @@ struct NoteBanner: View {
         (fills || !image.isTall) && image.size.height * width > (height + 1) * image.size.width
     }
 
+    /// Over the picture. On the Mac, a menu opens at least as wide as its
+    /// button: this one opens at the pointer, at its own width.
     private func menu(_ image: PlatformImage) -> some View {
+        #if os(macOS)
+        Button {
+            NSHostingMenu(rootView: items(image)).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        } label: {
+            Color.clear.contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Banner")
+        #else
         Menu {
+            items(image)
+        } label: {
+            Color.clear.contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Banner")
+        #endif
+    }
+
+    private func items(_ image: PlatformImage) -> some View {
+        Group {
             Button("Change Image…", systemImage: "photo.badge.plus", action: change)
             Button("View Full Size", systemImage: "arrow.up.left.and.arrow.down.right") {
                 Task { viewed = await Self.file(for: url) }
@@ -127,13 +151,7 @@ struct NoteBanner: View {
             Button("Show as Property", systemImage: "list.bullet", action: showAsProperty)
             Divider()
             Button("Remove Image", systemImage: "trash", role: .destructive, action: remove)
-        } label: {
-            Color.clear.contentShape(.rect)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .accessibilityLabel("Banner")
     }
 
     /// A file Quick Look can open: the picture's, or for a web one, whose

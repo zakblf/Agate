@@ -157,6 +157,6 @@ struct SlashMenuView: View {
         .padding(.horizontal, 6)
         .frame(height: SlashMenu.rowHeight)
         .contentShape(.rect)
-        .background(isSelected ? Theme.fill : .clear, in: Theme.rowShape)
+        .background(isSelected ? Theme.pressed : .clear, in: Theme.rowShape)
     }
 }

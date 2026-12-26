@@ -34,64 +34,17 @@ enum NoteLayout {
     /// The width of the reading column, as in the mockup.
     static let columnWidth: CGFloat = 740
     /// Around the title's line, 32 points tall.
-    static let titleTop: CGFloat = 16
+    static let titleTop: CGFloat = 14
     static let titleBottom: CGFloat = 8
-    static let titleHeight: CGFloat = titleTop + 32 + titleBottom
-
-    /// Above a banner.
-    static let bannerTop: CGFloat = 16
+    /// Above and below a banner, with the title's and the properties' own:
+    /// about as much as `margin` beside it.
+    static let bannerGap: CGFloat = 4
+    /// Beside the text, in a panel or a window narrower than its column.
+    static let margin: CGFloat = 20
 
     /// A banner's height, a share of its width.
     static func bannerHeight(width: CGFloat) -> CGFloat {
         min(max(width * 0.36, 160), 270).rounded()
-    }
-}
-
-/// How far a note has scrolled. Read by its title alone, which goes up with
-/// the banner over it, then stays at the top.
-@MainActor @Observable
-final class NoteScroll {
-    private(set) var offset: CGFloat = 0
-    /// Where the text's top is, lower under the find bar.
-    private(set) var top: CGFloat = 0
-
-    func move(to offset: CGFloat, top: CGFloat) {
-        // Past any banner, the title no longer moves.
-        let offset = min(offset, 400)
-        if offset != self.offset { self.offset = offset }
-        if top != self.top { self.top = top }
-    }
-}
-
-/// Places a note's title under its banner, or at the top once the banner
-/// has scrolled away.
-private struct TitleUnderBanner: ViewModifier {
-    let scroll: NoteScroll
-    let bannerHeight: CGFloat
-
-    func body(content: Content) -> some View {
-        content.offset(y: bannerHeight == 0 ? 0 : scroll.top + max(NoteLayout.bannerTop + bannerHeight - scroll.offset, 0))
-    }
-}
-
-/// Hides what has scrolled under a note's title, once its banner has
-/// scrolled away and the title stays at the top. The title has no fill of
-/// its own, which would show as a band on the note panel's glass.
-private struct ClippedUnderTitle: ViewModifier {
-    let scroll: NoteScroll
-    let bannerHeight: CGFloat
-
-    func body(content: Content) -> some View {
-        let isUnder = bannerHeight > 0 && scroll.offset >= NoteLayout.bannerTop + bannerHeight
-        content.clipShape(BelowTop(inset: isUnder ? scroll.top + NoteLayout.titleHeight : 0))
-    }
-
-    private struct BelowTop: Shape {
-        let inset: CGFloat
-
-        func path(in rect: CGRect) -> Path {
-            Path(CGRect(x: rect.minX, y: rect.minY + inset, width: rect.width, height: max(rect.height - inset, 0)))
-        }
     }
 }
 
@@ -147,8 +100,6 @@ struct NoteDetailView: View {
     /// The title of the note shown, as typed.
     @State private var title = ""
     @FocusState private var isTitleFocused: Bool
-    /// How far a note with a banner has scrolled, for its title.
-    @State private var scroll = NoteScroll()
     /// A banner's picture that could not be read.
     @State private var failedBanner: URL?
     /// The banner comes and goes with web images.
@@ -212,7 +163,6 @@ struct NoteDetailView: View {
         rename()
         if next !== document {
             close(document)
-            scroll.move(to: 0, top: scroll.top)
         }
         document = next
         shown = note
@@ -222,7 +172,7 @@ struct NoteDetailView: View {
     @ViewBuilder
     private func content(_ document: NoteDocument, _ note: BaseItem) -> some View {
         GeometryReader { proxy in
-            let inset = max(28, (proxy.size.width - NoteLayout.columnWidth) / 2)
+            let inset = max(NoteLayout.margin, (proxy.size.width - NoteLayout.columnWidth) / 2)
             let banner = banner(document, note)
             let bannerHeight = banner == nil ? 0 : NoteLayout.bannerHeight(width: proxy.size.width - inset * 2)
             VStack(alignment: .leading, spacing: 0) {
@@ -243,8 +193,6 @@ struct NoteDetailView: View {
                 .padding(.horizontal, inset)
                 .padding(.top, NoteLayout.titleTop)
                 .padding(.bottom, NoteLayout.titleBottom)
-                .modifier(TitleUnderBanner(scroll: scroll, bannerHeight: bannerHeight))
-                .zIndex(1)
 
                 if document.isSealed {
                     // Locked: its properties show and change as usual, its
@@ -256,14 +204,10 @@ struct NoteDetailView: View {
                                 .padding(.horizontal, inset)
                         }
                     }
-                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
-                        scroll.move(to: offset, top: 0)
-                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .modifier(ClippedUnderTitle(scroll: scroll, bannerHeight: bannerHeight))
-                    .padding(.top, banner == nil ? 0 : -NoteLayout.titleHeight)
                 } else {
-                    // The properties scroll away with the text; the title stays.
+                    // The banner and the properties scroll away with the
+                    // text; the title stays.
                     MarkdownEditor(
                         document: document, horizontalInset: inset - 5,
                         header: AnyView(
@@ -272,16 +216,12 @@ struct NoteDetailView: View {
                         headerKey: HeaderKey(document: ObjectIdentifier(document), note: note,
                                              base: model.base(of: note), inset: inset,
                                              banner: banner, bannerHeight: bannerHeight),
-                        onScroll: { [scroll] offset, top in scroll.move(to: offset, top: top) },
                         openLink: { model.openLink($0, from: note.url) },
                         completions: { model.linkCompletions(for: $0) },
                         saveImage: note.isLocked ? nil : { data, ext in model.saveImage(data, extension: ext, for: note) },
                         imageBase: note.isLocked ? nil : note.url.deletingLastPathComponent(),
                         resolveImage: { model.imageURL(for: $0, in: note.url.deletingLastPathComponent()) })
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .modifier(ClippedUnderTitle(scroll: scroll, bannerHeight: bannerHeight))
-                        // Behind the title, which follows the banner.
-                        .padding(.top, banner == nil ? 0 : -NoteLayout.titleHeight)
                 }
 
                 BacklinksBar(item: note)
@@ -301,7 +241,7 @@ struct NoteDetailView: View {
         var bannerHeight: CGFloat
     }
 
-    /// The picture across the top, from the base's Image field; none for
+    /// The picture under the title, from the base's Image field; none for
     /// a note sealed whole, as on a card.
     private func banner(_ document: NoteDocument, _ note: BaseItem) -> NoteBannerSource? {
         guard !note.isSealedWhole else { return nil }
@@ -310,8 +250,7 @@ struct NoteDetailView: View {
         }
     }
 
-    /// What scrolls away above the text: the banner, the room its title
-    /// takes under it, and the properties.
+    /// What scrolls away above the text: the banner and the properties.
     private func top(
         _ document: NoteDocument, _ note: BaseItem, inset: CGFloat, banner: NoteBannerSource?, height: CGFloat
     ) -> some View {
@@ -321,8 +260,7 @@ struct NoteDetailView: View {
                     failedBanner = banner.url
                 }
                 .padding(.horizontal, inset)
-                .padding(.top, NoteLayout.bannerTop)
-                Color.clear.frame(height: NoteLayout.titleHeight)
+                .padding(.vertical, NoteLayout.bannerGap)
             }
             properties(document, note, inset: inset, banner: banner?.field)
         }
@@ -371,7 +309,7 @@ struct FileDetailView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let inset = max(28, (proxy.size.width - NoteLayout.columnWidth) / 2)
+            let inset = max(NoteLayout.margin, (proxy.size.width - NoteLayout.columnWidth) / 2)
             VStack(alignment: .leading, spacing: 0) {
                 NoteHeader(item: item) {
                     TextField("Untitled", text: $title)
@@ -388,8 +326,8 @@ struct FileDetailView: View {
                         }
                 }
                 .padding(.horizontal, inset)
-                .padding(.top, 16)
-                .padding(.bottom, 8)
+                .padding(.top, NoteLayout.titleTop)
+                .padding(.bottom, NoteLayout.titleBottom)
                 preview(inset: inset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -538,7 +476,8 @@ struct NoteHeader<Title: View>: View {
                 }
             }
             .labelStyle(.iconOnly)
-            .padding(.trailing, 4)
+            // The last symbol, not its frame, ends in line with the banner.
+            .padding(.trailing, -4)
         }
         .frame(height: 32)
     }

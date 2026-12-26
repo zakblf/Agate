@@ -57,8 +57,8 @@ extension AppModel {
     }
 }
 
-/// A small rounded picture of an image value, or a quiet sign when it
-/// cannot be shown.
+/// A small rounded picture of an image value, gray until it is decoded;
+/// nothing when it cannot be shown.
 struct ImageThumb: View {
     let url: URL?
     var size: CGFloat = 22
@@ -66,29 +66,28 @@ struct ImageThumb: View {
     @State private var failed = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: Theme.cellRadius)
-            .fill(Theme.fill)
-            .overlay {
-                if let image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFill()
-                } else if failed {
-                    Image(systemName: "photo")
-                        .font(.system(size: size * 0.42))
-                        .foregroundStyle(Theme.tertiaryText)
-                }
+        ZStack {
+            if !failed {
+                Theme.fill
+                    .overlay {
+                        if let image {
+                            Image(nsImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        }
+                    }
+                    .frame(width: size, height: size)
+                    .clipShape(.rect(cornerRadius: Theme.cellRadius))
             }
-            .frame(width: size, height: size)
-            .clipShape(.rect(cornerRadius: Theme.cellRadius))
-            .task(id: url) {
-                image = nil
-                failed = false
-                guard let url else { failed = true; return }
-                image = CoverCache.shared.cached(url)
-                if image == nil { image = await CoverCache.shared.load(url, maxPixel: 200) }
-                failed = image == nil
-            }
+        }
+        .task(id: url) {
+            image = nil
+            failed = false
+            guard let url else { failed = true; return }
+            image = CoverCache.shared.cached(url)
+            if image == nil { image = await CoverCache.shared.load(url, maxPixel: 200) }
+            failed = image == nil
+        }
     }
 }
 
@@ -110,12 +109,17 @@ struct ImageFieldControl: View {
     let onChange: (String?) -> Void
     @State private var isEditing = false
     @State private var isTargeted = false
+    @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
 
     var body: some View {
         Button { isEditing = true } label: {
             HStack(spacing: 8) {
                 if let value {
-                    ImageThumb(url: model.imageURL(for: value, in: base), size: isCompact ? 20 : 24)
+                    // A picture on the web shows its site alone while web
+                    // images are off.
+                    if let url = model.imageURL(for: value, in: base), url.isFileURL || loadsWebImages {
+                        ImageThumb(url: url, size: isCompact ? 20 : 24)
+                    }
                     Text(ImageSource.label(for: value))
                         .foregroundStyle(isCompact ? Color.primary : Theme.secondaryText)
                         .lineLimit(1)
@@ -127,7 +131,7 @@ struct ImageFieldControl: View {
             }
             .padding(.horizontal, 8)
             .frame(minHeight: 28)
-            .background(isTargeted ? Theme.accentFill : .clear, in: .rect(cornerRadius: Theme.controlRadius))
+            .background(isTargeted ? Theme.accentFill : .clear, in: Theme.rowShape)
             .contentShape(.rect)
             .hoverHighlight()
         }

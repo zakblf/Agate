@@ -357,7 +357,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
     private func drawItem(_ item: BaseItem, isChecked: Bool, isHovered: Bool, in rect: NSRect, view: NSView) {
         let isSelected = item.id == selectedItemID
         if isSelected || isHovered {
-            (isSelected ? CellDrawing.accentFill : Palette.card).setFill()
+            (isSelected ? CellDrawing.accentFill : CellDrawing.hover).setFill()
             NSBezierPath(roundedRect: rect, xRadius: Theme.controlRadius, yRadius: Theme.controlRadius).fill()
         }
         let midY = rect.midY
@@ -376,7 +376,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
             let side = Self.pictureSize
             // As far from the line's left edge as from its top, or after its box.
             let x = checkField == nil ? rect.minX + (rect.height - side) / 2 : titleStart
-            CellDrawing.thumbnail(picture, failed: false, in: NSRect(x: x, y: midY - side / 2, width: side, height: side), radius: 6)
+            CellDrawing.thumbnail(picture, in: NSRect(x: x, y: midY - side / 2, width: side, height: side), radius: 6)
             titleStart = x + side + 9
         }
         let end = rect.maxX - 16
@@ -405,7 +405,7 @@ final class ChecklistController: NSObject, NoteTablePointer, NSTableViewDataSour
         if let url = row.picture {
             let size = Self.largePicture
             CellDrawing.thumbnail(
-                images.image(url, maxPixel: 300), failed: false,
+                images.image(url, maxPixel: 300),
                 in: NSRect(x: x - Self.largeGap - size.width, y: rect.midY - size.height / 2, width: size.width, height: size.height),
                 radius: Self.largeRadius)
         }
