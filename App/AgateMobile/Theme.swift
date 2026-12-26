@@ -5,8 +5,8 @@ import VaultKit
 /// The colors, sizes and fonts of the iPhone app, under the same six
 /// rules as the Mac app (see the Mac's `Theme`):
 ///
-/// 1. Cards, groups and tiles are flat soft gray (`card`): no border, no
-///    shadow, no glass.
+/// 1. Groups and tiles are flat soft gray (`card`): no border, no shadow,
+///    no glass. A note's card (`ItemCard`) is a thin line on the page.
 /// 2. Liquid Glass only on what floats: the header's buttons, the view
 ///    tabs, menus, the conflict banner. One chosen exception: Home's
 ///    folders (`FavoriteFolderArt`).
@@ -79,6 +79,10 @@ enum Theme {
     @MainActor private static var chosenColors: [AccentChoice?: UIColor] = [:]
     /// Lines between rows and columns, `hairline` thick.
     static let border = Color.primary.opacity(0.08)
+    /// The thin line around a note's card (`ItemCard`), a point thick.
+    static let cardLine = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.20) : UIColor(white: 0, alpha: 0.13)
+    })
     /// Behind ==highlighted== text in a note: a soft honey, as a marker
     /// pen, `#FFCC73`, as on the Mac.
     static let highlight = UIColor { traits in

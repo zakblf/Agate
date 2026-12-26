@@ -352,13 +352,13 @@ struct CardsLayout: View {
     }
 }
 
-/// A note as a card, as on the Mac: a soft gray surface without border or
+/// A note as a card: the page's own color inside a thin line, without
 /// shadow, a cover at the top, rounded and set inside the card's edge,
-/// the title on up to two lines, the start of its text on up to three
+/// the title on up to two lines, the start of its text on up to four
 /// when there is no cover, then the fields that have a value, in the
-/// view's style. Compact cards, on the board, have a smaller margin and
-/// no text. Uniform cards, in the Cards view, take the height of the
-/// line's tallest card, and keep the room of a cover they lack, empty.
+/// view's style. Compact cards, on the board, have a smaller margin.
+/// Uniform cards, in the Cards view, take the height of the line's
+/// tallest card. A note without a cover starts with its title.
 struct ItemCard: View {
     @Environment(MobileModel.self) private var model
     let item: BaseItem
@@ -370,22 +370,13 @@ struct ItemCard: View {
 
     var body: some View {
         let cover = CoverSource.url(for: item, field: view.cover, base: node.url, model: model)
-        let keepsEmptyCover = cover == nil && isUniform && view.cover != nil
-        let keepsCover = cover != nil || keepsEmptyCover
         let inset: CGFloat = compact ? 7 : 8
-        let coverRadius = Theme.coverRadius
+        let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             if let cover {
                 CardCover(url: cover, aspect: view.coverAspect, isWhole: view.coverFormat == .original)
-                    .clipShape(.rect(cornerRadius: coverRadius, style: .continuous))
+                    .clipShape(.rect(cornerRadius: Theme.coverRadius, style: .continuous))
                     .padding([.horizontal, .top], inset)
-            } else if keepsEmptyCover {
-                Theme.fill
-                    .aspectRatio(1 / view.coverAspect, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(.rect(cornerRadius: coverRadius, style: .continuous))
-                    .padding([.horizontal, .top], inset)
-                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -402,7 +393,7 @@ struct ItemCard: View {
                             .foregroundStyle(Theme.tertiaryText)
                     }
                 }
-                if view.isContentShown && !keepsCover && !item.excerpt.isEmpty {
+                if view.isContentShown && cover == nil && !item.excerpt.isEmpty {
                     Text(item.excerpt)
                         .font(.footnote)
                         .foregroundStyle(Theme.secondaryText)
@@ -419,10 +410,10 @@ struct ItemCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxHeight: isUniform ? .infinity : nil, alignment: .top)
-        .background(Theme.card)
-        .clipShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
-        .lifted()
-        .contentShape(.rect(cornerRadius: Theme.cardRadius, style: .continuous))
+        .background(Theme.page)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(Theme.cardLine) }
+        .contentShape(shape)
     }
 }
 

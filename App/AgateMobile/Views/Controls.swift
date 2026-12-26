@@ -38,17 +38,6 @@ extension View {
         background(Theme.card, in: .rect(cornerRadius: radius, style: .continuous))
     }
 
-    /// A card of content lifted off the page, as Home's: an opaque page
-    /// under it casts a soft shadow, since the card's own gray is
-    /// translucent and would cast almost none.
-    func lifted(_ radius: CGFloat = Theme.cardRadius) -> some View {
-        background {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(Theme.page)
-                .shadow(color: .black.opacity(0.1), radius: 7, y: 3)
-        }
-    }
-
     /// The accent outline of a card or a tile that is the one chosen, inside
     /// its edge.
     func choiceOutline(_ isChosen: Bool, cornerRadius: CGFloat = Theme.cardRadius) -> some View {
