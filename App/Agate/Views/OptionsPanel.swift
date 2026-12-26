@@ -126,6 +126,7 @@ final class OptionsController: NSViewController {
 
     override func viewDidLayout() {
         super.viewDidLayout()
+        fitBubble()
         if !isSliding { placeShown() }
     }
 
@@ -147,6 +148,9 @@ final class OptionsController: NSViewController {
             resized: { [weak self] height in self?.resized(page, to: height) }))
         // Its ideal height, whatever the bubble's.
         next.sizingOptions = .intrinsicContentSize
+        // It is put under the arrow already: the room the arrow takes is
+        // not left again at its top, nor taken from its bottom.
+        next.safeAreaRegions = []
         pages[page] = next
         let leaving = shown?.controller
         shown = (page, next)
@@ -195,7 +199,9 @@ final class OptionsController: NSViewController {
     }
 
     private func fitBubble() {
-        let size = NSSize(width: OptionsPanel.width, height: shownFrame.height)
+        // The page and, above it, the arrow's room, which the bubble's
+        // size counts with its full-size content.
+        let size = NSSize(width: OptionsPanel.width, height: shownFrame.height + view.safeAreaInsets.top)
         if preferredContentSize != size { preferredContentSize = size }
     }
 

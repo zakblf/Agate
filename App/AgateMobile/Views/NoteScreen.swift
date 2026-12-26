@@ -416,7 +416,7 @@ private struct NoteEditor: View {
             let banner = banner
             if let banner {
                 BannerHeader(
-                    document: document, path: path, field: config?.noteField(banner.field), url: banner.url,
+                    document: document, field: config?.noteField(banner.field), url: banner.url,
                     height: Self.bannerHeight, fills: config?.bannerFills ?? false, onFail: { failedBanner = banner.url })
                     .padding(.horizontal, Theme.margin)
                     .padding(.top, 4)
@@ -491,12 +491,9 @@ private struct NoteEditor: View {
 }
 
 /// The banner of a note, with what its menu does: the picture is changed
-/// in a small sheet, as an Image property's, and left among the properties
-/// of every note of the base when it is not wanted across the top.
+/// in a small sheet, as an Image property's.
 private struct BannerHeader: View {
-    @Environment(MobileModel.self) private var model
     let document: NoteDocument
-    let path: String
     let field: FieldDefinition?
     let url: URL
     let height: CGFloat
@@ -506,16 +503,12 @@ private struct BannerHeader: View {
 
     var body: some View {
         NoteBanner(
-            url: url, height: height,
-            fills: Binding(
-                get: { fills },
-                set: { fills in Task { await model.updateNoteProperties(forItemAt: path) { $0.bannerFills = fills } } }),
+            url: url, height: height, fills: fills,
             position: Binding(
                 get: { document.note.frontmatter.bannerPosition },
                 set: { document.setProperty(BannerPosition.key, $0.map { .text($0.rawValue) }) }),
             onFail: onFail,
             change: { isChanging = true },
-            showAsProperty: { Task { await model.updateNoteProperties(forItemAt: path) { $0.banner = BaseConfig.noBanner } } },
             remove: { if let field { document.setProperty(field.id, nil) } })
         .sheet(isPresented: $isChanging) {
             if let field {

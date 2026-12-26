@@ -29,6 +29,13 @@ struct BasePage: View {
                             get: { (config?.viewTabs ?? .names) == .names ? .names : .icons },
                             set: { style in model.updateConfig(of: base) { $0.viewTabs = style == .names ? nil : style } })) { $0.title }
                     PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
+                    if config?.hasBannerChoice == true {
+                        PickLine(
+                            title: String(localized: "Note Banner"), symbol: "photo", values: BannerStyle.allCases,
+                            selection: Binding(
+                                get: { config?.bannerStyle ?? .whole },
+                                set: { style in model.updateConfig(of: base) { $0.bannerStyle = style } })) { $0.title }
+                    }
                     PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .template)
                 }
                 OptionsSection {

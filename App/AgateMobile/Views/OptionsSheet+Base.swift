@@ -26,6 +26,7 @@ struct BasePage: View {
                     PageLine(String(localized: "Views"), symbol: "square.stack", value: count(max(config?.views.count ?? 0, 1)), page: .views)
                     viewTabs(config)
                     PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
+                    if config?.hasBannerChoice == true { banner(config) }
                     PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .templates)
                 }
             }
@@ -75,6 +76,16 @@ struct BasePage: View {
             selection: Binding(
                 get: { config?.viewTabs ?? .names },
                 set: { style in Task { await model.updateConfig(of: node) { $0.viewTabs = style == .names ? nil : style } } })
+        ) { $0.title }
+    }
+
+    /// How every note of the base shows its picture.
+    private func banner(_ config: BaseConfig?) -> some View {
+        PickLine(
+            title: String(localized: "Note Banner"), symbol: "photo", values: BannerStyle.allCases,
+            selection: Binding(
+                get: { config?.bannerStyle ?? .whole },
+                set: { style in Task { await model.updateConfig(of: node) { $0.bannerStyle = style } } })
         ) { $0.title }
     }
 

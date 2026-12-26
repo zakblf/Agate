@@ -216,15 +216,6 @@ struct FieldsOrderSheet: View {
                     ForEach(images) { Text($0.name).tag($0.id) }
                     Text("None").tag(BaseConfig.noBanner)
                 }
-                if config.bannerField != nil {
-                    Picker("Image Size", selection: Binding(
-                        get: { config.bannerFills },
-                        set: { fills in Task { await model.updateNoteProperties(forItemAt: path) { $0.bannerFills = fills } } })
-                    ) {
-                        Text("Whole Image").tag(false)
-                        Text("Fill Width").tag(true)
-                    }
-                }
             } footer: {
                 Text("The image across the top of every note of the base.")
             }

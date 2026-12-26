@@ -62,18 +62,12 @@ private struct BannerHeader: View {
 
     var body: some View {
         NoteBanner(
-            url: source.url, height: height,
-            fills: Binding(
-                get: { base?.config?.bannerFills ?? false },
-                set: { fills in if let base { model.updateConfig(of: base) { $0.bannerFills = fills } } }),
+            url: source.url, height: height, fills: base?.config?.bannerFills ?? false,
             position: Binding(
                 get: { document.note.frontmatter.bannerPosition },
                 set: { document.setProperty(BannerPosition.key, $0.map { .text($0.rawValue) }) }),
             onFail: onFail,
             change: { isChanging = true },
-            showAsProperty: {
-                if let base { model.updateConfig(of: base) { $0.banner = BaseConfig.noBanner } }
-            },
             remove: { document.setProperty(source.field, nil) })
         .popover(isPresented: $isChanging, arrowEdge: .bottom) {
             ImageValueEditor(

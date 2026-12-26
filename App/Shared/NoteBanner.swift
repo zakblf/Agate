@@ -26,20 +26,52 @@ struct NoteBannerSource: Hashable {
     }
 }
 
+/// How a base's notes show their banner, picked in its options.
+enum BannerStyle: CaseIterable {
+    /// A picture taller than wide, whole at the left.
+    case whole
+    /// Every picture as wide as the text.
+    case fills
+    /// The picture stays among the properties.
+    case none
+
+    var title: String {
+        switch self {
+        case .whole: String(localized: "Whole Image")
+        case .fills: String(localized: "Fill Width")
+        case .none: String(localized: "None")
+        }
+    }
+}
+
+extension BaseConfig {
+    /// Whether the base has a picture to show as a banner.
+    var hasBannerChoice: Bool { pictureFields.contains { !$0.isHidden } }
+
+    var bannerStyle: BannerStyle {
+        get { bannerField == nil ? .none : bannerFills ? .fills : .whole }
+        set {
+            guard newValue != .none else { return banner = Self.noBanner }
+            if banner == Self.noBanner { banner = nil }
+            bannerFills = newValue == .fills
+        }
+    }
+}
+
 /// The banner: a wide picture fills its frame; a tall one, as a book's
 /// cover, shows whole at its left, or zoomed to fill it too. Sharp to its
 /// edges, over nothing. A click or a tap opens its menu.
 struct NoteBanner: View {
     let url: URL
     let height: CGFloat
-    /// Whether a tall picture fills the frame, in every note of the base.
-    @Binding var fills: Bool
+    /// Whether a tall picture fills the frame, in every note of the base
+    /// (`BannerStyle`).
+    let fills: Bool
     /// The part shown of a picture its frame cuts; nil until it is picked.
     @Binding var position: BannerPosition?
     /// The picture could not be read.
     let onFail: () -> Void
     let change: () -> Void
-    let showAsProperty: () -> Void
     let remove: () -> Void
     @State private var loaded: Loaded?
     /// The picture's file, open in Quick Look.
@@ -128,13 +160,6 @@ struct NoteBanner: View {
             Button("View Full Size", systemImage: "arrow.up.left.and.arrow.down.right") {
                 Task { viewed = await Self.file(for: url) }
             }
-            if image.isTall {
-                Picker("Image Size", selection: $fills) {
-                    Text("Whole Image").tag(false)
-                    Text("Fill Width").tag(true)
-                }
-                .pickerStyle(.inline)
-            }
             if isCut(image) {
                 // Its own menu around the picker: a picker in the menu
                 // style has every choice disabled here on iPhone.
@@ -148,7 +173,6 @@ struct NoteBanner: View {
                     .labelsHidden()
                 }
             }
-            Button("Show as Property", systemImage: "list.bullet", action: showAsProperty)
             Divider()
             Button("Remove Image", systemImage: "trash", role: .destructive, action: remove)
         }
