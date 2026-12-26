@@ -3,7 +3,7 @@ import VaultKit
 
 /// The open base's views on the right of the toolbar, on one Liquid Glass
 /// bar as the tabs: each view is its icon and its name, the open one on a
-/// lighter capsule, so one click changes the view. The others are their
+/// gray capsule, so one click changes the view. The others are their
 /// icons alone when the base's options say so. A right click on
 /// a view renames, moves or deletes it; Options › Views lists them all,
 /// and adds one. On Recent it holds the kinds of notes, and on Home the
@@ -15,7 +15,7 @@ import VaultKit
 /// names, they do from half the window, so a base with many leaves the tabs
 /// theirs.
 ///
-/// Changing the view moves one lighter capsule from the old view to the
+/// Changing the view moves one gray capsule from the old view to the
 /// new on a light spring, the bar and the views following with the same
 /// spring; the old name fades out quickly and the new one fades in once
 /// the capsule is on its way, as the view tabs on the iPhone.
@@ -63,7 +63,7 @@ final class ViewsToolbarView: NSView {
     private var widest: NSLayoutConstraint!
     private var ideal: NSLayoutConstraint!
 
-    /// The lighter capsule under the open view, one for the bar, so it
+    /// The gray capsule under the open view, one for the bar, so it
     /// slides from view to view.
     private let chosen = ChosenCapsule()
     /// Where each view is on its way to, and its width.
@@ -479,7 +479,7 @@ final class ViewsToolbarView: NSView {
 }
 
 /// One view of the bar: its icon, and its name when it shows,
-/// over the bar's lighter capsule; under the pointer, on a fainter one.
+/// over the bar's gray capsule; under the pointer, on a fainter one.
 @MainActor
 private final class ViewSegment: NSView {
     var content: WindowModel.ViewName? {
@@ -609,7 +609,7 @@ private final class ViewSegment: NSView {
     override func updateLayer() { updateCapsule() }
 
     /// Another view than the open one under the pointer, on a faint
-    /// capsule; the open one is on the bar's lighter capsule.
+    /// capsule; the open one is on the bar's gray capsule.
     private func updateCapsule() {
         let appearance = effectiveAppearance
         let fill: NSColor
@@ -626,15 +626,14 @@ private final class ViewSegment: NSView {
     }
 }
 
-/// Under the open view: a capsule a little lighter than the bar, as the
-/// tab in front, which slides from view to view.
+/// Under the open view: a capsule of light gray, as the tab in front,
+/// which slides from view to view.
 @MainActor
 private final class ChosenCapsule: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerCurve = .continuous
-        layer?.masksToBounds = false
     }
 
     @available(*, unavailable)
@@ -663,22 +662,10 @@ private final class ChosenCapsule: NSView {
         needsDisplay = true
     }
 
-    /// Drawn again when Boring Mode or the accent changes
-    /// (`AccentChoice.redrawWindows`): the capsule takes the new white.
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        guard let layer else { return }
-        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        let fill = isDark ? NSColor(white: 1, alpha: 0.15) : PageTint.drawnChosenWhite
-        layer.backgroundColor = fill.cgColor
-        layer.shadowColor = NSColor.black.cgColor
-        // Stands out by its shadow and a fine edge, as `ChosenPill`.
-        layer.shadowOpacity = isDark ? 0.3 : 0.16
-        layer.shadowRadius = 2
-        layer.shadowOffset = CGSize(width: 0, height: -1)
-        layer.borderWidth = 0.5
-        layer.borderColor = (isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.06)).cgColor
+        layer?.backgroundColor = effectiveAppearance.resolved(Palette.pressed).cgColor
     }
 }
 

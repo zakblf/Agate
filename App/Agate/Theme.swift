@@ -226,14 +226,15 @@ enum Palette {
         appearance.isDark ? NSColor(white: 1, alpha: 0.065) : NSColor(white: 0, alpha: 0.045)
     }
     /// The chosen option of a segmented choice: white in light mode, a
-    /// lighter gray in dark mode, as the tab in front; out of Boring Mode,
+    /// lighter gray in dark mode; out of Boring Mode,
     /// a lighter tint than the page in light mode (`PageTint`).
     static let chosen = drawn("Agate.chosen", resolvedChosen)
     /// Quiet fills (`Theme.fill`) and what is under the pointer: the gray
     /// of the cards. One light gray for all, and `pressed`.
     static let quiet = card
     static let hover = card
-    /// What is pressed, or chosen in a list over glass.
+    /// What is pressed, or chosen over glass: in a list, and the view and
+    /// the tab in front in the toolbar, where it takes the page's tint.
     static let pressed = NSColor(name: "Agate.pressed") { appearance in
         appearance.isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.10)
     }
