@@ -13,7 +13,6 @@ struct RecentScreen: View {
         let prefs = model.homePrefs
         RecentNotes(kind: kind, prefs: prefs)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .refreshable { await model.reloadEverything() }
             .background { PageTopFollower(top: top, page: .recent) }
             // Another kind or layout starts at its top, the tabs where they
             // are.
@@ -59,8 +58,8 @@ private struct RecentNotes: View {
             }
         } else {
             switch prefs.recentLayout {
-            case .list: list(items)
-            case .cards: cards(items)
+            case .list: list(items).refreshable { await model.reloadEverything() }
+            case .cards: cards(items).refreshable { await model.reloadEverything() }
             case .table: table(items)
             }
         }
@@ -103,7 +102,8 @@ private struct RecentNotes: View {
         let view = ViewConfig(id: "recent", name: "", type: .table, show: prefs.showsDate ? [date] : [])
         return TableLayout(
             node: nil, view: view, config: nil, items: items,
-            source: prefs.showsBase ? { model.noteSource($0, prefs, showsDate: false) } : nil)
+            source: prefs.showsBase ? { model.noteSource($0, prefs, showsDate: false) } : nil,
+            refresh: { [model] in await model.reloadEverything() })
             .dynamicTypeSize(...Theme.cardTypeLimit)
     }
 

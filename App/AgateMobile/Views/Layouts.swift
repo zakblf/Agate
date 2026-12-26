@@ -58,6 +58,10 @@ struct TableLayout: View {
     let items: [BaseItem]
     /// Each note's base, in a column after its title, in Recent.
     var source: ((BaseItem) -> NoteSource?)?
+    /// What pulling the rows down does. Given here, never set on the table
+    /// with `refreshable`: the columns' scroll view would take it, and with
+    /// it every drag down at the top of the rows.
+    let refresh: @MainActor @Sendable () async -> Void
 
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
     @State private var slide = TableSlide()
@@ -124,8 +128,7 @@ struct TableLayout: View {
             .safeAreaPadding(.top, proxy.safeAreaInsets.top)
             .safeAreaPadding(.bottom, proxy.safeAreaInsets.bottom)
             .scrollBounceBehavior(.always, axes: .vertical)
-            .modifier(PullToRefresh())
-            .gesture(DownwardDrag())
+            .refreshable { await refresh() }
             .frame(width: width)
             .modifier(IndicatorInSight(slide: slide, hidden: width - viewport))
         }
@@ -328,55 +331,6 @@ private struct IndicatorInSight: ViewModifier {
 
     func body(content: Content) -> some View {
         content.contentMargins(.trailing, min(max(hidden - slide.x, 0), max(hidden, 0)), for: .scrollIndicators)
-    }
-}
-
-/// Gives the page's refresh to the rows' scroll view: set on the table, it
-/// would go to the one of the columns, which has no pulling down.
-private struct PullToRefresh: ViewModifier {
-    @Environment(\.refresh) private var refresh
-
-    func body(content: Content) -> some View {
-        if let refresh {
-            content.refreshable { await refresh() }
-        } else {
-            content
-        }
-    }
-}
-
-/// Up at the top of the rows, the system gives a drag down to the columns,
-/// which have nothing to do with it. This drag begins with one that goes
-/// more up or down than aside, and the columns wait for it to fail: they
-/// only take a drag that goes aside. It does nothing itself.
-private struct DownwardDrag: UIGestureRecognizerRepresentable {
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let drag = UIPanGestureRecognizer()
-        drag.delegate = context.coordinator
-        drag.maximumNumberOfTouches = 1
-        drag.cancelsTouchesInView = false
-        drag.delaysTouchesEnded = false
-        return drag
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-            guard let drag = gesture as? UIPanGestureRecognizer else { return false }
-            let moved = drag.translation(in: drag.view)
-            return abs(moved.y) > abs(moved.x)
-        }
-
-        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            true
-        }
-
-        /// The columns' scroll view alone: it is wider inside than out.
-        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            guard let scroll = other.view as? UIScrollView, other === scroll.panGestureRecognizer else { return false }
-            return scroll.contentSize.width > scroll.bounds.width + 1
-        }
     }
 }
 

@@ -236,6 +236,7 @@ struct BaseViewContent: View {
         let config = model.config(of: node)
         let items = model.visibleItems(of: node, view: view)
         let isLoaded = model.content(of: node)?.isLoaded == true
+        let refresh: @MainActor @Sendable () async -> Void = { [model, node] in await model.loadItems(node) }
         Group {
             if isLoaded, model.loadedItems(of: node).isEmpty {
                 EmptyState(
@@ -255,16 +256,19 @@ struct BaseViewContent: View {
                 // Lines, with a box when the view has a checkbox.
                 case .list:
                     ChecklistLayout(node: node, view: view, config: config, items: items)
+                        .refreshable { await refresh() }
                 case .table:
-                    TableLayout(node: node, view: view, config: config, items: items)
+                    TableLayout(node: node, view: view, config: config, items: items, refresh: refresh)
                         .dynamicTypeSize(...Theme.cardTypeLimit)
                 // Grouped by a Select field, cards show in its columns.
                 case .cards where view.isBoard:
                     KanbanLayout(node: node, view: view, config: config, items: items, editFields: editFields)
-                case .cards: CardsLayout(node: node, view: view, config: config, items: items)
+                        .refreshable { await refresh() }
+                case .cards:
+                    CardsLayout(node: node, view: view, config: config, items: items)
+                        .refreshable { await refresh() }
                 }
             }
         }
-        .refreshable { await model.loadItems(node) }
     }
 }
