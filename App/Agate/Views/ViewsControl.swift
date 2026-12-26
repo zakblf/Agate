@@ -2,8 +2,10 @@ import AppKit
 import VaultKit
 
 /// The open base's views on the right of the toolbar, on one Liquid Glass
-/// bar as the tabs: each view is its icon, the open one on a lighter
-/// capsule with its name, so one click changes the view. A right click on
+/// bar as the tabs: each view is its icon and its name, the open one on a
+/// lighter capsule, so one click changes the view. The others are their
+/// icons alone when the names would take too much of the window, or when
+/// the base's options say so. A right click on
 /// a view renames, moves or deletes it; Options › Views lists them all,
 /// and adds one.
 ///
@@ -31,6 +33,12 @@ final class ViewsToolbarView: NSView {
     private var segments: [String: ViewSegment] = [:]
     private var order: [WindowModel.ViewName] = []
     private var openID: String?
+    /// Whether every view says its name, not the open one alone.
+    private var showsNames = false
+    private var resizeObserver: NSObjectProtocol?
+    /// The most of the window's width the names take: past it, the tabs
+    /// would have too little.
+    private static let namesShare: CGFloat = 0.3
     private var hoveredID: String?
     private var tracking: NSTrackingArea?
     private var narrowest: NSLayoutConstraint!
@@ -91,7 +99,8 @@ final class ViewsToolbarView: NSView {
 
     private func follow() {
         let state = withObservationTracking {
-            current
+            _ = windowModel.showsViewNames
+            return current
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.follow() }
         }
@@ -106,6 +115,21 @@ final class ViewsToolbarView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window == nil { settle() }
+        if let resizeObserver { NotificationCenter.default.removeObserver(resizeObserver) }
+        resizeObserver = window.map { window in
+            NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refit() }
+            }
+        }
+        refit()
+    }
+
+    /// Names come or leave as the window grows or narrows.
+    private func refit() {
+        guard !order.isEmpty, namesFit != showsNames else { return }
+        updateWidths(animated: false)
+        place(animated: false)
+        settle()
     }
 
     private var current: (views: [WindowModel.ViewName], open: String?) {
@@ -119,7 +143,7 @@ final class ViewsToolbarView: NSView {
     }
 
     private func show(_ state: (views: [WindowModel.ViewName], open: String?), animated wanted: Bool) {
-        guard state.views != order || state.open != openID else { return }
+        guard state.views != order || state.open != openID || namesFit != showsNames else { return }
         let animated = wanted && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let ids = Set(state.views.map(\.id))
         for view in state.views {
@@ -152,11 +176,20 @@ final class ViewsToolbarView: NSView {
     // MARK: Where each view goes
 
     private func width(of view: WindowModel.ViewName) -> CGFloat {
-        view.id == openID ? (segments[view.id]?.openWidth ?? Self.iconWidth) : Self.iconWidth
+        showsNames || view.id == openID ? (segments[view.id]?.openWidth ?? Self.iconWidth) : Self.iconWidth
+    }
+
+    /// Whether every view can say its name.
+    private var namesFit: Bool {
+        guard windowModel.showsViewNames, let window else { return false }
+        let views = order.map { segments[$0.id]?.openWidth ?? Self.iconWidth }.reduce(0, +)
+        let full = TabsToolbarView.inset * 2 + views + CGFloat(max(order.count - 1, 0)) * Self.gap
+        return full <= window.frame.width * Self.namesShare
     }
 
     /// The bar's width with every view, and with the open one alone.
     private func updateWidths(animated: Bool) {
+        showsNames = namesFit
         let inset = TabsToolbarView.inset
         let views = order.map(width(of:)).reduce(0, +) + CGFloat(max(order.count - 1, 0)) * Self.gap
         let full = inset * 2 + views
@@ -241,7 +274,7 @@ final class ViewsToolbarView: NSView {
             widths[id] = nil
         }
         for id in segments.keys {
-            let shows: CGFloat = id == openID ? 1 : 0
+            let shows: CGFloat = showsNames || id == openID ? 1 : 0
             if animated, names[id] != nil { names[id]?.show(shows) } else { names[id] = Fade(shows) }
         }
         for id in names.keys where segments[id] == nil { names[id] = nil }
@@ -375,7 +408,7 @@ final class ViewsToolbarView: NSView {
     }
 }
 
-/// One view of the bar: its icon, and for the open view its name too,
+/// One view of the bar: its icon, and its name when it shows,
 /// over the bar's lighter capsule; under the pointer, on a fainter one.
 @MainActor
 private final class ViewSegment: NSView {
@@ -488,7 +521,9 @@ private final class ViewSegment: NSView {
     }
 
     private func restyle() {
-        icon.contentTintColor = isOpen || isHovered ? .labelColor : .secondaryLabelColor
+        let color: NSColor = isOpen || isHovered ? .labelColor : .secondaryLabelColor
+        icon.contentTintColor = color
+        title.textColor = color
         setAccessibilityValue(isOpen)
         updateCapsule()
     }

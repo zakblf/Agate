@@ -62,9 +62,9 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     private weak var optionsButton: OptionsButton?
     /// The bubble of Options, while it shows.
     private var optionsPopover: NSPopover?
-    /// When the bubble last closed: the click on the button that closes
-    /// it must not open it again.
-    private var optionsClosedAt = Date.distantPast
+    /// The press on the button that closed the bubble: its end must not
+    /// open it again.
+    private var optionsClosingPress: Int?
 
     init(window windowModel: WindowModel) {
         self.windowModel = windowModel
@@ -264,8 +264,9 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             return item
         case Self.newNote:
             // A click makes a note from the default template, on Home in the
-            // base shown last; the menu offers the base's other templates,
-            // the other bases, and what else can be made.
+            // base shown last; held, its menu offers the base's other
+            // templates, the other bases, and what else can be made. No
+            // arrow for it.
             let item = NSMenuToolbarItem(itemIdentifier: identifier)
             item.image = Self.symbol("square.and.pencil", String(localized: "New Note"))
             item.label = String(localized: "New Note")
@@ -275,6 +276,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
             item.target = self
             item.action = #selector(createNote)
             item.visibilityPriority = .high
+            item.showsIndicator = false
             let menu = NSMenu()
             menu.delegate = self
             item.menu = menu
@@ -435,9 +437,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     }
 
     @objc private func toggleOptions() {
+        let press = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp ? $0.eventNumber : nil }
+        defer { optionsClosingPress = nil }
         if optionsPopover != nil {
             windowModel.optionsPath = []
-        } else if Date().timeIntervalSince(optionsClosedAt) > 0.3 {
+        } else if press == nil || press != optionsClosingPress {
             windowModel.optionsPath = [.root]
         }
     }
@@ -595,10 +599,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
         let bottom = window.screen?.visibleFrame.minY ?? window.frame.minY
         let top = window.convertToScreen(button.convert(button.bounds, to: nil)).minY
         let room = max(240, top - bottom - Self.optionsMargin)
-        let content = NSHostingController(rootView: OptionsPanel()
-            .environment(\.optionsRoom, room)
-            .environment(model).environment(windowModel))
-        content.sizingOptions = .preferredContentSize
+        let content = OptionsController(model: model, window: windowModel, room: room)
         let popover = NSPopover()
         popover.behavior = .transient
         // Its surface goes into its arrow.
@@ -616,10 +617,12 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSPopoverDelegate, NSMenuD
     /// What the bubble leaves under it and takes for its title.
     private static let optionsMargin: CGFloat = 70
 
-    func popoverDidClose(_ notification: Notification) {
+    /// As it starts to close, so a click on the button opens a new one
+    /// without waiting for the last to be gone.
+    func popoverWillClose(_ notification: Notification) {
         guard notification.object as? NSPopover === optionsPopover else { return }
         optionsPopover = nil
-        optionsClosedAt = Date()
+        optionsClosingPress = NSApp.currentEvent.flatMap { $0.type == .leftMouseDown ? $0.eventNumber : nil }
         if !windowModel.optionsPath.isEmpty { windowModel.optionsPath = [] }
     }
 }

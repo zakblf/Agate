@@ -478,7 +478,7 @@ private struct SidebarRowChrome: ViewModifier {
             .listRowBackground(SelectionPill(isOn: isSelected, isHovered: isHovered))
             .background {
                 // A note held over the row lights it, as a folder in Finder.
-                Theme.rowShape
+                Capsule()
                     .fill(isDropTarget ? Theme.accentFill : .clear)
                     .padding(.horizontal, -6)
                     .animation(Theme.quick, value: isDropTarget)
@@ -586,18 +586,22 @@ private struct SidebarFooter: View {
 }
 
 /// Behind the selected row, in place of the system's highlight, which
-/// the list draws no more: the flat gray of `Theme.hover`, as Notion's;
-/// a row under the pointer takes the same gray, fainter.
+/// the list draws no more: a capsule of Liquid Glass, as the toolbar's
+/// bars; a row under the pointer takes a faint gray one.
 struct SelectionPill: View {
     let isOn: Bool
     var isHovered = false
 
     var body: some View {
-        Theme.rowShape
-            .fill(Theme.hover)
-            .opacity(isOn ? 1 : (isHovered ? 0.6 : 0))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 1)
+        ZStack {
+            if isOn {
+                Color.clear.glassEffect(.regular, in: .capsule)
+            } else if isHovered {
+                Capsule().fill(Theme.card)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 1)
     }
 }
 

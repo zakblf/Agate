@@ -1037,7 +1037,8 @@ final class GridRowView: NSTableRowView {
     var tint: NSColor? {
         guard kind == .item else { return nil }
         if isOpen || isProposed { return CellDrawing.accentFill }
-        return isHovered ? CellDrawing.hover : nil
+        // As a List's line.
+        return isHovered ? Palette.card : nil
     }
 
     /// The title cell, once the row has its cells: before that, as when

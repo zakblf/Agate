@@ -34,15 +34,17 @@ struct SortPage: View {
 
     private func line(_ rule: SortRule, at index: Int, fields: [FieldDefinition]) -> some View {
         HStack(spacing: 6) {
-            Picker("Field", selection: Binding(get: { rule.field }, set: { id in edit(index) { $0.field = id } })) {
-                ForEach(fields) { Label($0.name, systemImage: $0.symbol).tag($0.id) }
+            ValueMenu(value: fields.first { $0.id == rule.field }?.name ?? rule.field) {
+                Picker("Field", selection: Binding(get: { rule.field }, set: { id in edit(index) { $0.field = id } })) {
+                    ForEach(fields) { Label($0.name, systemImage: $0.symbol).tag($0.id) }
+                }
             }
-            .fixedSize()
             Spacer(minLength: 0)
-            Picker("Order", selection: Binding(get: { rule.dir }, set: { dir in edit(index) { $0.dir = dir } })) {
-                ForEach([SortRule.Direction.asc, .desc], id: \.self) { Text($0.label) }
+            ValueMenu(value: rule.dir.label) {
+                Picker("Order", selection: Binding(get: { rule.dir }, set: { dir in edit(index) { $0.dir = dir } })) {
+                    ForEach([SortRule.Direction.asc, .desc], id: \.self) { Text($0.label) }
+                }
             }
-            .fixedSize()
             Button("Remove This Sort", systemImage: "minus.circle") {
                 change { view in
                     guard var sort = view.sort, index < sort.count else { return }
@@ -54,8 +56,6 @@ struct SortPage: View {
             .buttonStyle(.borderless)
             .help("Remove This Sort")
         }
-        .pickerStyle(.menu)
-        .labelsHidden()
     }
 
     private func change(_ apply: (inout ViewConfig) -> Void) {

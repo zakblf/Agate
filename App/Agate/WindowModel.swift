@@ -257,6 +257,13 @@ final class WindowModel: Identifiable {
         ViewName(id: kind.rawValue, name: kind.title, icon: .symbol(kind.symbol))
     }
 
+    /// Whether the views bar says every view's name, if there is room: as
+    /// the base's options say, always on Recent.
+    var showsViewNames: Bool {
+        guard selectedBaseID != nil else { return true }
+        return (selectedBase?.config?.viewTabs ?? .names) == .names
+    }
+
     struct ViewName: Equatable, Identifiable {
         let id: String
         let name: String

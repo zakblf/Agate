@@ -43,6 +43,9 @@ struct OptionsForm<Top: View, Content: View>: View {
                     .contentMargins(.trailing, Self.trimmed, for: .scrollIndicators)
                     .padding(-Self.trimmed)
                     .clipped()
+                    // Lines come and go at once, the bubble alone moving to
+                    // its new height.
+                    .transaction { $0.animation = nil }
             }
         }
         .frame(width: OptionsPanel.width)
@@ -213,6 +216,54 @@ struct ActionLine: View {
     }
 }
 
+/// A value in gray that opens a menu, two small arrows after it as light
+/// as the chevron of a line that opens a page: the system's own menu,
+/// without the gray disc a form's pop-up button draws around its arrows.
+struct ValueMenu<Items: View>: View {
+    let value: String
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu {
+            items
+                .pickerStyle(.inline)
+                .labelsHidden()
+        } label: {
+            HStack(spacing: 5) {
+                Text(value)
+                    .foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(Theme.glyph)
+                    .imageScale(.small)
+                    .foregroundStyle(Theme.tertiaryText)
+            }
+            .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+    }
+}
+
+/// A line whose value is in a `ValueMenu`.
+struct ValueLine<Items: View>: View {
+    let title: String
+    let symbol: String
+    let value: String
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        LabeledContent {
+            ValueMenu(value: value) { items }
+        } label: {
+            Label(title, systemImage: symbol)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A line whose choices are in a menu, the one made on the right.
 struct PickLine<Value: Hashable>: View {
     let title: String
@@ -222,12 +273,11 @@ struct PickLine<Value: Hashable>: View {
     let name: (Value) -> String
 
     var body: some View {
-        Picker(selection: $selection) {
-            ForEach(values, id: \.self) { Text(name($0)) }
-        } label: {
-            Label(title, systemImage: symbol)
+        ValueLine(title: title, symbol: symbol, value: name(selection)) {
+            Picker(title, selection: $selection) {
+                ForEach(values, id: \.self) { Text(name($0)) }
+            }
         }
-        .pickerStyle(.menu)
     }
 }
 
@@ -241,15 +291,16 @@ struct FieldPickLine: View {
     @Binding var selection: String?
 
     var body: some View {
-        Picker(selection: $selection) {
-            if allowsNone { Text("None").tag(String?.none) }
-            ForEach(fields) { field in
-                Label(field.name, systemImage: field.symbol).tag(String?.some(field.id))
+        ValueLine(
+            title: title, symbol: symbol, value: fields.first { $0.id == selection }?.name ?? String(localized: "None")
+        ) {
+            Picker(title, selection: $selection) {
+                if allowsNone { Text("None").tag(String?.none) }
+                ForEach(fields) { field in
+                    Label(field.name, systemImage: field.symbol).tag(String?.some(field.id))
+                }
             }
-        } label: {
-            Label(title, systemImage: symbol)
         }
-        .pickerStyle(.menu)
     }
 }
 

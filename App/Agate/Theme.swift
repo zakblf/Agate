@@ -160,7 +160,7 @@ enum Theme {
     // MARK: Motion
 
     // Four motions, the same on the iPhone, and no other curve or duration
-    // in a view: what slides in (a note, a page of Options) slides
+    // in a view: what slides in (a note) slides
     // on `slide`; what moves in place (a tab, a card under the pointer, a
     // card that glides and the note panel beside it) on `motion`; what comes
     // back to rest on `settle`; a hover, a check or a press on `quick`.
@@ -192,20 +192,12 @@ enum Theme {
         startControlPoint: UnitPoint(x: 0.27, y: 0.75), endControlPoint: UnitPoint(x: 0.22, y: 1))
     /// `slide` for Core Animation.
     static var slideTiming: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.27, 0.75, 0.22, 1) }
-    /// How far a note or a page of Options comes from as it slides in,
+    /// How far a note comes from as it slides in,
     /// and how far what it covers steps aside.
     static let slideDistance: CGFloat = 46
     static let slideAside: CGFloat = 22
     /// How much a card gives under a press (`PressableStyle`).
     static let pressScale: CGFloat = 0.97
-    /// A page of Options: one opened slides in from the right on
-    /// `Theme.slide`, fading in, as a note does; one gone back to, from the
-    /// left. The page it replaces fades out on `quick`.
-    @MainActor static func pageSlide(back: Bool) -> AnyTransition {
-        .asymmetric(
-            insertion: .offset(x: back ? -slideDistance : slideDistance).combined(with: .opacity),
-            removal: .opacity.animation(quick))
-    }
     /// How a floating panel arrives and leaves, as in the Search app: from
     /// a little smaller, fading in, from its top. Shown on `Theme.settle`.
     @MainActor static var arrival: AnyTransition {

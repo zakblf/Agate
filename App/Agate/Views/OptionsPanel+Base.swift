@@ -21,6 +21,13 @@ struct BasePage: View {
                 }
                 OptionsSection {
                     PageLine(String(localized: "Views"), symbol: "square.stack", value: count(max(config?.views.count ?? 0, 1)), page: .views)
+                    // An iPhone can show them in a menu too; here, that is
+                    // their icons.
+                    PickLine(
+                        title: String(localized: "Show Views As"), symbol: "rectangle.split.3x1", values: [ViewTabsStyle.names, .icons],
+                        selection: Binding(
+                            get: { (config?.viewTabs ?? .names) == .names ? .names : .icons },
+                            set: { style in model.updateConfig(of: base) { $0.viewTabs = style == .names ? nil : style } })) { $0.title }
                     PageLine(String(localized: "Fields"), symbol: "list.bullet.rectangle", value: count(config?.fields.count), page: .baseFields)
                     PageLine(String(localized: "Note Templates"), symbol: "doc.text", value: count(config?.templates.count), page: .template)
                 }
@@ -62,21 +69,23 @@ struct BasePage: View {
 
     /// The base's collection in the sidebar, none, or a new one named.
     private var collection: some View {
-        Picker(selection: Binding(get: { CollectionChoice.of(model.category(of: base)) }, set: { choice in
-            switch choice {
-            case .none: put(nil)
-            case .named(let name): put(name)
-            case .new: close { model.sheet = .name(.newCategory) }
+        let category = model.category(of: base)
+        return ValueLine(
+            title: String(localized: "Collection"), symbol: "rectangle.stack", value: category ?? String(localized: "None")
+        ) {
+            Picker("Collection", selection: Binding(get: { CollectionChoice.of(category) }, set: { choice in
+                switch choice {
+                case .none: put(nil)
+                case .named(let name): put(name)
+                case .new: close { model.sheet = .name(.newCategory) }
+                }
+            })) {
+                Text("None").tag(CollectionChoice.none)
+                ForEach(model.categoryNames, id: \.self) { Text($0).tag(CollectionChoice.named($0)) }
+                Divider()
+                Text("New Collection…").tag(CollectionChoice.new)
             }
-        })) {
-            Text("None").tag(CollectionChoice.none)
-            ForEach(model.categoryNames, id: \.self) { Text($0).tag(CollectionChoice.named($0)) }
-            Divider()
-            Text("New Collection…").tag(CollectionChoice.new)
-        } label: {
-            Label("Collection", systemImage: "rectangle.stack")
         }
-        .pickerStyle(.menu)
     }
 
     private enum CollectionChoice: Hashable {
