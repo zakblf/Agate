@@ -58,10 +58,6 @@ enum Theme {
     /// Background of what is under the pointer: a row of the sidebar, of
     /// a view or of a panel, a button. The same gray everywhere.
     static let hover = Color(nsColor: Palette.hover)
-    /// The lines between table cells, clear on white and on black.
-    static let gridLine = Color(nsColor: NSColor(name: "Agate.gridLine") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.12)
-    })
     /// The accent color chosen in Settings, Ink unless picked.
     @MainActor static var accent: Color { Color(nsColor: AccentChoice.current.color) }
     /// Ink drawn on top of an accent-filled surface (buttons, arrows,

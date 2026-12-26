@@ -59,7 +59,6 @@ struct TableLayout: View {
     /// Each note's base, in a column after its title, in Recent.
     var source: ((BaseItem) -> NoteSource?)?
 
-    @AppStorage(TableStyle.key) private var style = TableStyle.framed
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
     /// The page's width, which a table of few columns fills.
     @State private var viewport: CGFloat = 0
@@ -69,19 +68,16 @@ struct TableLayout: View {
     @ScaledMetric(relativeTo: .caption) private var headerHeight: CGFloat = 36
     @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
 
-    private var isFramed: Bool { style == .framed }
-    private var rowHeight: CGFloat { (isFramed ? 46 : 50) * scale }
+    private var rowHeight: CGFloat { 50 * scale }
     /// Wide enough for a title, narrow enough to leave the other columns in
     /// sight.
-    private var titleColumn: CGFloat { min((isFramed ? 172 : 182) * scale, 240) }
-    /// Before a title: the page's margin when nothing frames the table.
-    private var titleInset: CGFloat { isFramed ? 12 : Theme.margin }
+    private var titleColumn: CGFloat { min(182 * scale, 240) }
 
     /// The field whose picture is beside the title, as in a List; nil when
     /// the view shows it as a column.
-    private var pictureField: String? {
+    private func pictureField(beside fields: [FieldDefinition]) -> String? {
         guard let field = view.cover ?? config?.fields.first(where: { $0.type == .image })?.id,
-              !ShownFields.fields(for: view, config: config).contains(where: { $0.id == field })
+              !fields.contains(where: { $0.id == field })
         else { return nil }
         return field
     }
@@ -89,7 +85,8 @@ struct TableLayout: View {
     var body: some View {
         let fields = ShownFields.fields(for: view, config: config)
         let columns = fields.reduce(source == nil ? 0 : Self.baseWidth) { $0 + Self.width(of: $1) } * scale
-        let width = max(titleColumn + columns, viewport - (isFramed ? 2 * Theme.margin : 0))
+        let picture = pictureField(beside: fields)
+        let width = max(titleColumn + columns, viewport)
         ScrollView([.horizontal, .vertical]) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 headerRow(fields: fields, width: width)
@@ -97,20 +94,20 @@ struct TableLayout: View {
                     ForEach(model.groups(of: node, view: view, by: groupBy, includeEmptyOptions: false)) { group in
                         row(width: width) {
                             GroupHeader(value: group.value, field: ViewEngine.field(groupBy, in: config), count: group.items.count)
-                                .padding(.leading, titleInset - 6)
+                                .padding(.leading, Theme.margin - 6)
                                 .frame(height: headerHeight)
-                                .padding(.top, isFramed ? 0 : 12)
+                                .padding(.top, 12)
                         } cells: {
                             EmptyView()
                         }
-                        rows(group.items, fields: fields, width: width)
+                        rows(group.items, fields: fields, picture: picture, width: width)
                     }
                 } else {
-                    rows(items, fields: fields, width: width)
+                    rows(items, fields: fields, picture: picture, width: width)
                 }
                 if view.showsTotals == true {
                     row(width: width) {
-                        totalCell(ColumnTotal.count(items.count), width: titleColumn, inset: titleInset, weight: .medium)
+                        totalCell(ColumnTotal.count(items.count), width: titleColumn, inset: Theme.margin, weight: .medium)
                     } cells: {
                         if source != nil { Color.clear.frame(width: Self.baseWidth * scale, height: headerHeight) }
                         ForEach(fields) { field in
@@ -119,45 +116,17 @@ struct TableLayout: View {
                     }
                 }
             }
-            .overlay { if isFramed { grid } }
-            .padding(.horizontal, isFramed ? Theme.margin : 0)
             .padding(.bottom, 12)
             .background(DirectionalLock())
         }
         .defaultScrollAnchor(.topLeading, for: .alignment)
         .scrollIndicators(.hidden, axes: .horizontal)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }
-        .safeAreaInset(edge: .bottom) { stylePicker }
-    }
-
-    /// Goes from a style to the other, while one is being chosen.
-    private var stylePicker: some View {
-        Picker(String("Style"), selection: $style) {
-            Text(verbatim: "A").tag(TableStyle.framed)
-            Text(verbatim: "B").tag(TableStyle.open)
-        }
-        .pickerStyle(.segmented)
-        .frame(width: 140)
-        .padding(6)
-        .glassEffect(.regular, in: .capsule)
-        .padding(.bottom, 76)
-    }
-
-    /// The table's outline, a card's, and the line after its titles.
-    private var grid: some View {
-        RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-            .strokeBorder(Theme.border, lineWidth: Theme.lineWidth)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(Theme.border)
-                    .frame(width: Theme.lineWidth)
-                    .padding(.leading, titleColumn - Theme.lineWidth)
-            }
-            .allowsHitTesting(false)
     }
 
     private func headerRow(fields: [FieldDefinition], width: CGFloat) -> some View {
-        row(width: width, isHeader: true) {
-            header(String(localized: "Title"), symbol: "textformat", width: titleColumn, inset: titleInset)
+        row(width: width) {
+            header(String(localized: "Title"), symbol: "textformat", width: titleColumn, inset: Theme.margin)
         } cells: {
             if source != nil {
                 header(String(localized: "Base"), symbol: "cylinder.split.1x2", width: Self.baseWidth * scale)
@@ -168,10 +137,10 @@ struct TableLayout: View {
         }
     }
 
-    private func rows(_ items: [BaseItem], fields: [FieldDefinition], width: CGFloat) -> some View {
+    private func rows(_ items: [BaseItem], fields: [FieldDefinition], picture: String?, width: CGFloat) -> some View {
         ForEach(items) { item in
             row(width: width) {
-                titleCell(item, width: titleColumn)
+                titleCell(item, picture: picture, width: titleColumn)
             } cells: {
                 if let source {
                     Group {
@@ -191,7 +160,7 @@ struct TableLayout: View {
 
     /// A line of the table: its title cell, then the cells.
     private func row(
-        width: CGFloat, isHeader: Bool = false, @ViewBuilder title: () -> some View, @ViewBuilder cells: () -> some View
+        width: CGFloat, @ViewBuilder title: () -> some View, @ViewBuilder cells: () -> some View
     ) -> some View {
         HStack(spacing: 0) {
             title()
@@ -199,24 +168,21 @@ struct TableLayout: View {
             cells()
         }
         .frame(width: width, alignment: .leading)
-        .overlay(alignment: .top) {
-            if isFramed, !isHeader { Rectangle().fill(Theme.border).frame(height: Theme.lineWidth) }
-        }
     }
 
     /// The note's picture; none while it is on the web and web images are
     /// off.
-    private func picture(of item: BaseItem) -> URL? {
+    private func picture(of item: BaseItem, in field: String?) -> URL? {
         guard let node else { return model.recentCover(item, loadsWeb: loadsWebImages) }
-        guard let pictureField,
-              let url = CoverSource.url(for: item, field: pictureField, base: node.url, model: model)
+        guard let field,
+              let url = CoverSource.url(for: item, field: field, base: node.url, model: model)
         else { return nil }
         return url.isFileURL || loadsWebImages ? url : nil
     }
 
-    private func titleCell(_ item: BaseItem, width: CGFloat) -> some View {
-        let picture = picture(of: item)
-        let side: CGFloat = (isFramed ? 28 : 36) * scale
+    private func titleCell(_ item: BaseItem, picture field: String?, width: CGFloat) -> some View {
+        let picture = picture(of: item, in: field)
+        let side: CGFloat = 36 * scale
         return HStack(spacing: 5) {
             if let picture {
                 RowPicture(url: picture, size: CGSize(width: side, height: side), radius: Theme.smallRadius)
@@ -233,7 +199,7 @@ struct TableLayout: View {
                     .foregroundStyle(Theme.tertiaryText)
             }
         }
-        .padding(.leading, titleInset)
+        .padding(.leading, Theme.margin)
         .padding(.trailing, 10)
         .frame(width: width, height: rowHeight, alignment: .leading)
         .contentShape(.rect)

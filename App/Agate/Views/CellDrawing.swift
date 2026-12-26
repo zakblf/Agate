@@ -12,11 +12,6 @@ enum CellDrawing {
 
     /// Black in dark mode, as on the iPhone.
     static let well = Palette.page
-    /// The lines between table cells, clear enough to follow a row on
-    /// white or on black, as `Theme.gridLine`.
-    static let gridLine = NSColor(name: "Agate.gridLine") { appearance in
-        appearance.isDark ? NSColor(white: 1, alpha: 0.16) : NSColor(white: 0, alpha: 0.12)
-    }
     /// Under the pointer, as `Theme.hover`.
     static let hover = Palette.hover
     static let quietFill = Palette.quiet
@@ -37,13 +32,6 @@ enum CellDrawing {
     static let small = NSFont.systemFont(ofSize: 11)
     static let smallMedium = NSFont.systemFont(ofSize: 11, weight: .medium)
     static let smallNumber = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-
-    // MARK: Lines
-
-    /// One physical pixel.
-    static func hairline(in view: NSView) -> CGFloat {
-        1 / max(view.window?.backingScaleFactor ?? 2, 1)
-    }
 
     static func fill(_ rect: NSRect, _ color: NSColor) {
         color.setFill()

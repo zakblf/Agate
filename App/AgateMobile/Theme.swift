@@ -78,8 +78,8 @@ enum Theme {
     }
     @MainActor private static var chosenColors: [AccentChoice?: UIColor] = [:]
     /// Every thin line, `lineWidth` thick: around a note's card and a
-    /// picture, between the rows of a List, the cells of a Table and of a
-    /// table in a note, a note's properties, around a value's pill.
+    /// picture, between the cells of a table in a note, a note's properties,
+    /// around a value's pill. A List and a Table have none.
     static let border = Color(uiColor: borderColor)
     static let borderColor = UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.20) : UIColor(white: 0, alpha: 0.13)
