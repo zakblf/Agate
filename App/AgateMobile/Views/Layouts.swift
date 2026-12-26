@@ -51,10 +51,11 @@ enum TableStyle: String, CaseIterable {
     static let key = "tableStyle"
 }
 
-/// Rows and columns, the titles staying in place as the others slide, one
-/// way at a time as on the board: across or down, never on a slant. Only the rows on screen are made,
-/// so a base of thousands of notes opens as fast as a short one. Grouped
-/// when the view has a "group by" field, each group under its header.
+/// Rows and columns, the title column scrolling with the others, one way at
+/// a time as on the board: across or down, never on a slant. Only the rows
+/// on screen are made, so a base of thousands of notes opens as fast as a
+/// short one. Grouped when the view has a "group by" field, each group under
+/// its header.
 struct TableLayout: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
@@ -68,7 +69,7 @@ struct TableLayout: View {
 
     @AppStorage(TableStyle.key) private var style = TableStyle.framed
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
-    /// The width the table shows in, less than its columns'.
+    /// The page's width, which a table of few columns fills.
     @State private var viewport: CGFloat = 0
 
     // Rows and columns grow with the text size picked in iOS, up to
@@ -90,7 +91,7 @@ struct TableLayout: View {
     var body: some View {
         let fields = ShownFields.fields(for: view, config: config).filter { $0.id != pictureField }
         let columns = fields.reduce(source == nil ? 0 : Self.baseWidth) { $0 + Self.width(of: $1) } * scale
-        let width = max(titleColumn + columns, viewport)
+        let width = max(titleColumn + columns, viewport - (isFramed ? 2 * Theme.margin : 0))
         ScrollView([.horizontal, .vertical]) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 headerRow(fields: fields, width: width)
@@ -120,16 +121,14 @@ struct TableLayout: View {
                     }
                 }
             }
-            .overlay(alignment: .topLeading) { titleEdge }
-            .overlay(alignment: .topLeading) { if isFramed { outline } }
+            .overlay { if isFramed { grid } }
+            .padding(.horizontal, isFramed ? Theme.margin : 0)
             .padding(.bottom, 12)
             .background(DirectionalLock())
         }
         .defaultScrollAnchor(.topLeading, for: .alignment)
         .scrollIndicators(.hidden, axes: .horizontal)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewport = $0 }
-        // The columns slide inside the frame, which stays.
-        .padding(.horizontal, isFramed ? Theme.margin : 0)
         .safeAreaInset(edge: .bottom) { stylePicker }
     }
 
@@ -146,26 +145,15 @@ struct TableLayout: View {
         .padding(.bottom, 76)
     }
 
-    /// The line after the titles: always there in a frame, else only once
-    /// columns have slid under them.
-    private var titleEdge: some View {
-        let isFramed = isFramed
-        return Rectangle().fill(Theme.border)
-            .frame(width: Theme.lineWidth)
-            .padding(.leading, titleColumn - Theme.lineWidth)
-            .visualEffect { content, proxy in
-                let slid = -proxy.frame(in: .scrollView(axis: .horizontal)).minX
-                return content.offset(x: slid).opacity(isFramed ? 1 : min(1, max(0, slid / 12)))
-            }
-            .allowsHitTesting(false)
-    }
-
-    /// The table's outline, a card's, around what shows of it.
-    private var outline: some View {
+    /// The table's outline, a card's, and the line after its titles.
+    private var grid: some View {
         RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
             .strokeBorder(Theme.border, lineWidth: Theme.lineWidth)
-            .frame(width: viewport)
-            .keptInPlace()
+            .overlay(alignment: .leading) {
+                Rectangle().fill(Theme.border)
+                    .frame(width: Theme.lineWidth)
+                    .padding(.leading, titleColumn - Theme.lineWidth)
+            }
             .allowsHitTesting(false)
     }
 
@@ -180,13 +168,11 @@ struct TableLayout: View {
                 header(field.name, symbol: field.type.symbol, width: Self.width(of: field) * scale)
             }
         }
-        .background(alignment: .leading) {
+        .background {
             if isFramed {
                 UnevenRoundedRectangle(
                     topLeadingRadius: Theme.cardRadius, topTrailingRadius: Theme.cardRadius, style: .continuous)
                     .fill(Theme.card)
-                    .frame(width: viewport)
-                    .keptInPlace()
             }
         }
     }
@@ -212,31 +198,19 @@ struct TableLayout: View {
         }
     }
 
-    /// A line of the table: its title cell, which stays in place over the
-    /// others, then the cells.
+    /// A line of the table: its title cell, then the cells.
     private func row(
         width: CGFloat, isHeader: Bool = false, @ViewBuilder title: () -> some View, @ViewBuilder cells: () -> some View
     ) -> some View {
         HStack(spacing: 0) {
             title()
                 .frame(width: titleColumn, alignment: .leading)
-                .background { titleGround(isHeader: isHeader) }
-                .keptInPlace()
-                .zIndex(1)
             cells()
         }
         .frame(width: width, alignment: .leading)
         .overlay(alignment: .top) {
             if isFramed, !isHeader { Rectangle().fill(Theme.border).frame(height: Theme.lineWidth) }
         }
-    }
-
-    /// What hides the columns that slide under a title.
-    private func titleGround(isHeader: Bool) -> some View {
-        let radius = isFramed && isHeader ? Theme.cardRadius : 0
-        let shape = UnevenRoundedRectangle(topLeadingRadius: radius, style: .continuous)
-        return shape.fill(Theme.page)
-            .overlay { if isFramed, isHeader { shape.fill(Theme.card) } }
     }
 
     /// The note's picture; none while it is on the web and web images are
@@ -363,15 +337,6 @@ struct TableLayout: View {
         case .select: 140
         case .multiSelect: 200
         case .text, .url, .image, .link: 170
-        }
-    }
-}
-
-private extension View {
-    /// Stays where it is in the table as its columns slide.
-    func keptInPlace() -> some View {
-        visualEffect { content, proxy in
-            content.offset(x: -proxy.frame(in: .scrollView(axis: .horizontal)).minX)
         }
     }
 }
