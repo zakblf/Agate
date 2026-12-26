@@ -166,6 +166,33 @@ extension TabStrip where Tab == CapsuleTab, Accessory == EmptyView {
     }
 }
 
+/// The button of a menu in place of a `TabStrip`, on the same glass: the
+/// open tab's icon, if tabs have one, and its name.
+struct TabMenuLabel: View {
+    let title: String
+    var icon: IconChoice?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let icon {
+                IconGlyph(icon: icon)
+                    .font(.caption.weight(.medium))
+            }
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+            Image(systemName: "chevron.down")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .foregroundStyle(Color.primary)
+        .padding(.horizontal, 16)
+        .frame(height: Theme.buttonSize)
+        .contentShape(.capsule)
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+}
+
 /// A tab of a `TabStrip`, as the Mac's view tabs: the open one on a
 /// lighter capsule, which slides to the next.
 struct CapsuleTab: View {

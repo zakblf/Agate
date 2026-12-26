@@ -14,6 +14,13 @@ struct HomeOptionsPage: View {
                 title: String(localized: "Bases"), options: [2, 3], selection: model.homePref(\.folderColumns),
                 symbol: { $0 == 2 ? "square.grid.2x2" : "square.grid.3x3" },
                 name: { $0 == 2 ? String(localized: "Large") : String(localized: "Small") })
+            if !model.favoriteBases.isEmpty || !model.categoryNames.isEmpty {
+                OptionsSection {
+                    PickLine(
+                        title: String(localized: "Show Collections As"), symbol: "rectangle.split.3x1",
+                        values: HomePrefs.collectionTabsStyles, selection: model.homePref(\.collectionTabs)) { $0.title }
+                }
+            }
             OptionsSection(title: String(localized: "Recent")) {
                 Toggle("Show on Home", systemImage: "eye", isOn: model.homePref(\.showsRecent))
                 if model.homePrefs.showsRecent { RecentSortLine() }

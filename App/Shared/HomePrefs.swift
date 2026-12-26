@@ -53,6 +53,24 @@ enum RecentKind: String, CaseIterable {
 enum HomeFilter: Hashable {
     case all, favorites
     case collection(String)
+
+    var title: String {
+        switch self {
+        case .all: String(localized: "All")
+        case .favorites: String(localized: "Favorites")
+        case .collection(let name): name
+        }
+    }
+}
+
+extension ViewTabsStyle {
+    var title: String {
+        switch self {
+        case .names: String(localized: "Names")
+        case .icons: String(localized: "Icons")
+        case .menu: String(localized: "Menu")
+        }
+    }
 }
 
 /// What Home's settings are set to.
@@ -60,6 +78,10 @@ struct HomePrefs: Codable, Equatable {
     /// How large the bases' folders are: two columns of them on an iPhone,
     /// or three.
     var folderColumns = 2
+    /// How the favorites and the collections are picked: by name, in tabs,
+    /// or in a menu, for a vault with many. They have no icons.
+    var collectionTabs = ViewTabsStyle.names
+    static let collectionTabsStyles: [ViewTabsStyle] = [.names, .menu]
     /// Whether Home shows the recent notes.
     var showsRecent = true
     /// How Recent shows the notes, as a base's view does: the layout, the
@@ -80,6 +102,7 @@ struct HomePrefs: Codable, Equatable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let start = HomePrefs()
         folderColumns = try values.decodeIfPresent(Int.self, forKey: .folderColumns) ?? start.folderColumns
+        collectionTabs = try values.decodeIfPresent(ViewTabsStyle.self, forKey: .collectionTabs) ?? start.collectionTabs
         showsRecent = try values.decodeIfPresent(Bool.self, forKey: .showsRecent) ?? start.showsRecent
         recentLayout = try values.decodeIfPresent(ViewType.self, forKey: .recentLayout) ?? start.recentLayout
         recentRowSize = try values.decodeIfPresent(RowSize.self, forKey: .recentRowSize) ?? start.recentRowSize

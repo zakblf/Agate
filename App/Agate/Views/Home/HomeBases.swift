@@ -7,7 +7,8 @@ import VaultKit
 // title on one of fifteen shapes. Its icon and name under it.
 
 /// Every base, as folders by name, a star on the favorites. The favorites
-/// alone and the collections are tabs above, each in its own order.
+/// alone and the collections are tabs above, each in its own order, or a
+/// menu, as Options says and when the tabs are wider than the page.
 struct HomeBases: View {
     @Environment(AppModel.self) private var model
     let folderWidth: CGFloat
@@ -28,10 +29,17 @@ struct HomeBases: View {
                     .contentTransition(.numericText())
             }
             if hasFavorites || !names.isEmpty {
-                ScrollView(.horizontal) {
-                    CapsulePicker(tabs(names, hasFavorites: hasFavorites), selection: $filter, menu: menu, title: title)
+                let tabs = tabs(names, hasFavorites: hasFavorites)
+                Group {
+                    if model.homePrefs.collectionTabs == .menu {
+                        menu(tabs)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            CapsulePicker(tabs, selection: $filter, menu: menu(of:)) { $0.title }
+                            menu(tabs)
+                        }
+                    }
                 }
-                .scrollIndicators(.never)
                 .padding(.top, 10)
             }
             if model.homeBases(.all).isEmpty {
@@ -76,16 +84,23 @@ struct HomeBases: View {
         [.all] + (hasFavorites ? [.favorites] : []) + names.map(HomeFilter.collection)
     }
 
-    private func title(_ filter: HomeFilter) -> String {
-        switch filter {
-        case .all: String(localized: "All")
-        case .favorites: String(localized: "Favorites")
-        case .collection(let name): name
+    /// All of them under the chosen one's name, then what the chosen
+    /// collection's tab has on a right click.
+    private func menu(_ tabs: [HomeFilter]) -> some View {
+        CapsuleMenu(title: filter.title) {
+            Picker("Collections", selection: $filter.animation(Theme.motion)) {
+                ForEach(tabs, id: \.self) { Text($0.title) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            menu(of: filter)
         }
+        .accessibilityLabel("Collections")
+        .accessibilityValue(filter.title)
     }
 
     /// A collection's tab has its menu, as its title in the sidebar.
-    private func menu(_ filter: HomeFilter) -> CategoryMenu? {
+    private func menu(of filter: HomeFilter) -> CategoryMenu? {
         if case .collection(let name) = filter { CategoryMenu(name: name) } else { nil }
     }
 }

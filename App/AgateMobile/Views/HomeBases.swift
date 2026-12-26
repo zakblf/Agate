@@ -58,7 +58,12 @@ struct HomeBases: View {
                     .padding(.bottom, 8)
             }
             if hasFavorites || !names.isEmpty {
-                filters(names, hasFavorites: hasFavorites)
+                let all: [HomeFilter] = [.all] + (hasFavorites ? [.favorites] : []) + names.map(HomeFilter.collection)
+                if model.homePrefs.collectionTabs == .menu {
+                    menu(all)
+                } else {
+                    tabs(all)
+                }
             }
             if model.allBases.isEmpty {
                 // Not said while the vault is still being read.
@@ -96,24 +101,39 @@ struct HomeBases: View {
 
     // MARK: Collections
 
-    private func filters(_ names: [String], hasFavorites: Bool) -> some View {
-        var items = [TabItem(id: HomeFilter.all, title: String(localized: "All"))]
-        if hasFavorites { items.append(TabItem(id: .favorites, title: String(localized: "Favorites"))) }
-        items += names.map { TabItem(id: .collection($0), title: $0) }
-        return TabStrip(
-            items: items, selection: filter, inset: HomeLook.inset, pick: { filter = $0 }
+    /// All of them under the chosen one's name, for a vault with many; then
+    /// what the chosen collection's tab has when held.
+    private func menu(_ filters: [HomeFilter]) -> some View {
+        Menu {
+            Picker("Collections", selection: $filter) {
+                ForEach(filters, id: \.self) { Text($0.title) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            if case .collection(let name) = filter { CollectionButtons(name: name) }
+        } label: {
+            TabMenuLabel(title: filter.title)
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Collections")
+        .accessibilityValue(filter.title)
+        // At the tabs' place.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, HomeLook.inset)
+        .padding(.vertical, 4)
+        .dynamicTypeSize(...Theme.controlTypeLimit)
+    }
+
+    private func tabs(_ filters: [HomeFilter]) -> some View {
+        TabStrip(
+            items: filters.map { TabItem(id: $0, title: $0.title) }, selection: filter, inset: HomeLook.inset, pick: { filter = $0 }
         ) { id, tab in
             if case .collection(let name) = id {
                 tab
                     .contentShape([.contextMenuPreview, .dragPreview], .capsule)
                     .modifier(CollectionDrag(name: name, dragged: $dragged))
-                    .contextMenu {
-                        Button("Rename Collection…", systemImage: "pencil") { model.basePrompt = .renameCollection(name) }
-                        Divider()
-                        Button("Delete Collection", systemImage: "minus.circle", role: .destructive) {
-                            Task { await model.deleteCategory(name) }
-                        }
-                    }
+                    .contextMenu { CollectionButtons(name: name) }
             } else {
                 tab
             }
@@ -137,6 +157,20 @@ struct HomeBases: View {
             }
         }
         .animation(Theme.motion, value: count)
+    }
+}
+
+/// Renames or deletes a collection.
+private struct CollectionButtons: View {
+    @Environment(MobileModel.self) private var model
+    let name: String
+
+    var body: some View {
+        Button("Rename Collection…", systemImage: "pencil") { model.basePrompt = .renameCollection(name) }
+        Divider()
+        Button("Delete Collection", systemImage: "minus.circle", role: .destructive) {
+            Task { await model.deleteCategory(name) }
+        }
     }
 }
 

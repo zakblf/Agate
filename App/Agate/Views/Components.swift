@@ -219,6 +219,36 @@ extension CapsulePicker where OptionMenu == EmptyView {
     }
 }
 
+/// The menu a `CapsulePicker` with too many options becomes: the chosen
+/// one's name and a chevron on the same gray capsule.
+struct CapsuleMenu<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Menu {
+            content
+        } label: {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(Theme.bodyMedium)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 28)
+            .background(Theme.fill, in: .capsule)
+            .contentShape(.capsule)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+}
+
 /// Under the option chosen in a segmented choice: a white capsule that
 /// stands out by its shadow and a fine edge, as iOS's segmented control,
 /// rather than by a gray a shade lighter, which vanished on Boring Mode's

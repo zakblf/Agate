@@ -75,13 +75,7 @@ struct BasePage: View {
             selection: Binding(
                 get: { config?.viewTabs ?? .names },
                 set: { style in Task { await model.updateConfig(of: node) { $0.viewTabs = style == .names ? nil : style } } })
-        ) { style in
-            switch style {
-            case .names: String(localized: "Names")
-            case .icons: String(localized: "Icons")
-            case .menu: String(localized: "Menu")
-            }
-        }
+        ) { $0.title }
     }
 
     private func count(_ number: Int?) -> String { (number ?? 0).formatted() }

@@ -181,21 +181,7 @@ private struct ViewTabs: View {
             .labelsHidden()
             Menu("New View", systemImage: "plus") { NewViewButtons(node: node) }
         } label: {
-            HStack(spacing: 6) {
-                IconGlyph(icon: open.iconChoice)
-                    .font(.caption.weight(.medium))
-                Text(open.name)
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .foregroundStyle(Color.primary)
-            .padding(.horizontal, 16)
-            .frame(height: Theme.buttonSize)
-            .contentShape(.capsule)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            TabMenuLabel(title: open.name, icon: open.iconChoice)
         }
         .menuOrder(.fixed)
         .buttonStyle(.plain)
