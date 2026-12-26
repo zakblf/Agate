@@ -167,12 +167,6 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         NotificationCenter.default.addObserver(
             self, selector: #selector(clipViewScrolled(_:)), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView)
-        lookPicker.translatesAutoresizingMaskIntoConstraints = false
-        scrollView.addSubview(lookPicker)
-        NSLayoutConstraint.activate([
-            lookPicker.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
-            lookPicker.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: -24),
-        ])
         applyLook()
     }
 
@@ -193,6 +187,16 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         table.needsDisplay = true
         header.needsDisplay = true
         table.placeOutline()
+    }
+
+    /// Keeps the picker at the foot of the table, over all it holds.
+    func placeLookPicker() {
+        let size = lookPicker.fittingSize, area = scrollView.bounds
+        let y = scrollView.isFlipped ? area.maxY - size.height - 24 : 24
+        lookPicker.frame = NSRect(x: ((area.width - size.width) / 2).rounded(), y: y, width: size.width, height: size.height)
+        if scrollView.subviews.last !== lookPicker {
+            scrollView.addSubview(lookPicker, positioned: .above, relativeTo: nil)
+        }
     }
 
     /// The field whose picture is beside the title; nil when the view shows
@@ -219,6 +223,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         tagColors: [String: String], proposedItemIDs: Set<String> = []
     ) {
         if look != TableStyle.current { applyLook() }
+        placeLookPicker()
         let oldProposed = self.proposedItemIDs
         self.proposedItemIDs = proposedItemIDs
         defer { if oldProposed != proposedItemIDs { markProposed(changedFrom: oldProposed) } }
@@ -438,6 +443,7 @@ final class TableController: NSObject, NoteTablePointer, NSTableViewDataSource, 
 
     @objc private func clipViewScrolled(_ notification: Notification) {
         table.repositionPinnedCells()
+        placeLookPicker()
         let x = scrollView.contentView.bounds.minX
         if x != lastScrollX {
             lastScrollX = x
@@ -999,10 +1005,15 @@ final class GridTableView: DropTableView {
         guard isResized else { return }
         needsDisplay = true
         placeOutline()
+        controller?.placeLookPicker()
     }
 
-    /// The tint of a note's line, up to where the lines end.
-    func fillTint(_ color: NSColor, y: CGFloat, height: CGFloat) {
+    /// The tint of a note's line, up to where the lines end, in the part
+    /// being drawn: each view draws its own piece of it, once.
+    func fillTint(_ color: NSColor, y: CGFloat, height: CGFloat, in part: NSRect) {
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSBezierPath(rect: part).addClip()
         let rect = NSRect(x: TableController.gutter, y: y, width: linesEnd - TableController.gutter, height: height)
         if look == .framed {
             CellDrawing.fill(rect, color)
@@ -1027,10 +1038,11 @@ final class GridTableView: DropTableView {
         let line = CellDrawing.hairline(in: self)
         let rows = self.rows(in: clipRect)
         let end = linesEnd
+        let margin = clipRect.intersection(NSRect(x: columnsEnd, y: clipRect.minY, width: clipRect.maxX - columnsEnd, height: clipRect.height))
         for row in rows.location..<(rows.location + rows.length) where lines.indices.contains(row) {
             let rect = rect(ofRow: row)
             if let tint = (rowView(atRow: row, makeIfNecessary: false) as? GridRowView)?.tint {
-                fillTint(tint, y: rect.minY, height: rect.height)
+                fillTint(tint, y: rect.minY, height: rect.height, in: margin)
             }
             guard look == .framed else { continue }
             switch lines[row].kind {
@@ -1183,7 +1195,7 @@ final class GridRowView: NSTableRowView {
     override func drawBackground(in dirtyRect: NSRect) {
         CellDrawing.fill(dirtyRect, CellDrawing.well)
         guard let table = superview as? GridTableView, let end = table.columnsEnd else { return }
-        if let tint { table.fillTint(tint, y: 0, height: bounds.height) }
+        if let tint { table.fillTint(tint, y: 0, height: bounds.height, in: dirtyRect) }
         guard table.look == .framed else { return }
         let line = CellDrawing.hairline(in: self)
         let start = TableController.gutter
@@ -1350,7 +1362,7 @@ final class GridCell: NSView, DrawsLinks {
     private func drawPinnedBackground(tint: NSColor?, bottomLine: Bool, line: CGFloat) {
         let gutter = TableController.gutter
         CellDrawing.fill(bounds, CellDrawing.well)
-        if let tint { controller?.table.fillTint(tint, y: 0, height: bounds.height) }
+        if let tint { controller?.table.fillTint(tint, y: 0, height: bounds.height, in: bounds) }
         guard controller?.look == .framed else { return }
         CellDrawing.fill(NSRect(x: bounds.width - line, y: 0, width: line, height: bounds.height), CellDrawing.gridLine)
         if bottomLine {
