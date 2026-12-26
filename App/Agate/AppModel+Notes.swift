@@ -147,13 +147,15 @@ extension AppModel {
         return sidebar.flatMap(\.allBases).filter { $0.kind == .base && $0.id != baseID }
     }
 
-    /// Moves a note or file to another base, with Undo.
-    func move(_ item: BaseItem, to base: SidebarNode) {
+    /// Moves a note or file to another base, with Undo. `staysOpen` shows it
+    /// again there, when the active window has it open.
+    func move(_ item: BaseItem, to base: SidebarNode, staysOpen: Bool = false) {
         guard let store, base.kind == .base else { return }
         let from = item.url.deletingLastPathComponent()
         guard from.standardizedFileURL != base.url.standardizedFileURL, self.base(of: item)?.kind != .lockedBase else { return }
         let source = item.url
         let target = base.url
+        let reopens = staysOpen && activeWindow?.selectedItemID == item.id
         moveFiles({ try store.moveItem(source, toBase: target) }) { [weak self] moved in
             guard let self else { return }
             let url = moved.url
@@ -166,6 +168,7 @@ extension AppModel {
                 await self.session?.reloadOpenDocuments(at: [url.path])
                 await self.reloadItems()
                 await self.refreshAll()
+                if reopens, let item = self.item(atPath: store.relativePath(of: url)) { self.open(item, inNewTab: false) }
             }
             offerUndo(String(localized: "Moved “\(item.title)” to \(base.name)"), action: String(localized: "Move Note")) { model in
                 guard let store = model.store else { return }

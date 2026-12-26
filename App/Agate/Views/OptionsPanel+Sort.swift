@@ -1,167 +1,73 @@
-import AppKit
 import SwiftUI
 import VaultKit
 
-// MARK: Sort and choices
-
-/// The view's sort, one rule a line: its field and its order. A click
-/// opens the rule on its own page.
+/// The view's sort, one rule a line: its field and its order, each in its
+/// menu.
 struct SortPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
     let base: SidebarNode
     let view: ViewConfig
 
     var body: some View {
         let rules = view.sort ?? []
         let fields = ViewEngine.allFields(base.config)
-        let used = Set(rules.map(\.field))
-        let unused = fields.filter { !used.contains($0.id) }
-        VStack(alignment: .leading, spacing: 0) {
-            if rules.isEmpty {
-                PanelHint(text: String(localized: "Notes show the most recently changed first."))
-                    .padding(.top, 4)
-            }
-            ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
-                let field = ViewEngine.field(rule.field, in: base.config)
-                PanelRow(title: field.name, symbol: field.symbol, value: rule.dir.label, opensPage: true) {
-                    window.optionsPath.append(.sortRule(index))
+        let unused = fields.filter { field in !rules.contains { $0.field == field.id } }
+        OptionsForm {
+            OptionsSection(hint: rules.isEmpty ? String(localized: "Notes show the most recently changed first.") : nil) {
+                ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
+                    // A field another rule sorts on is not offered again.
+                    line(rule, at: index, fields: fields.filter { $0.id == rule.field || unused.contains($0) })
                 }
-            }
-            PanelDivider()
-            PanelRow(title: rules.isEmpty ? String(localized: "Sort By") : String(localized: "Then Sort By"), symbol: "plus", isEnabled: !unused.isEmpty) {
-                guard let field = unused.first else { return }
-                change.apply { $0.sort = ($0.sort ?? []) + [SortRule(field: field.id, dir: .asc)] }
-                window.optionsPath.append(.sortRule(rules.count))
+                if let field = unused.first {
+                    ActionLine(rules.isEmpty ? String(localized: "Sort By") : String(localized: "Then Sort By"), symbol: "plus") {
+                        change { $0.sort = ($0.sort ?? []) + [SortRule(field: field.id, dir: .asc)] }
+                    }
+                }
             }
             if !rules.isEmpty {
-                PanelRow(title: String(localized: "Clear Sort"), symbol: "xmark") { change.apply { $0.sort = nil } }
+                OptionsSection {
+                    ActionLine(String(localized: "Clear Sort"), symbol: "xmark") { change { $0.sort = nil } }
+                }
             }
         }
     }
 
-    private var change: ViewChanger {
-        ViewChanger(model: model, baseID: base.id, viewID: view.id)
-    }
-}
-
-/// One rule of the view's sort: the field it is on, its order, and
-/// removing it.
-struct SortRulePage: View {
-    @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
-    let base: SidebarNode
-    let view: ViewConfig
-    let index: Int
-
-    var body: some View {
-        let rules = view.sort ?? []
-        if index < rules.count {
-            let rule = rules[index]
-            let fields = ViewEngine.allFields(base.config)
-            // A field another rule sorts on is not offered again.
-            let others = Set(rules.enumerated().filter { $0.offset != index }.map(\.element.field))
-            VStack(alignment: .leading, spacing: 0) {
-                PanelSection(title: String(localized: "Order"))
-                ForEach([SortRule.Direction.asc, .desc], id: \.self) { dir in
-                    CheckRow(title: dir.label, isOn: rule.dir == dir) { edit { $0.dir = dir } }
-                }
-                PanelSection(title: String(localized: "Field"))
-                let candidates = fields.filter { !others.contains($0.id) }
-                PanelScroll(isLong: candidates.count > 8, height: 240) {
-                    ForEach(candidates) { field in
-                        CheckRow(title: field.name, symbol: field.symbol, isOn: rule.field == field.id) {
-                            edit { $0.field = field.id }
-                        }
-                    }
-                }
-                PanelDivider()
-                PanelRow(title: String(localized: "Remove This Sort"), isDestructive: true) {
-                    window.optionsPath.removeLast()
-                    change.apply { view in
-                        guard var sort = view.sort, index < sort.count else { return }
-                        sort.remove(at: index)
-                        view.sort = sort.nilIfEmpty
-                    }
+    private func line(_ rule: SortRule, at index: Int, fields: [FieldDefinition]) -> some View {
+        HStack(spacing: 6) {
+            Picker("Field", selection: Binding(get: { rule.field }, set: { id in edit(index) { $0.field = id } })) {
+                ForEach(fields) { Label($0.name, systemImage: $0.symbol).tag($0.id) }
+            }
+            .fixedSize()
+            Spacer(minLength: 0)
+            Picker("Order", selection: Binding(get: { rule.dir }, set: { dir in edit(index) { $0.dir = dir } })) {
+                ForEach([SortRule.Direction.asc, .desc], id: \.self) { Text($0.label) }
+            }
+            .fixedSize()
+            Button("Remove This Sort", systemImage: "minus.circle") {
+                change { view in
+                    guard var sort = view.sort, index < sort.count else { return }
+                    sort.remove(at: index)
+                    view.sort = sort.nilIfEmpty
                 }
             }
-        } else {
-            // Removed meanwhile, here or elsewhere.
-            Color.clear
-                .frame(height: 1)
-                .onAppear { window.optionsPath.removeLast() }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .help("Remove This Sort")
         }
+        .pickerStyle(.menu)
+        .labelsHidden()
     }
 
-    private var change: ViewChanger {
-        ViewChanger(model: model, baseID: base.id, viewID: view.id)
+    private func change(_ apply: (inout ViewConfig) -> Void) {
+        ViewChanger(model: model, baseID: base.id, viewID: view.id).apply(apply)
     }
 
     /// Changes the rule at its place, as the view is then.
-    private func edit(_ apply: (inout SortRule) -> Void) {
-        change.apply { view in
+    private func edit(_ index: Int, _ apply: (inout SortRule) -> Void) {
+        change { view in
             guard var sort = view.sort, index < sort.count else { return }
             apply(&sort[index])
             view.sort = sort
         }
-    }
-}
-
-/// The fields one setting of the view can be, the one it is checked. A
-/// pick goes back to the panel's first page.
-struct ChoicePage: View {
-    @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
-    let base: SidebarNode
-    let view: ViewConfig
-    let choice: ViewChoice
-
-    private var change: ViewChanger {
-        ViewChanger(model: model, baseID: base.id, viewID: view.id)
-    }
-
-    var body: some View {
-        let candidates = ViewEngine.allFields(base.config).filter { field in
-            field.id != "title" && (choice.types.map { $0.contains(field.type) } ?? true)
-        }
-        let current = choice.field(of: view, in: base.config)
-        VStack(alignment: .leading, spacing: 0) {
-            CheckRow(title: String(localized: "None"), isOn: current == nil) { set(nil) }
-            ForEach(candidates) { field in
-                CheckRow(title: field.name, symbol: field.symbol, isOn: current == field.id) { set(field.id) }
-            }
-        }
-    }
-
-    private func set(_ id: String?) {
-        change.apply { [choice] in choice.set(id, of: &$0) }
-        window.optionsPath.removeLast()
-    }
-}
-
-/// The category the base is in, in the sidebar.
-struct CategoryPage: View {
-    @Environment(AppModel.self) private var model
-    @Environment(WindowModel.self) private var window
-    let base: SidebarNode
-
-    var body: some View {
-        let current = model.category(of: base)
-        VStack(alignment: .leading, spacing: 0) {
-            CheckRow(title: String(localized: "None"), isOn: current == nil) { put(nil) }
-            ForEach(model.categoryNames, id: \.self) { name in
-                CheckRow(title: name, isOn: current == name) { put(name) }
-            }
-            PanelDivider()
-            PanelRow(title: String(localized: "New Collection…"), symbol: "rectangle.stack.badge.plus") {
-                window.optionsPath = []
-                model.sheet = .name(.newCategory)
-            }
-        }
-    }
-
-    private func put(_ category: String?) {
-        if let base = model.base(id: self.base.id) { model.move(base, to: category, before: nil) }
-        window.optionsPath.removeLast()
     }
 }
