@@ -100,7 +100,6 @@ struct ImageFieldControl: View {
     let base: URL
     /// An encrypted note's field, which takes links but no image file.
     var isLocked = false
-    var isCompact = false
     /// Whether the field shows as its notes' banner, to turn it on or off;
     /// nil for no such choice.
     var isBanner: Binding<Bool>?
@@ -118,10 +117,10 @@ struct ImageFieldControl: View {
                     // A picture on the web shows its site alone while web
                     // images are off.
                     if let url = model.imageURL(for: value, in: base), url.isFileURL || loadsWebImages {
-                        ImageThumb(url: url, size: isCompact ? 20 : 24)
+                        ImageThumb(url: url, size: 20)
                     }
                     Text(ImageSource.label(for: value))
-                        .foregroundStyle(isCompact ? Color.primary : Theme.secondaryText)
+                        .foregroundStyle(Theme.secondaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 } else {

@@ -657,7 +657,9 @@ private struct FieldEditor: View {
         .padding(.horizontal, 8)
         .frame(maxWidth: 360, minHeight: 28, alignment: .leading)
         .contentShape(.rect)
-        .hoverHighlight()
+        // A chip stays in line with the other values, and the gray starts
+        // as far before it as it goes above it.
+        .hoverHighlight(leading: value != nil && field.type.hasOptions ? 4 : 0)
     }
 
 }
