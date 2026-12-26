@@ -463,7 +463,6 @@ private struct ImageFieldEditor: View {
                 menu(value, base: base)
             } else {
                 HStack(spacing: 8) {
-                    if let base, let url = support.imageURL(value, base) { thumbnail(url) }
                     CommitTextField(
                         text: value ?? "", placeholder: String(localized: "Empty"), keyboard: .URL, startsFocused: isTyping,
                         onEnd: { isTyping = false }
