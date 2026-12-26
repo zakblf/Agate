@@ -6,7 +6,9 @@ import VaultKit
 /// what opens: it grows into the chat's panel, and widens into the search
 /// field, then into a band on the keyboard that holds it. Our own rather
 /// than the system's, whose glass can do neither. While AI is off, the
-/// others share it. As a page scrolls down, it folds to the one button
+/// others share it. Over the tabs, it is their search, between the button
+/// back to the one in front and the +, or the button that closes those
+/// chosen. As a page scrolls down, it folds to the one button
 /// picked in Settings and the +, both a little smaller.
 struct Dock: View {
     @Environment(MobileModel.self) private var model
@@ -48,6 +50,8 @@ struct Dock: View {
 
     var body: some View {
         let isChatting = model.showsChat
+        let isTabs = model.tab == .tabs && !isChatting
+        let isChoosing = isTabs && model.pages.chosen != nil
         let isFolded = model.dockFold.isFolded && !isChatting && model.tab == .home
         let barHeight = isFolded ? Self.foldedHeight : Self.height
         GeometryReader { proxy in
@@ -56,7 +60,7 @@ struct Dock: View {
             let keyboard = insets.bottom > 100 ? insets.bottom : 0
             // On the keyboard as one types; in the bar's place as one looks
             // through the results.
-            let isBand = isSearching && keyboard > 0
+            let isBand = (isSearching || isTabs && model.pages.isTyping) && keyboard > 0
             let page = screen - insets.top - Self.panelInset * 2
             let half = (screen * 0.53).rounded()
             let panel = CGSize(width: proxy.size.width - Self.panelInset * 2, height: isFull ? page : half)
@@ -76,6 +80,11 @@ struct Dock: View {
                         .transition(.opacity)
                 }
                 HStack(alignment: .bottom, spacing: Self.spacing) {
+                    if isTabs, !isChoosing, !isBand {
+                        backToTab
+                            .geometryGroup()
+                            .transition(Self.keys(from: 36))
+                    }
                     ZStack(alignment: .bottom) {
                         if isChatting {
                             ChatPanel(size: panel, keyboard: keyboard, shapes: shapes, isFull: $isFull, pull: $pull) {
@@ -85,6 +94,16 @@ struct Dock: View {
                             .transition(Self.relay)
                         } else if isSearching {
                             SearchField(search: search, isFilled: isBand, close: closeSearch)
+                                .frame(height: isBand ? SearchField.height : Self.height)
+                                .padding(.horizontal, isBand ? Self.bandMargin : 0)
+                                .padding(.bottom, isBand ? Self.bandEdge + Self.bandUnder : 0)
+                                .transition(Self.relay)
+                        } else if isChoosing {
+                            CloseTabsButton()
+                                .frame(height: Self.height)
+                                .transition(Self.relay)
+                        } else if isTabs {
+                            TabSearchField(pages: model.pages, isFilled: isBand)
                                 .frame(height: isBand ? SearchField.height : Self.height)
                                 .padding(.horizontal, isBand ? Self.bandMargin : 0)
                                 .padding(.bottom, isBand ? Self.bandEdge + Self.bandUnder : 0)
@@ -109,10 +128,10 @@ struct Dock: View {
                     .glassEffect(isChatting || isBand ? .regular : .regular.interactive(), in: glass)
                     // Folded, a disc as the +, which keeps its place.
                     .padding(.trailing, isFolded ? proxy.size.width - (Self.inset + Self.foldedHeight) * 2 - Self.spacing : 0)
-                    if !isSearching, !isChatting {
+                    if !isSearching, !isChatting, !isChoosing, !isBand {
                         NewButton(size: barHeight)
                             .geometryGroup()
-                            .transition(Self.keys)
+                            .transition(Self.keys(from: -36))
                     }
                 }
                 // As one: what comes and goes rides over the keyboard too.
@@ -129,6 +148,8 @@ struct Dock: View {
         }
         .animation(motion, value: isSearching)
         .animation(motion, value: isChatting)
+        .animation(motion, value: isTabs)
+        .animation(motion, value: isChoosing)
         .animation(motion, value: isFolded)
         .animation(motion, value: AISettings.shared.isOn)
         // At once: what is written in only leaves once it has faded.
@@ -147,11 +168,13 @@ struct Dock: View {
         insertion: .opacity.animation(late),
         removal: .opacity.animation(Theme.quick))
 
-    /// The + beside the glass: out of it once it is there, and gone before
-    /// it changes.
-    private static let keys = AnyTransition.asymmetric(
-        insertion: .offset(x: -36).combined(with: .scale(scale: 0.7)).combined(with: .opacity.animation(late)),
-        removal: atOnce)
+    /// The discs beside the glass: out of it once it is there, and gone
+    /// before it changes.
+    private static func keys(from x: CGFloat) -> AnyTransition {
+        .asymmetric(
+            insertion: .offset(x: x).combined(with: .scale(scale: 0.7)).combined(with: .opacity.animation(late)),
+            removal: atOnce)
+    }
     /// Gone before the glass is over it.
     private static let atOnce = AnyTransition.opacity.animation(.easeOut(duration: 0.06))
 
@@ -169,6 +192,20 @@ struct Dock: View {
             }
             pull = 0
         }
+    }
+
+    /// Over the tabs, back to the one in front.
+    private var backToTab: some View {
+        Button { pick(.tabs) } label: {
+            Image(systemName: DockItem.tabs.litSymbol)
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(Color.primary)
+                .frame(width: Self.height, height: Self.height)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back to Current Tab")
     }
 
     /// The buttons, each at its place. Folding, they gather where the one
@@ -237,9 +274,8 @@ struct Dock: View {
         switch item {
         // On Home alone: elsewhere, it is the way back to it.
         case .home: model.tab == .home && model.router?.path.isEmpty != false
-        case .tabs: model.tab == .tabs
-        case .search: model.tab == .search
-        case .chat: false
+        // These take the bar's place.
+        case .tabs, .search, .chat: false
         }
     }
 }
@@ -247,7 +283,7 @@ struct Dock: View {
 /// The + beside the bar: a note in the base shown, or in that of the note
 /// shown, from one of its templates or blank, in a menu when it has some;
 /// elsewhere, a menu of a collection, a base, or a note in the base used
-/// last, blank since it may go to another.
+/// last, blank since it may go to another. Over the tabs, a new one.
 private struct NewButton: View {
     @Environment(MobileModel.self) private var model
     let size: CGFloat
@@ -257,7 +293,10 @@ private struct NewButton: View {
 
     var body: some View {
         Group {
-            if let base {
+            if model.tab == .tabs {
+                Button { model.openNewTab() } label: { glass }
+                    .accessibilityLabel("New Tab")
+            } else if let base {
                 // An empty one, as a base starts with, makes a blank note.
                 let templates = (model.config(of: base)?.templates ?? []).filter {
                     $0.title != nil || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

@@ -34,6 +34,11 @@ final class PageTabs {
     var flight: Flight?
     /// Where each card is on the screen, for that page.
     @ObservationIgnored var cards: [UUID: CGRect] = [:]
+    /// What is looked for among them, and whether it is being typed.
+    var search = ""
+    var isTyping = false
+    /// Those chosen to be closed together; nil while none is being chosen.
+    var chosen: Set<UUID>?
 
     struct Flight {
         /// The page as it is on screen, taken in no time, or the picture its
@@ -78,6 +83,10 @@ final class PageTabs {
         all.remove(at: index)
         if all.isEmpty { all = [PageTab()] }
         if activeID == id { activeID = all[min(index, all.count - 1)].id }
+    }
+
+    func close(_ ids: Set<UUID>) {
+        for id in ids { close(id) }
     }
 
     func closeOthers(than id: UUID) {
@@ -135,6 +144,14 @@ extension MobileModel {
         tab = .home
     }
 
+    /// A tab on Home.
+    func openNewTab() {
+        landPage()
+        UIApplication.hideKeyboard()
+        pages.open([])
+        tab = .home
+    }
+
     /// Shows the tabs side by side, or goes back to the one in front.
     func showTabs() {
         guard tab != .tabs else { return show(pages.active) }
@@ -159,6 +176,7 @@ extension MobileModel {
     /// Goes from the tabs to one of them.
     func show(_ page: PageTab) {
         landPage()
+        UIApplication.hideKeyboard()
         updatePages()
         if !UIAccessibility.isReduceMotionEnabled, let picture = page.picture {
             pages.flight = PageTabs.Flight(tab: page.id, page: .card(picture), isInCard: true)

@@ -149,7 +149,7 @@ private struct MainTabs: View {
                 // Under the page on its way, to its card and back.
                 let showsTabs = isTabs || pages.flight?.hasLanded == false
                 TabsPage()
-                    .overDock(Dock.room)
+                    .overDock(isTabs && keyboard > 0 ? Dock.bandHeight + keyboard : Dock.room)
                     .ignoresSafeArea(.keyboard, edges: .bottom)
                     .opacity(showsTabs ? 1 : 0)
                     .animation(pages.flight != nil ? nil : Theme.motion, value: showsTabs)
@@ -182,7 +182,15 @@ private struct MainTabs: View {
             $0.safeAreaInsets.bottom > 100 ? $0.safeAreaInsets.bottom : 0
         } action: { keyboard = $0 }
         .task(id: isCovered) { await follow(isCovered, $isPageStill) }
-        .task(id: isTabs) { await follow(isTabs, $keepsTabs) }
+        .task(id: isTabs) {
+            await follow(isTabs, $keepsTabs)
+            // Once they are gone: sooner, the page on its way would leave a
+            // card that moves.
+            if !isTabs, !Task.isCancelled {
+                pages.search = ""
+                pages.chosen = nil
+            }
+        }
         .task(id: isSearch) {
             await follow(isSearch, $keepsResults)
         }

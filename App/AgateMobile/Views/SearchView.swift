@@ -376,50 +376,23 @@ struct SearchField: View {
     /// A field of its own on the band; in the bar's place, the glass is it.
     let isFilled: Bool
     let close: () -> Void
-    @FocusState private var isFocused: Bool
 
     /// On the band.
     static let height: CGFloat = 48
 
     var body: some View {
-        HStack(spacing: 8) {
+        BarField(
+            prompt: String(localized: "Search"), text: $search.text, isEmpty: search.isEmpty, isFilled: isFilled,
+            clear: search.clear, close: close
+        ) {
             if let filter = search.filter {
                 token(filter)
                     .transition(.scale(scale: 0.8, anchor: .leading).combined(with: .opacity))
             }
-            TextField("Search", text: $search.text)
-                .focused($isFocused)
-                .submitLabel(.search)
-                // As Safari's: no empty row for the words it would suggest.
-                .keyboardType(.webSearch)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .frame(minWidth: 70)
-            HStack(spacing: 0) {
-                filters
-                Button { search.isEmpty ? close() : search.clear() } label: {
-                    Image(systemName: search.isEmpty ? "xmark" : "xmark.circle.fill")
-                        .foregroundStyle(search.isEmpty ? Theme.secondaryText : Theme.tertiaryText)
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: Theme.buttonSize, height: Theme.buttonSize)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(search.isEmpty ? Text("Close Search") : Text("Clear"))
-            }
+        } after: {
+            filters
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 4)
-        .frame(maxHeight: .infinity)
-        .background(isFilled ? Theme.fill : .clear, in: .capsule)
-        // It stops growing, as the system's search field does.
-        .dynamicTypeSize(...Theme.controlTypeLimit)
-        .contentShape(.capsule)
-        .onTapGesture { isFocused = true }
-        .onAppear { isFocused = true }
-        .accessibilityAction(.escape, close)
         .animation(Theme.quick, value: search.filter)
-        .animation(Theme.quick, value: search.isEmpty)
     }
 
     /// The base or the tag searched: a tap takes it out.
@@ -497,5 +470,66 @@ extension SearchScope {
         case .notes: WallKind.notes.symbol
         case .bases: "square.stack"
         }
+    }
+}
+
+/// A field on the bar's glass: what comes before the words, the words, what
+/// comes after, and ✕, which empties it, then closes it.
+struct BarField<Before: View, After: View>: View {
+    let prompt: String
+    @Binding var text: String
+    let isEmpty: Bool
+    /// A field of its own on the band; in the bar's place, the glass is it.
+    let isFilled: Bool
+    /// The keyboard comes with it, rather than at a tap.
+    var isReady = true
+    var onFocus: (Bool) -> Void = { _ in }
+    let clear: () -> Void
+    let close: () -> Void
+    @ViewBuilder let before: Before
+    @ViewBuilder let after: After
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            before
+            TextField(prompt, text: $text)
+                .focused($isFocused)
+                .submitLabel(.search)
+                // As Safari's: no empty row for the words it would suggest.
+                .keyboardType(.webSearch)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .frame(minWidth: 70)
+            HStack(spacing: 0) {
+                after
+                // Always there, it has nothing to close until it is used.
+                if isReady || isFocused || !isEmpty {
+                    Button { isEmpty ? close() : clear() } label: {
+                        Image(systemName: isEmpty ? "xmark" : "xmark.circle.fill")
+                            .foregroundStyle(isEmpty ? Theme.secondaryText : Theme.tertiaryText)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: Theme.buttonSize, height: Theme.buttonSize)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isEmpty ? Text("Close Search") : Text("Clear"))
+                    .transition(.opacity)
+                }
+            }
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 4)
+        .frame(maxHeight: .infinity)
+        .background(isFilled ? Theme.fill : .clear, in: .capsule)
+        // It stops growing, as the system's search field does.
+        .dynamicTypeSize(...Theme.controlTypeLimit)
+        .contentShape(.capsule)
+        .onTapGesture { isFocused = true }
+        .onAppear { if isReady { isFocused = true } }
+        .onChange(of: isFocused) { onFocus(isFocused) }
+        .accessibilityAction(.escape, close)
+        .animation(Theme.quick, value: isEmpty)
+        .animation(Theme.quick, value: isFocused)
     }
 }

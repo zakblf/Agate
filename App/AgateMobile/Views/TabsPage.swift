@@ -2,8 +2,10 @@ import SwiftUI
 import VaultKit
 
 /// The tabs side by side, as Safari's: each as its page was left, its name
-/// under it. A tap opens one, ✕ closes it. The page in front goes to its
-/// card as they show, and the one picked comes out of its own.
+/// and ✕ under it. A tap opens one, or, once Select is on, chooses it to be
+/// closed with others. The bar holds their search (`TabSearchField`). The
+/// page in front goes to its card as they show, and the one picked comes
+/// out of its own.
 struct TabsPage: View {
     @Environment(MobileModel.self) private var model
     @State private var width: CGFloat = 402
@@ -16,26 +18,35 @@ struct TabsPage: View {
 
     var body: some View {
         let pages = model.pages
+        let tabs = shown
         let column = max(0, ((width - Theme.margin * 2 - Self.spacing) / 2).rounded(.down))
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    header(count: pages.all.count)
+                    header(tabs)
                     LazyVGrid(
                         columns: [GridItem(.fixed(column), spacing: Self.spacing), GridItem(.fixed(column))],
                         alignment: .leading, spacing: 20
                     ) {
-                        ForEach(pages.all) { tab in
+                        ForEach(tabs) { tab in
                             TabCard(
                                 tab: tab, width: column, isActive: tab.id == pages.activeID,
                                 isAway: pages.flight?.tab == tab.id)
                                 .transition(.scale(scale: 0.8).combined(with: .opacity))
                         }
                     }
+                    if tabs.isEmpty {
+                        EmptyState(systemImage: "magnifyingglass", message: String(localized: "No Results"))
+                            .padding(.top, 60)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
                 .padding(.horizontal, Theme.margin)
                 .padding(.bottom, 24)
             }
+            .scrollDismissesKeyboard(.immediately)
+            .animation(Theme.motion, value: tabs.map(\.id))
+            .animation(Theme.motion, value: pages.chosen)
             .onAppear { reader.scrollTo(pages.activeID) }
         }
         .background(Theme.page)
@@ -44,28 +55,128 @@ struct TabsPage: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
-    private func header(count: Int) -> some View {
-        HStack(spacing: Theme.barSpacing) {
-            Text(Counts.tabs(count))
+    /// Those whose name, or whose base's, holds every word looked for.
+    private var shown: [PageTab] {
+        let words = model.pages.search.split(separator: " ")
+        guard !words.isEmpty else { return model.pages.all }
+        return model.pages.all.filter { tab in
+            let route = tab.router.path.last
+            let names = [model.name(of: route), model.base(of: route).map(model.displayName) ?? ""].joined(separator: " ")
+            return words.allSatisfy { names.localizedStandardContains($0) }
+        }
+    }
+
+    private func header(_ tabs: [PageTab]) -> some View {
+        let pages = model.pages
+        return HStack(spacing: Theme.barSpacing) {
+            Text(pages.chosen.map { String(localized: "\($0.count) Selected") } ?? Counts.tabs(tabs.count))
                 .font(Theme.pageTitle)
-                .contentTransition(.numericText(value: Double(count)))
+                .contentTransition(.numericText(value: Double(pages.chosen?.count ?? tabs.count)))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             Spacer(minLength: 8)
-            Button {
-                model.landPage()
-                model.pages.open([])
-                model.tab = .home
-            } label: {
-                Label("New Tab", systemImage: "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: Theme.buttonSize)
-                    .contentShape(.capsule)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+            if let chosen = pages.chosen {
+                let ids = Set(tabs.map(\.id))
+                let isAll = !ids.isEmpty && ids.isSubset(of: chosen)
+                HeaderButton(title: isAll ? String(localized: "Deselect All") : String(localized: "Select All")) {
+                    pages.chosen = isAll ? chosen.subtracting(ids) : chosen.union(ids)
+                }
+                HeaderButton(title: String(localized: "Done"), isMain: true) { pages.chosen = nil }
+            } else {
+                HeaderButton(title: String(localized: "Select")) {
+                    UIApplication.hideKeyboard()
+                    pages.chosen = []
+                }
+                .disabled(tabs.isEmpty)
             }
-            .buttonStyle(.plain)
-            .dynamicTypeSize(...Theme.controlTypeLimit)
         }
         .padding(.leading, 4)
+        .dynamicTypeSize(...Theme.controlTypeLimit)
+    }
+}
+
+/// A word on glass at the top of the tabs; the one that ends what is under
+/// way in the accent.
+private struct HeaderButton: View {
+    let title: String
+    var isMain = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isMain ? Theme.onAccent : Color.primary)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 16)
+                .frame(minHeight: Theme.buttonSize)
+                .contentShape(.capsule)
+                .glassEffect(isMain ? .regular.tint(Theme.accent).interactive() : .regular.interactive(), in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The tabs' search, in the bar while they show: the cards left are those
+/// it finds.
+struct TabSearchField: View {
+    @Bindable var pages: PageTabs
+    let isFilled: Bool
+
+    var body: some View {
+        BarField(
+            prompt: String(localized: "Search Tabs"), text: $pages.search, isEmpty: pages.search.isEmpty,
+            isFilled: isFilled, isReady: false, onFocus: { pages.isTyping = $0 },
+            clear: { pages.search = "" }, close: { UIApplication.hideKeyboard() }
+        ) {
+            if !isFilled {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Theme.secondaryText)
+                    .accessibilityHidden(true)
+            }
+        } after: {
+            EmptyView()
+        }
+        .onDisappear { pages.isTyping = false }
+    }
+}
+
+/// In the bar's place while tabs are chosen: closes them.
+struct CloseTabsButton: View {
+    @Environment(MobileModel.self) private var model
+
+    var body: some View {
+        let chosen = model.pages.chosen ?? []
+        Button {
+            // None left, Home opens in a new one.
+            let isAll = model.pages.all.allSatisfy { chosen.contains($0.id) }
+            withAnimation(Theme.motion) {
+                model.pages.close(chosen)
+                model.pages.chosen = nil
+            }
+            if isAll { model.show(model.pages.active) }
+        } label: {
+            Text(title(chosen.count))
+                .font(.body.weight(.semibold))
+                .foregroundStyle(chosen.isEmpty ? Theme.secondaryText : .white)
+                .contentTransition(.numericText(value: Double(chosen.count)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.red.opacity(chosen.isEmpty ? 0 : 1))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(chosen.isEmpty)
+        .dynamicTypeSize(...Theme.controlTypeLimit)
+        .animation(Theme.quick, value: chosen)
+    }
+
+    private func title(_ count: Int) -> String {
+        switch count {
+        case 0: String(localized: "Close Tabs")
+        case 1: String(localized: "Close 1 Tab")
+        default: String(localized: "Close \(count) Tabs")
+        }
     }
 }
 
@@ -81,8 +192,8 @@ private struct TabCard: View {
     var body: some View {
         let height = width / TabsPage.aspect
         let shape = RoundedRectangle(cornerRadius: TabsPage.radius, style: .continuous)
-        VStack(alignment: .leading, spacing: 8) {
-            Button { model.show(tab) } label: {
+        VStack(alignment: .leading, spacing: 4) {
+            Button { isChosen == nil ? model.show(tab) : choose() } label: {
                 Group {
                     if let picture = tab.picture {
                         PageCrop(page: .card(picture), size: CGSize(width: width, height: height))
@@ -95,7 +206,7 @@ private struct TabCard: View {
                 .overlay { shape.strokeBorder(Theme.border, lineWidth: Theme.hairline) }
                 .opacity(isAway ? 0 : 1)
                 .overlay {
-                    if isActive {
+                    if isActive, isChosen == nil {
                         RoundedRectangle(cornerRadius: TabsPage.radius + 4, style: .continuous)
                             .strokeBorder(Theme.accent, lineWidth: 2)
                             .padding(-4)
@@ -109,23 +220,33 @@ private struct TabCard: View {
             .buttonStyle(.pressable)
             .contentShape(.contextMenuPreview, shape)
             .contextMenu {
-                Button("Close Tab", systemImage: "xmark", action: close)
-                if model.pages.all.count > 1 {
+                // None while they are chosen.
+                if isChosen == nil {
+                    Button("Close Tab", systemImage: "xmark", action: close)
+                }
+                if isChosen == nil, model.pages.all.count > 1 {
                     Button("Close Other Tabs", systemImage: "xmark.square") {
                         withAnimation(Theme.motion) { model.pages.closeOthers(than: tab.id) }
                     }
                 }
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.pages.cards[tab.id] = $0 }
-            .overlay(alignment: .topTrailing) { closeButton }
-            name
-                .padding(.horizontal, 6)
-                .opacity(isAway ? 0 : 1)
-                .animation(Theme.quick, value: isAway)
+            .overlay(alignment: .topTrailing) {
+                if let isChosen { mark(isChosen) }
+            }
+            HStack(spacing: 0) {
+                name
+                Spacer(minLength: 0)
+                if isChosen == nil { closeButton }
+            }
+            .frame(minHeight: 32)
+            .padding(.leading, 6)
+            .opacity(isAway ? 0 : 1)
+            .animation(Theme.quick, value: isAway)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(model.name(of: tab.router.path.last))
-        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(isChosen ?? isActive ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Close Tab", close)
     }
 
@@ -144,18 +265,38 @@ private struct TabCard: View {
         }
     }
 
+    /// Whether it is among those chosen; nil while none is being chosen.
+    private var isChosen: Bool? { model.pages.chosen?.contains(tab.id) }
+
+    private func choose() {
+        model.pages.chosen?.formSymmetricDifference([tab.id])
+    }
+
+    /// Over any picture, light or dark.
+    private func mark(_ isOn: Bool) -> some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(Theme.onAccent)
+            .opacity(isOn ? 1 : 0)
+            .frame(width: 26, height: 26)
+            .background(isOn ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.black.opacity(0.25)), in: .circle)
+            .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
+            .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+            .padding(10)
+            .allowsHitTesting(false)
+            .transition(.scale(scale: 0.6).combined(with: .opacity))
+    }
+
     private var closeButton: some View {
         Button(action: close) {
             Image(systemName: "xmark")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
-                // Over any picture, light or dark.
-                .background(.black.opacity(0.45), in: .circle)
-                .padding(9)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.secondaryText)
+                .frame(width: 40, height: 32)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .transition(.opacity)
     }
 
     /// The last one leaves nothing to look at here: Home opens.
