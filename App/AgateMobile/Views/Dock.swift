@@ -251,6 +251,9 @@ struct Dock: View {
 private struct NewButton: View {
     @Environment(MobileModel.self) private var model
     let size: CGFloat
+    /// The menu shows: the accent waits behind it, out of sight.
+    @State private var isMenuShown = false
+    @State private var isPressed = false
 
     var body: some View {
         Group {
@@ -260,20 +263,16 @@ private struct NewButton: View {
                     $0.title != nil || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 }
                 if !templates.isEmpty {
-                    Menu {
-                        ForEach(templates) { template in
-                            Button(template.name, systemImage: "doc.text") {
+                    menu(String(localized: "New Note"), [
+                        templates.map { template in
+                            .init(title: template.name, image: "doc.text") {
                                 Task { await model.newNote(in: base, templateID: template.id) }
                             }
-                        }
-                        Divider()
-                        Button("New Note", systemImage: "square.and.pencil") {
+                        },
+                        [.init(title: String(localized: "New Note"), image: "square.and.pencil") {
                             Task { await model.newNote(in: base, templateID: BaseConfig.blankTemplateID) }
-                        }
-                    } label: {
-                        glass
-                    }
-                    .accessibilityLabel("New Note")
+                        }],
+                    ])
                 } else {
                     Button {
                         Task { await model.newNote(in: base) }
@@ -283,23 +282,17 @@ private struct NewButton: View {
                     .accessibilityLabel("New Note")
                 }
             } else {
-                Menu {
-                    Button("New Collection", systemImage: "rectangle.stack.badge.plus") { model.basePrompt = .newCollection() }
-                    Button("New Base", systemImage: "square.stack") { model.basePrompt = .newBase }
+                menu(String(localized: "New"), [[
+                    .init(title: String(localized: "New Collection"), image: "rectangle.stack.badge.plus") { model.basePrompt = .newCollection() },
+                    .init(title: String(localized: "New Base"), image: "square.stack") { model.basePrompt = .newBase },
+                ] + (model.newNoteBase.map { base in
                     // It says where the note goes; its page can change it.
-                    if let base = model.newNoteBase {
-                        Button("New Note in \(model.displayName(base))", systemImage: "square.and.pencil") {
-                            Task { await model.newNote(in: base, templateID: BaseConfig.blankTemplateID) }
-                        }
-                    }
-                } label: {
-                    glass
-                }
-                .accessibilityLabel("New")
+                    [.init(title: String(localized: "New Note in \(model.displayName(base))"), image: "square.and.pencil") {
+                        Task { await model.newNote(in: base, templateID: BaseConfig.blankTemplateID) }
+                    }]
+                } ?? [])])
             }
         }
-        // The last one nearest to the finger.
-        .menuOrder(.fixed)
         .buttonStyle(.plain)
         .disabled(isLocked)
         .opacity(isLocked ? 0.4 : 1)
@@ -317,6 +310,25 @@ private struct NewButton: View {
 
     private var isLocked: Bool { base.map { !model.canOpen($0) } ?? false }
 
+    /// The system's menu on plain glass, which it closes into, and over it
+    /// the button as it is, gone while the menu shows.
+    private func menu(_ label: String, _ sections: [[GlassMenuButton.Item]]) -> some View {
+        GlassMenuButton(size: size, label: label, sections: sections, onShow: {
+            isMenuShown = true
+        }, onHide: {
+            withAnimation(.easeOut(duration: 0.2).delay(0.25)) { isMenuShown = false }
+        }, onPress: { isPressed = $0 })
+        .frame(width: size, height: size)
+        .overlay {
+            glass
+                .scaleEffect(isPressed && !isMenuShown ? 0.92 : 1)
+                .animation(.spring(duration: 0.25), value: isPressed)
+                .opacity(isMenuShown ? 0 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     private var glass: some View {
         Image(systemName: "plus")
             .font(.system(size: 24, weight: .medium))
@@ -325,6 +337,72 @@ private struct NewButton: View {
             .frame(width: size, height: size)
             .glassEffect(.regular.tint(Theme.accent).interactive(), in: .circle)
             .contentShape(.circle)
+    }
+}
+
+/// The system's menu on a button of plain glass. A SwiftUI Menu closes into
+/// its label, so a tinted label turned the whole closing menu to the accent:
+/// this one closes into clear glass, and says when it shows and goes.
+private struct GlassMenuButton: UIViewRepresentable {
+    struct Item {
+        let title: String
+        let image: String
+        let action: () -> Void
+    }
+
+    let size: CGFloat
+    let label: String
+    let sections: [[Item]]
+    let onShow: () -> Void
+    let onHide: () -> Void
+    let onPress: (Bool) -> Void
+
+    func makeUIView(context: Context) -> MenuGlassButton {
+        let button = MenuGlassButton()
+        button.showsMenuAsPrimaryAction = true
+        // The last one nearest to the finger.
+        button.preferredMenuElementOrder = .fixed
+        var config = UIButton.Configuration.glass()
+        config.cornerStyle = .capsule
+        button.configuration = config
+        return button
+    }
+
+    func updateUIView(_ button: MenuGlassButton, context: Context) {
+        button.isEnabled = context.environment.isEnabled
+        button.accessibilityLabel = label
+        button.onShow = onShow
+        button.onHide = onHide
+        button.onPress = onPress
+        button.menu = UIMenu(children: sections.filter { !$0.isEmpty }.map { items in
+            UIMenu(options: .displayInline, children: items.map { item in
+                UIAction(title: item.title, image: UIImage(systemName: item.image)) { _ in item.action() }
+            })
+        })
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: MenuGlassButton, context: Context) -> CGSize? {
+        CGSize(width: size, height: size)
+    }
+}
+
+private final class MenuGlassButton: UIButton {
+    var onShow: () -> Void = {}
+    var onHide: () -> Void = {}
+    var onPress: (Bool) -> Void = { _ in }
+
+    override var isHighlighted: Bool {
+        didSet { if isHighlighted != oldValue { onPress(isHighlighted) } }
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+        onShow()
+        super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+    }
+
+    override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+        super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+        onHide()
     }
 }
 

@@ -133,6 +133,8 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { natural = $0 }
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            // Under a page's top, the page blurs there, not its tabs.
+            .scrollEdgeEffectHidden(true, for: .all)
             .frame(maxWidth: natural)
             // Narrowed, it keeps the open tab in sight.
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { _ in proxy.scrollTo(selection) }
