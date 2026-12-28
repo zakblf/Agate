@@ -1,0 +1,34 @@
+---
+title: Agate
+description: How Agate keeps a vault as plain files, and how to let an AI read and change it without breaking anything.
+template: splash
+editUrl: false
+hero:
+  tagline: Agate keeps your notes as plain files, in a folder you own. These pages describe those files exactly, so that a person, a script or an AI can work on a vault and the app still opens it as meant.
+  actions:
+    - text: Connect an AI
+      link: mcp/
+      icon: right-arrow
+    - text: The file format
+      link: format/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+	<Card title="agate-mcp" icon="laptop">
+		Agate's own tools for Claude Code, Claude Desktop, Codex or any MCP client: read views as the app does, write with every value checked. [Set it up](mcp/).
+	</Card>
+	<Card title="The format" icon="document">
+		Bases, `base.json`, fields, views, notes and their frontmatter, every key and value. [Read it](format/).
+	</Card>
+	<Card title="Changing a vault safely" icon="warning">
+		The rules for any tool that writes to a vault without agate-mcp. [The rules](format/writing-safely/).
+	</Card>
+	<Card title="For an AI" icon="open-book">
+		[llms.txt](llms.txt) and [llms-full.txt](llms-full.txt), the [agent skill](skill/), and JSON Schemas of [base.json](format/schema/base.schema.json) and [vault.json](format/schema/vault.schema.json).
+	</Card>
+</CardGrid>
+
+The format can still change before 1.0. Each settings file carries a `version`, and these pages change with the code they describe.
