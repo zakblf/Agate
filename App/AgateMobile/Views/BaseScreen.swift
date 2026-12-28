@@ -1,0 +1,265 @@
+import SwiftUI
+import VaultKit
+
+/// A base: its name and Options on a line at the top, its views as tabs on
+/// one capsule, then the open view, filling the page as on the Mac. As the
+/// notes scroll, the tabs rise to the name's place. Tapping an item opens the
+/// note full screen; the bar's + makes one.
+struct BaseScreen: View {
+    @Environment(MobileModel.self) private var model
+    @Environment(Router.self) private var router
+    let baseID: String
+    @State private var top = PageTop()
+    @State private var asksWebImages = false
+
+    var body: some View {
+        let offersWebImages = offersWebImages
+        Group {
+            if let node = model.node(id: baseID) {
+                content(node, buttons: offersWebImages ? 2 : 1)
+            } else {
+                EmptyState(systemImage: "questionmark.folder", message: String(localized: "This base was moved or deleted."))
+            }
+        }
+        .background(Theme.page)
+        .safeAreaBar(edge: .top, spacing: 0) {
+            BaseHeader(node: model.node(id: baseID), top: top, showWebImages: offersWebImages ? { asksWebImages = true } : nil)
+        }
+        // The page's own line in place of the system's bar, which keeps
+        // every touch in its band from the tabs that rise there.
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .background(BackSwipe())
+        // What turning them on means, before it is done.
+        .alert("Show Web Images?", isPresented: $asksWebImages) {
+            Button("Show Images") {
+                withAnimation(Theme.motion) { WebImagesOffer.shared.turnOn() }
+            }
+            // No, and the button goes for good; Settings still turns
+            // web images on.
+            Button("Don’t Show Again") {
+                withAnimation(Theme.motion) { WebImagesOffer.shared.decline() }
+            }
+            // Not now: the button stays.
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("The covers of this view are pictures on the web. To show them, Agate downloads them from their sites, which can then see when a note is shown, and from where. You can change this at any time in Settings.")
+        }
+        // Trashed, or locked under another name: back to where it was
+        // opened from rather than a missing base.
+        .onChange(of: model.node(id: baseID) == nil) { _, isGone in
+            if isGone, router.path.last == .base(baseID) { router.path.removeLast() }
+        }
+        // Also once the base is found, when its screen opens before the
+        // bases are read.
+        .task(id: "\(baseID)|\(model.isUnlocked)|\(model.unlockedBases[baseID] != nil)|\(model.node(id: baseID) != nil)") {
+            if let node = model.node(id: baseID) {
+                model.rememberOpenedBase(node)
+                await model.loadItems(node)
+            }
+        }
+    }
+
+    /// The view's covers are on the web and this iPhone does not load them.
+    private var offersWebImages: Bool {
+        guard WebImagesOffer.shared.isOpen, let node = model.node(id: baseID), model.canOpen(node) else { return false }
+        return model.hasWebCovers(model.currentView(of: node), of: node)
+    }
+
+    @ViewBuilder
+    private func content(_ node: SidebarNode, buttons: Int) -> some View {
+        if model.canOpen(node) {
+            let view = model.currentView(of: node)
+            // The tabs float over the view, which scrolls under them,
+            // with nothing behind, as the bar at the bottom.
+            BaseViewContent(node: node, view: view, newNote: {
+                Task { await model.newNote(in: node) }
+            }, editFields: {
+                model.options.open(baseID, at: .baseFields)
+            })
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .modifier(BoardRoom(top: top, isBoard: view.isBoard))
+            .background { PageTopFollower(top: top, page: .base(baseID), isBoard: view.isBoard) }
+            // Another view starts at its top, the tabs where they are.
+            .onChange(of: "\(view.id)|\(view.type)|\(view.isBoard)") {
+                Task { await top.startOver(in: model, isBoard: view.isBoard) }
+            }
+            .safeAreaInset(edge: .top, spacing: 8) {
+                ViewTabs(node: node, selected: view.id)
+                    .risingTabs(top, buttons: buttons)
+            }
+        } else {
+            LockedPlaceholder(message: String(localized: "“\(node.name)” is locked.")) { await model.unlock(node) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+// MARK: The top
+
+/// Back, the base's name, and Options. Everything else about the base is in
+/// Options.
+private struct BaseHeader: View {
+    @Environment(MobileModel.self) private var model
+    /// Nil once the base is gone.
+    let node: SidebarNode?
+    let top: PageTop
+    /// Offers to load the covers that are on the web.
+    let showWebImages: (() -> Void)?
+
+    var body: some View {
+        PageTopLine(top: top) {
+            if let node {
+                HStack(spacing: 6) {
+                    BaseIcon(icon: model.baseIcon(node), size: 15)
+                    Text(node.name)
+                }
+            }
+        } buttons: {
+            // A picture with an orange mark, before Options, offers to turn
+            // web images on. Off by default, as a note from someone else
+            // could see when it is opened.
+            if let showWebImages {
+                Button(action: showWebImages) {
+                    // In a palette, the first style paints the badge, the
+                    // second the picture.
+                    RoundLabel {
+                        Image(systemName: "photo.badge.exclamationmark")
+                            .font(.system(size: 17, weight: .medium))
+                            .imageScale(.large)
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.orange, Color.primary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show Web Images")
+            }
+            if let node {
+                RoundButton(systemImage: "slider.horizontal.3", label: String(localized: "Options")) { model.options.open(node.id) }
+            }
+        }
+    }
+}
+
+/// A board takes the room its tabs leave, its columns' names staying under
+/// them.
+private struct BoardRoom: ViewModifier {
+    let top: PageTop
+    let isBoard: Bool
+
+    func body(content: Content) -> some View {
+        content.padding(.top, isBoard ? -PageTop.climb * top.rise : 0)
+    }
+}
+
+/// The base's views, then a new one of a layout picked in a menu: tabs with
+/// a + after them, or a menu under the open one's name.
+private struct ViewTabs: View {
+    @Environment(MobileModel.self) private var model
+    let node: SidebarNode
+    let selected: String
+
+    var body: some View {
+        let config = model.config(of: node)
+        let views = config?.views ?? [.defaultList]
+        // Each base its own way, picked in its options.
+        let style = config?.viewTabs ?? .auto
+        let items = views.map { TabItem(id: $0.id, title: $0.name, icon: $0.iconChoice) }
+        TabsOrMenu(
+            items: items, namesOpenOnly: style == .icons,
+            selection: selected, style: style, accessoryWidth: Theme.buttonSize
+        ) {
+            tabs(items, of: views, namesOpenOnly: style == .icons)
+        } menu: {
+            menu(views)
+        }
+    }
+
+    private func menu(_ views: [ViewConfig]) -> some View {
+        let open = views.first { $0.id == selected } ?? views.first ?? .defaultList
+        return TabMenu(label: "Views", title: open.name, icon: open.iconChoice) {
+            Picker("Views", selection: Binding(get: { selected }, set: { model.selectView($0, in: node) })) {
+                ForEach(views) { IconMenuLabel(title: $0.name, icon: $0.iconChoice) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Menu("New View", systemImage: "plus") { NewViewButtons(node: node) }
+        }
+    }
+
+    private func tabs(_ items: [TabItem<String>], of views: [ViewConfig], namesOpenOnly: Bool) -> some View {
+        TabStrip(
+            items: items, selection: selected, namesOpenOnly: namesOpenOnly, pick: { model.selectView($0, in: node) }
+        ) { id, tab in
+            // Held, its options, as a right click on the Mac.
+            tab
+                .contentShape(.contextMenuPreview, .capsule)
+                .contextMenu {
+                    if let view = views.first(where: { $0.id == id }) {
+                        ViewButtons(node: node, view: view)
+                    }
+                }
+        } accessory: {
+            Menu {
+                NewViewButtons(node: node)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(width: Theme.buttonSize, height: Theme.buttonSize - 8)
+                    .contentShape(.capsule)
+            }
+            .accessibilityLabel("New View")
+        }
+    }
+}
+
+/// The open view of a base, or why it is empty, as on the Mac: no notes
+/// yet, with New Note, or filters that hide them all, with Clear Filters.
+struct BaseViewContent: View {
+    @Environment(MobileModel.self) private var model
+    let node: SidebarNode
+    let view: ViewConfig
+    let newNote: () -> Void
+    /// Opens Options on the base's fields.
+    var editFields: () -> Void = {}
+
+    var body: some View {
+        let config = model.config(of: node)
+        let items = model.visibleItems(of: node, view: view)
+        let isLoaded = model.content(of: node)?.isLoaded == true
+        let refresh: @MainActor @Sendable () async -> Void = { [model, node] in await model.loadItems(node) }
+        Group {
+            if isLoaded, model.loadedItems(of: node).isEmpty {
+                EmptyState(
+                    systemImage: "doc",
+                    message: String(localized: "No notes yet."),
+                    actionTitle: String(localized: "New Note"), action: newNote)
+            } else if isLoaded, items.isEmpty, view.filter?.isEmpty == false {
+                EmptyState(
+                    systemImage: "line.3.horizontal.decrease",
+                    message: String(localized: "No notes match these filters."),
+                    actionTitle: String(localized: "Clear Filters")
+                ) {
+                    Task { await model.updateView(view.id, of: node) { $0.filter = nil } }
+                }
+            } else {
+                switch view.type {
+                // Lines, with a box when the view has a checkbox.
+                case .list:
+                    ChecklistLayout(node: node, view: view, config: config, items: items)
+                        .refreshable { await refresh() }
+                case .table:
+                    TableLayout(node: node, view: view, config: config, items: items, refresh: refresh)
+                        .dynamicTypeSize(...Theme.cardTypeLimit)
+                // Grouped by a Select field, cards show in its columns.
+                case .cards where view.isBoard:
+                    KanbanLayout(node: node, view: view, config: config, items: items, editFields: editFields)
+                        .refreshable { await refresh() }
+                case .cards:
+                    CardsLayout(node: node, view: view, config: config, items: items)
+                        .refreshable { await refresh() }
+                }
+            }
+        }
+    }
+}

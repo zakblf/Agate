@@ -1,0 +1,260 @@
+import Foundation
+import VaultKit
+
+// Bases and categories: creating, naming, coloring, ordering, favorites
+// and each base's settings file.
+extension AppModel {
+    // MARK: Lookup
+
+    /// The base an item belongs to; nil for a note in none.
+    func base(of item: BaseItem) -> SidebarNode? {
+        base(id: baseID(of: item))
+    }
+
+    /// The name to show beside an item for where it is.
+    func baseName(of item: BaseItem) -> String {
+        baseID(of: item).isEmpty ? String(localized: "No Base") : base(of: item)?.name ?? baseID(of: item)
+    }
+
+    /// The category a base is in, nil when it is in none.
+    func category(of base: SidebarNode) -> String? {
+        sidebar.first { $0.kind == .category && $0.children.contains { $0.id == base.id } }?.name
+    }
+
+    /// The categories, in the sidebar's order.
+    var categoryNames: [String] {
+        sidebar.filter { $0.kind == .category }.map(\.name)
+    }
+
+    /// Every base that can be shown, in sidebar order.
+    var openBases: [SidebarNode] {
+        sidebar.flatMap(\.allBases).filter(\.isOpen)
+    }
+
+    /// The base New Note writes to: the open one, or on Home the one shown
+    /// last, else the base of the note changed last, or the first base.
+    var newNoteBase: SidebarNode? {
+        if let base = selectedBase { return base.isOpen ? base : nil }
+        if let shown = activeWindow?.pageBase, shown.isOpen { return shown }
+        if let last = recentItems.lazy.compactMap({ self.base(of: $0) }).first(where: \.isOpen) { return last }
+        return openBases.first
+    }
+
+    // MARK: Favorites
+
+    func isFavorite(_ node: SidebarNode) -> Bool {
+        vaultConfig.favorites.contains(node.id)
+    }
+
+    func toggleFavorite(_ node: SidebarNode) {
+        updateVaultConfig { config in
+            if let index = config.favorites.firstIndex(of: node.id) {
+                config.favorites.remove(at: index)
+            } else {
+                config.favorites.append(node.id)
+            }
+        }
+    }
+
+    /// Puts favorites in another order, as the sidebar's list moves them.
+    func moveFavorites(from source: IndexSet, to destination: Int) {
+        var ids = favoriteBases.map(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        updateVaultConfig { config in
+            let others = config.favorites.filter { !ids.contains($0) }
+            config.favorites = ids + others
+        }
+    }
+
+    /// Favorite bases that still exist, in the order they were added.
+    var favoriteBases: [SidebarNode] {
+        vaultConfig.favorites.compactMap(base(id:))
+    }
+
+    /// Changes `vault.json` as it is on disk and keeps what was written,
+    /// so what another device changed since it was read stays.
+    func updateVaultConfig(_ change: (inout VaultConfig) -> Void) {
+        guard let store else { return }
+        var config = vaultConfig
+        change(&config)
+        guard config != vaultConfig else { return }
+        do {
+            // A favorite or a tag's color reads no file back.
+            ownWrites[store.vaultConfigURL.path] = Date()
+            vaultConfig = try VaultSession.updateVaultSettingsNow(store: store, change)
+            rememberVaultIcon()
+        } catch {
+            show(error)
+        }
+    }
+
+    // MARK: Creating and naming
+
+    /// Makes a base at the top of the vault, in `category` when one is
+    /// given, and shows it.
+    func createBase(named name: String, in category: String?) {
+        guard let store else { return }
+        do {
+            let url = try store.createBase(named: name)
+            if let category {
+                updateVaultConfig { $0.add(base: url.lastPathComponent, to: category) }
+            }
+            reloadSidebar()
+            selectedBaseID = store.relativePath(of: url)
+        } catch {
+            show(error)
+        }
+    }
+
+    func createCategory(named name: String) {
+        guard !vaultConfig.hasCategory(name) else {
+            errorMessage = String(localized: "There is already a collection named “\(name)”.")
+            return
+        }
+        changeCategories(String(localized: "New Collection")) { _ = $0.addCategory(name) }
+    }
+
+    func renameCategory(_ name: String, to newName: String) {
+        guard name != newName else { return }
+        if newName.lowercased() != name.lowercased(), vaultConfig.hasCategory(newName) {
+            errorMessage = String(localized: "There is already a collection named “\(newName)”.")
+            return
+        }
+        changeCategories(String(localized: "Rename Collection")) { $0.renameCategory(name, to: newName) }
+    }
+
+    /// Takes a category away; its bases stay, in no category.
+    func deleteCategory(_ name: String) {
+        changeCategories(String(localized: "Delete Collection"), toast: String(localized: "Deleted the collection “\(name)”")) { $0.removeCategory(name) }
+    }
+
+    /// Renames a base's folder.
+    func renameFolder(_ node: SidebarNode, to name: String) {
+        guard let store, name != node.name else { return }
+        // A locked base's name is its folder's, `Name.lockedbase`.
+        let isLocked = node.kind == .lockedBase
+        let source = node.url
+        moveFiles({
+            isLocked ? try Locker.renameLockedBase(at: source, to: name, store: store) : try store.renameFolder(source, to: name)
+        }) { [weak self] url in
+            guard let self else { return }
+            let id = store.relativePath(of: url)
+            // Seamless: its notes, its page and the windows showing it
+            // follow it under its new name, before the sidebar has it, so
+            // nothing closes and nothing is read again on screen.
+            session?.moveBase(from: node.id, to: id)
+            remapPaths(from: node.id, to: id)
+            reloadSidebar()
+            // The index learns the new paths behind.
+            if let base = base(id: id) {
+                Task {
+                    await self.session?.refresh(base)
+                    await self.refreshRecent()
+                }
+            }
+        }
+    }
+
+    /// Sets the emoji or the symbol shown for a base, or goes back to the
+    /// default one.
+    func setIcon(_ icon: String?, for base: SidebarNode) {
+        updateConfig(of: base) { $0.icon = icon.flatMap { $0.isEmpty ? nil : $0 } }
+    }
+
+    /// Moves a base to the Trash once the user confirms it, with Undo.
+    func trash(_ node: SidebarNode) {
+        guard store != nil, node.kind != .category else { return }
+        let name = node.name
+        confirm(
+            String(localized: "Move “\(name)” to the Trash?"), message: String(localized: "Its notes go with it. You can undo this right after."),
+            action: String(localized: "Move to Trash")
+        ) { [weak self] in self?.trashNow(node) }
+    }
+
+    func trashNow(_ node: SidebarNode) {
+        guard let store, node.kind != .category else { return }
+        // Set aside in the vault until it closes, so Undo can put it back:
+        // the system's Trash can be out of the sandbox's reach. Its open
+        // notes are written first, and none meanwhile.
+        let url = node.url
+        let name = node.name
+        moveFiles({ try store.setAside(url) }) { [weak self] trashed in
+            guard let self else { return }
+            reloadSidebar()
+            offerUndo(String(localized: "Moved “\(name)” to the Trash"), action: String(localized: "Move to Trash")) { model in
+                model.putBack(trashed, at: url)
+            }
+        }
+    }
+
+    // MARK: Settings
+
+    /// Changes a base's `base.json` as it is on disk and puts the settings
+    /// written in the sidebar, which carries them to the views. `change`
+    /// runs twice, on the settings shown and on those on disk: it finds a
+    /// view, a field or a template by its id, never by its place.
+    func updateConfig(of base: SidebarNode, _ change: (inout BaseConfig) -> Void) {
+        // The caller may hold a copy from before the last change.
+        let base = self.base(id: base.id) ?? base
+        guard base.isOpen, let store else { return }
+        if var config = base.config {
+            change(&config)
+            guard config != base.config else { return }
+        }
+        // A locked base's settings are sealed with its key.
+        var lock: (key: VaultKey, name: String)?
+        if base.kind == .lockedBase {
+            guard let key = keyring.key(for: base.lock?.key.id) else { return show(LockError.locked) }
+            lock = (key, base.name)
+        }
+        do {
+            ownWrites[base.url.appendingPathComponent(VaultLayout.baseConfigFile).path] = Date()
+            let written = try VaultSession.updateBaseSettingsNow(at: base.url, store: store, lock: lock, change)
+            replaceConfig(written, ofBase: base.id)
+        } catch {
+            show(error)
+        }
+    }
+
+    // MARK: Categories
+
+    /// Puts a base in a category, or in none, before `sibling` or at the
+    /// end. Only `vault.json` changes: no folder moves.
+    func move(_ base: SidebarNode, to category: String?, before sibling: SidebarNode?) {
+        guard base.id != sibling?.id else { return }
+        let shown = category.map { name in sidebar.first { $0.kind == .category && $0.name == name }?.children ?? [] }
+            ?? sidebar.filter { $0.kind != .category }
+        var names = shown.map(\.id).filter { $0 != base.id }
+        let position = sibling.flatMap { names.firstIndex(of: $0.id) } ?? names.count
+        names.insert(base.id, at: position)
+        changeCategories(category == self.category(of: base) ? String(localized: "Move Base") : String(localized: "Change Collection")) {
+            $0.setBases(names, in: category)
+        }
+    }
+
+    /// Moves a category before another, or to the end.
+    func moveCategory(_ name: String, before other: String?) {
+        changeCategories(String(localized: "Move Collection")) { $0.moveCategory(name, before: other) }
+    }
+
+    /// Changes the categories or the order of the bases; ⌘Z, or the
+    /// toast's Undo when there is one, puts them back.
+    func changeCategories(_ action: String, toast: String? = nil, _ change: (inout VaultConfig) -> Void) {
+        let before = vaultConfig
+        updateVaultConfig(change)
+        guard vaultConfig.categories != before.categories || vaultConfig.baseOrder != before.baseOrder else { return }
+        reloadSidebar()
+        // Undoing registers the redo the same way.
+        let undo: @MainActor (AppModel) -> Void = { model in
+            model.changeCategories(action) {
+                $0.categories = before.categories
+                $0.baseOrder = before.baseOrder
+            }
+        }
+        if let toast {
+            offerUndo(toast, action: action, undo)
+        } else {
+            registerUndo(action, undo)
+        }
+    }
+}
