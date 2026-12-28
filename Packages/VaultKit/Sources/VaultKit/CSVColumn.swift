@@ -234,13 +234,15 @@ public struct CSVWriting: Sendable, Hashable {
     }
 
     /// Whether the texts are lists of a few short words that come back. As
-    /// many words in each would rather be “Paris, France”.
+    /// many words in each would rather be “Paris, France”, and longer ones
+    /// a sentence.
     private static func isList(_ texts: [String], mark: Character) -> Bool {
         guard texts.contains(where: { $0.contains(mark) }) else { return false }
         let lists = texts.map { $0.split(separator: mark).map { $0.trimmingCharacters(in: .whitespaces) } }
         let words = lists.flatMap(\.self)
         return words.allSatisfy { !$0.isEmpty && $0.count <= 30 }
-            && (mark != "," || Set(lists.map(\.count)).count > 1 && Set(words).count < words.count)
+            && (mark != "," || Set(lists.map(\.count)).count > 1 && Set(words).count < words.count
+                && words.reduce(0) { $0 + $1.split(separator: " ").count } <= words.count * 2)
     }
 
     // MARK: Numbers
@@ -292,7 +294,7 @@ public struct CSVWriting: Sendable, Hashable {
     /// A date as a note writes it: a day, or a time with its zone, here the
     /// reader's. As it is when a note could hold it so.
     private func date(_ text: String) -> String? {
-        if DateParsing.parse(text) != nil { return text }
+        if Self.isWritten(text) { return text }
         var words = Self.withoutTimeMark(text).split { $0.isWhitespace || $0 == "," }.map(String.init)
             .filter { !["at", "à"].contains($0) }
         guard let first = words.first else { return nil }
@@ -331,6 +333,14 @@ public struct CSVWriting: Sendable, Hashable {
         guard let moment = Calendar(identifier: .gregorian).date(
             bySettingHour: time.0, minute: time.1, second: time.2, of: start) else { return nil }
         return moment.formatted(Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: .current))
+    }
+
+    /// Whether a date is in one of the shapes notes use, with its zone when
+    /// it has a time: `DateParsing.parse` reads `2026-03-14 18:30` too, but
+    /// as the day alone.
+    private static func isWritten(_ text: String) -> Bool {
+        DateParsing.fastParse(text) != nil
+            || (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) != nil
     }
 
     /// `2026-03-14T18:30` with a space for its T.

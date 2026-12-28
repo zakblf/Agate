@@ -124,6 +124,10 @@ import Testing
             #expect(DateParsing.parse(written) == day.addingTimeInterval(18.5 * 3600), "\(text)")
         }
         #expect(writing.value(of: "14/03/2026 25:00", as: .date) == nil)
+        // Whole already: kept as they are.
+        for text in ["2026-03-14T18:30:00Z", "2026-03-14T18:30:00.000Z", "2026-03-14T18:30:00+02:00"] {
+            #expect(writing.value(of: text, as: .date) == .text(text))
+        }
     }
 
     @Test func readsNumbers() {
