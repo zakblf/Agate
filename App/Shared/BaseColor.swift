@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The colors a tag, a choice or a base's folder can take, on Mac and iPhone: the eight
-/// colors of the brand (BRAND.md), at the same values as the accents, and
-/// Lagoon, a ninth color at their lightness, for labels only. They are
+/// colors of the brand (BRAND.md), at the same values as the accents; Ink,
+/// black in light mode and white in the dark, for folders only; and Lagoon,
+/// a color at the others' lightness, for labels only. They are
 /// labels, not actions, so they stay apart from the accent chosen in
 /// Settings.
 ///
@@ -10,16 +11,18 @@ import SwiftUI
 /// names of the system colors they replace, so a color picked in an earlier
 /// version stays picked.
 enum BaseColor: String, CaseIterable, Identifiable {
-    case orange, red, pink, purple, blue, teal, green, yellow, gray
+    case ink, orange, red, pink, purple, blue, teal, green, yellow, gray
 
     var id: String { rawValue }
 
     /// The color of the brand it is; nil for Lagoon.
     var accent: AccentChoice? { AccentChoice(rawValue: self == .gray ? AccentChoice.ash.rawValue : rawValue) }
 
-    /// Those a base's folder can be drawn in: the brand's, whose deep and
-    /// light tones are known.
+    /// Those a base's folder can be drawn in: Ink and the brand's, whose
+    /// deep and light tones are known.
     static let ofFolders = allCases.filter { $0.accent != nil }
+    /// Those a tag or a choice can take.
+    static let ofLabels = allCases.filter { $0 != .ink }
 
     /// The color's name, in menus and pickers.
     var label: String { accent?.title ?? String(localized: "Lagoon") }

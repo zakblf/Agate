@@ -66,7 +66,7 @@ Every key may be left out: a missing one takes its default. An empty `base.json`
 | `bannerFills` | boolean | `false` | Whether that picture always fills the width, zoomed when it is taller than wide, rather than shown whole. |
 | `notePanelWidth` | number | none | On the Mac, the width of a note opened beside the views, in points. |
 | `viewTabs` | `"names"`, `"scroll"`, `"icons"` or `"menu"` | `"names"` | How the base shows its views: named tabs while they fit then a menu (`"names"`), named tabs that always scroll (`"scroll"`), the open one's name alone (`"icons"`), or a menu (`"menu"`). |
-| `color` | `"orange"`, `"red"`, `"pink"`, `"purple"`, `"blue"`, `"green"`, `"yellow"` or `"gray"` | the accent color | The color of the base's folder on Home, when Home's options ask for the bases' own colors. |
+| `color` | `"ink"`, `"orange"`, `"red"`, `"pink"`, `"purple"`, `"blue"`, `"green"`, `"yellow"` or `"gray"` | the accent color | The color of the base's folder on Home, when Home's options ask for the bases' own colors. |
 
 Agate writes `base.json` with its keys sorted and indented. Formatting is free when you write it: any valid JSON is read.
 
