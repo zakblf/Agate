@@ -157,6 +157,7 @@ public enum VaultError: LocalizedError, Equatable {
     case brokenProperties(String)
     case unreadableSettings(String)
     case imagesNotCarried([String])
+    case emptyCSV
 
     public var errorDescription: String? {
         switch self {
@@ -168,6 +169,7 @@ public enum VaultError: LocalizedError, Equatable {
         case .unreadableSettings(let name): L10n.string("The settings of “\(name)” can’t be read, so nothing was changed. If iCloud is still downloading them, try again in a moment.")
         case .imagesNotCarried(let paths):
             L10n.string("The note moved, but these images could not come with it, and it no longer shows them: \(paths.joined(separator: ", ")). Copy them into its new base’s .assets folder.")
+        case .emptyCSV: L10n.string("This file holds no lines to import.")
         }
     }
 }
