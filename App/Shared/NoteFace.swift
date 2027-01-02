@@ -5,7 +5,7 @@ import VaultKit
 /// start of the note on a sheet, as those standing in Home's folders; its
 /// base's icon for a note without text; a padlock for a locked one, whose
 /// text never shows, even open for now.
-enum CardFace: Equatable {
+enum NoteFace: Equatable {
     case page([NotePreview.Line])
     case icon(IconChoice)
     case locked
@@ -26,9 +26,9 @@ enum CardFace: Equatable {
     }
 }
 
-/// A `CardFace` on the gray of a cover's place, filling it.
-struct CardFaceView: View {
-    let face: CardFace
+/// A `NoteFace` on the gray of a cover's place, filling it.
+struct NoteFaceView: View {
+    let face: NoteFace
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -65,7 +65,7 @@ private typealias FaceFont = UIFont
 
 /// Drawn by hand, the same on both devices: the Mac's cards are drawn in one
 /// pass, and a sheet of a dozen texts would cost the iPhone as many views.
-extension CardFace {
+extension NoteFace {
     /// Draws in a flipped context, over the gray of the cover's place.
     func draw(in rect: CGRect, context: CGContext, isDark: Bool) {
         guard rect.width > 0, rect.height > 0 else { return }

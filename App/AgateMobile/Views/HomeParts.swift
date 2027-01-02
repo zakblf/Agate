@@ -26,8 +26,8 @@ extension MobileModel {
     }
 
     /// What its card shows in the place of a cover, without one.
-    func cardFace(of item: BaseItem) -> CardFace {
-        CardFace(item, icon: homeBase(of: item).flatMap(baseIcon))
+    func cardFace(of item: BaseItem) -> NoteFace {
+        NoteFace(item, icon: homeBase(of: item).flatMap(baseIcon))
     }
 
     /// What a recent note says under its title: its base and its date, as
@@ -154,7 +154,7 @@ private struct HomeRecentCard: View {
                     if let cover {
                         CardCover(url: cover, aspect: format.ratio, isWhole: false) { failedCover = cover }
                     } else {
-                        CardFaceView(face: model.cardFace(of: item))
+                        NoteFaceView(face: model.cardFace(of: item))
                             .aspectRatio(1 / format.ratio, contentMode: .fit)
                     }
                 }

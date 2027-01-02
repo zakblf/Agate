@@ -559,7 +559,7 @@ struct CardGrid<Card: View>: View {
 /// the top from edge to edge, and under it the title on up to two lines and
 /// the view's fields, in its style (`CardFields`), the start of the text
 /// among them, on two lines with covers and four without. A note without a
-/// cover has the start of its text in its place (`CardFace`), so every card
+/// cover has the start of its text in its place (`NoteFace`), so every card
 /// is laid out alike. In the Cards view, a card is as tall as the tallest of
 /// its line. Compact ones, on the board, have smaller margins, their own
 /// height, and no place for a missing cover, nor have those whose covers are
@@ -584,7 +584,7 @@ struct ItemCard: View {
             if let cover {
                 CardCover(url: cover, aspect: view.coverAspect, isWhole: view.coverFormat == .original) { failedCover = cover }
             } else if keepsCover {
-                CardFaceView(face: model.cardFace(of: item))
+                NoteFaceView(face: model.cardFace(of: item))
                     .aspectRatio(1 / view.coverAspect, contentMode: .fit)
             }
             VStack(alignment: .leading, spacing: 8) {

@@ -67,7 +67,7 @@ struct HomeRecent: View {
 }
 
 /// A recent note as a card, drawn as the views' (`NoteCard`): in a thin
-/// line, its picture, or the start of its text on a page (`CardFace`), across the top, then its title,
+/// line, its picture, or the start of its text on a page (`NoteFace`), across the top, then its title,
 /// the start of its text, its base and its date.
 struct RecentCard: View {
     @Environment(AppModel.self) private var model
@@ -91,7 +91,7 @@ struct RecentCard: View {
                     RecentPicture(url: cover, radius: 0, format: format, isInCard: true)
                 } else if keepsCover {
                     let base = model.base(of: item)
-                    CardFaceView(face: CardFace(item, icon: base?.config?.icon ?? base?.lock?.icon))
+                    NoteFaceView(face: NoteFace(item, icon: base?.config?.icon ?? base?.lock?.icon))
                         .aspectRatio(1 / format.ratio, contentMode: .fit)
                 }
                 VStack(alignment: .leading, spacing: 8) {

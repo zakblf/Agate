@@ -9,7 +9,7 @@ import VaultKit
 /// up to two lines and the view's fields, in its style (`CardFields`), the
 /// start of the text among them, on two lines with covers and four without.
 /// A note without a cover has the start of its text in its place
-/// (`CardFace`), so every card is laid out alike; compact cards, on the
+/// (`NoteFace`), so every card is laid out alike; compact cards, on the
 /// board, keep none and have smaller margins, and neither do cards whose
 /// covers are shown whole. As a line of a List, a card is on gray under the pointer, and on
 /// the accent's light fill while its note is open, its line then in the
@@ -86,7 +86,7 @@ enum NoteCard {
     /// gray until `coverImage` is read; without one, it shows `face`.
     static func draw(
         _ item: BaseItem, layout: Layout, in rect: NSRect, view: NSView, model: AppModel,
-        coverImage: NSImage?, face: CardFace? = nil, isSelected: Bool, isHovered: Bool
+        coverImage: NSImage?, face: NoteFace? = nil, isSelected: Bool, isHovered: Bool
     ) {
         let dark = view.effectiveAppearance.isDark
         let links = (view as? any DrawsLinks)?.links
@@ -807,7 +807,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         NoteCard.draw(
             item, layout: card, in: rect, view: view, model: model,
             coverImage: cover.flatMap { images.image($0, maxPixel: coverPixels) },
-            face: cover == nil && card.cover > 0 ? CardFace(item, icon: base?.config?.icon ?? base?.lock?.icon) : nil,
+            face: cover == nil && card.cover > 0 ? NoteFace(item, icon: base?.config?.icon ?? base?.lock?.icon) : nil,
             isSelected: item.id == selectedItemID,
             isHovered: item.id == hoveredItemID)
     }

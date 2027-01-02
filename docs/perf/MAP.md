@@ -442,8 +442,8 @@ Colors, icons, layouts and helpers both apps use.
 | `App/Shared/HomeFolderArt.swift` | 297 |  | 4 |  |  | Card, FolderContent, FolderPicture, FolderPictures, HomeCover, HomeFolderArt … |
 | `App/Shared/Chat/ChatComposer.swift` | 289 |  | 7 |  |  | ChatComposer, ChatFieldCapsule, ConnectButton, ModelButton |
 | `App/Shared/NoteBanner.swift` | 242 |  | 1 |  |  | BannerPicture, BannerStyle, Loaded, NoteBanner, NoteBannerSource |
-| `App/Shared/CardFace.swift` | 234 |  |  |  |  | CardFace, CardFaceView, Sheet |
 | `App/Shared/LinkField.swift` | 234 |  | 2 |  |  | FittedSheet, LinkActionStyle, LinkEditor, LinkField |
+| `App/Shared/NoteFace.swift` | 234 |  |  |  |  | NoteFace, NoteFaceView, Sheet |
 | `App/Shared/Chat/ModelList.swift` | 225 |  | 1 |  |  | FilterButton, ModelList, ModelRow |
 | `App/Shared/Chat/EffortSlider.swift` | 221 |  | 1 |  |  | Change, EffortSlider, LetterRelay, Roll, RollingWord, Word |
 | `App/Shared/Chat/ChatShortcuts.swift` | 172 | 8 |  |  |  | ChatShortcuts, ShortcutPicker |
