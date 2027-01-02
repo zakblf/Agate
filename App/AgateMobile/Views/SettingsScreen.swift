@@ -17,6 +17,7 @@ struct SettingsScreen: View {
     @State private var isWorking = false
     @State private var picking: VaultPicking?
     @State private var importPlan: VaultConverter.Plan?
+    @State private var csvDraft: CSVImportDraft?
     /// The folders of this vault that could become bases, while the sheet
     /// that converts them shows.
     @State private var convertCandidates: [ImportCandidate]?
@@ -110,11 +111,16 @@ struct SettingsScreen: View {
         ) { box in
             ConvertFoldersSheet(candidates: box.candidates)
         }
-        .vaultPicker(for: $picking, leaves: { dismiss() }) { url in
+        .vaultPicker(for: $picking, leaves: { dismiss() }, imports: { url in
             Task { importPlan = await model.planImport(from: url) }
-        }
+        }, importsCSV: { url in
+            Task { csvDraft = await model.loadCSV(from: url) }
+        })
         .sheet(item: $importPlan) { plan in
             ImportPreviewSheet(plan: plan, makesVault: false) { _, _, _ in }
+        }
+        .sheet(item: $csvDraft) { draft in
+            CSVImportSheet(draft: draft)
         }
     }
 
@@ -200,6 +206,15 @@ struct SettingsScreen: View {
                         SettingsLines(String(localized: "Import Notes…"), String(localized: "From Obsidian or a folder of notes. The original stays as it is."))
                     } icon: {
                         Image(systemName: "square.and.arrow.down")
+                    }
+                }
+                Button {
+                    picking = .csvFile
+                } label: {
+                    Label {
+                        SettingsLines(String(localized: "CSV File…"), String(localized: "Each line becomes a note."))
+                    } icon: {
+                        Image(systemName: "tablecells")
                     }
                 }
                 Button {

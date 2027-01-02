@@ -2,18 +2,21 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension View {
-    /// The Files browser, to pick a folder for `purpose`; `picked` gets it
-    /// with what it was asked for.
+    /// The Files browser, to pick a folder or file for `purpose`; `picked`
+    /// gets it with what it was asked for.
     func folderPicker<Purpose: Equatable>(
-        for purpose: Binding<Purpose?>, picked: @escaping (URL, Purpose) -> Void
+        for purpose: Binding<Purpose?>,
+        types: @escaping (Purpose) -> [UTType] = { _ in [.folder] },
+        picked: @escaping (URL, Purpose) -> Void
     ) -> some View {
-        modifier(FolderPicker(purpose: purpose, picked: picked))
+        modifier(FolderPicker(purpose: purpose, types: types, picked: picked))
     }
 }
 
 private struct FolderPicker<Purpose: Equatable>: ViewModifier {
     @Environment(MobileModel.self) private var model
     @Binding var purpose: Purpose?
+    let types: (Purpose) -> [UTType]
     let picked: (URL, Purpose) -> Void
     /// What the browser is open for: closing, it may clear `purpose`
     /// before it hands over the folder.
@@ -23,7 +26,7 @@ private struct FolderPicker<Purpose: Equatable>: ViewModifier {
         content
             .fileImporter(
                 isPresented: Binding(get: { purpose != nil }, set: { if !$0 { purpose = nil } }),
-                allowedContentTypes: [.folder]
+                allowedContentTypes: (purpose ?? lastPurpose).map(types) ?? [.folder]
             ) { result in
                 switch result {
                 case .success(let url):

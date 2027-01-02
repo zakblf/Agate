@@ -315,7 +315,7 @@ extension AppModel {
         let automatic = MenuEntry.action(String(localized: "Automatic"), isOn: selected == nil) { [weak self] in
             self?.setTagColor(nil, for: value)
         }
-        return [automatic, .divider] + BaseColor.allCases.map { color in
+        return [automatic, .divider] + BaseColor.ofLabels.map { color in
             MenuEntry(
                 title: color.label, icon: .image(MenuIcon.dot(color.color)),
                 kind: .action { [weak self] in self?.setTagColor(color, for: value) }, isOn: selected == color.rawValue)

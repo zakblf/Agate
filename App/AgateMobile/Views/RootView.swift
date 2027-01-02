@@ -47,6 +47,9 @@ struct RootView: View {
                 model.showsSettings = false
                 model.showsRecoveryEntry = false
                 model.noteSheet = nil
+                #if DEBUG
+                model.snapshotCSV = nil
+                #endif
             }
         }
         .overlay(alignment: .top) {
@@ -96,6 +99,11 @@ struct RootView: View {
         ) { box in
             ImportReportSheet(report: box.report)
         }
+        #if DEBUG
+        .sheet(item: Binding(get: { model.snapshotCSV }, set: { model.snapshotCSV = $0 })) { item in
+            CSVImportSheet(draft: item.draft, startsOnPreview: item.startsOnPreview)
+        }
+        #endif
     }
 }
 

@@ -39,7 +39,7 @@ import Testing
 
         #expect(Self.values(base, "viewTabs") == Self.raw(ViewTabsStyle.self))
         // Every color a tag has but Lagoon, which no folder is drawn in.
-        #expect(Self.values(base, "color") == FormatDocsTests.colors.subtracting(["teal"]))
+        #expect(Self.values(base, "color") == FormatDocsTests.colors.subtracting(["teal"]).union(["ink"]))
         #expect(Self.values(defs["field"], "type") == Self.raw(FieldType.self))
         #expect(Self.values(defs["view"], "type") == Self.raw(ViewType.self))
         #expect(Self.values(defs["view"], "open") == Self.raw(OpenMode.self))

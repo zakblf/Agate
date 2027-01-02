@@ -248,7 +248,7 @@ struct ColorChoices: View {
             Task { await model.setTagColor(BaseColor(rawValue: name), for: option) }
         }) {
             Text("Automatic").tag("")
-            ForEach(BaseColor.allCases) { color in
+            ForEach(BaseColor.ofLabels) { color in
                 Label {
                     Text(color.label)
                 } icon: {

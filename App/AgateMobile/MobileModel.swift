@@ -101,6 +101,10 @@ final class MobileModel {
     var showsRecoveryEntry = false
     /// What the last import did, shown once over the app.
     var importReport: VaultConverter.Report?
+    #if DEBUG
+    /// The CSV import sheet opened directly for snapshots.
+    var snapshotCSV: CSVImportPresentation?
+    #endif
     var encryptionPrompt: EncryptionPrompt?
 
     // MARK: Security state (memory only)

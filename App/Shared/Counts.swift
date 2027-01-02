@@ -55,4 +55,19 @@ enum Counts {
     static func notes(_ notes: Int, inBases bases: Int) -> String {
         String(localized: "\(Self.notes(notes)) in \(Self.bases(bases))", comment: "The notes of a vault, then its bases: “83 notes in 15 bases”")
     }
+
+    static func lines(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 line") : String(localized: "\(count) lines")
+    }
+
+    static func columns(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 column") : String(localized: "\(count) columns")
+    }
+
+    /// Values in a CSV column that do not fit its chosen type.
+    static func valuesStayingAsText(_ count: Int) -> String {
+        count == 1
+            ? String(localized: "1 value stays as text")
+            : String(localized: "\(count) values stay as text")
+    }
 }

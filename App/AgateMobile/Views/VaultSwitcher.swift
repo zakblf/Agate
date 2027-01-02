@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import VaultKit
 
 /// The open vault's icon on a round button, whose menu lists the vaults to
@@ -110,9 +111,9 @@ struct KnownVaults: View {
 }
 
 /// What the Files browser is asked for: a vault to open, where a new one
-/// goes, or notes to import.
+/// goes, notes to import, or a CSV file.
 enum VaultPicking {
-    case vault, newVaultParent, importFolder
+    case vault, newVaultParent, importFolder, csvFile
 }
 
 extension View {
@@ -120,9 +121,10 @@ extension View {
     /// the name of a new one, then makes it in the folder picked. `leaves`
     /// runs before another vault opens.
     func vaultPicker(
-        for picking: Binding<VaultPicking?>, leaves: @escaping () -> Void = {}, imports: @escaping (URL) -> Void = { _ in }
+        for picking: Binding<VaultPicking?>, leaves: @escaping () -> Void = {},
+        imports: @escaping (URL) -> Void = { _ in }, importsCSV: @escaping (URL) -> Void = { _ in }
     ) -> some View {
-        modifier(VaultPicker(picking: picking, leaves: leaves, imports: imports))
+        modifier(VaultPicker(picking: picking, leaves: leaves, imports: imports, importsCSV: importsCSV))
     }
 }
 
@@ -131,13 +133,16 @@ private struct VaultPicker: ViewModifier {
     @Binding var picking: VaultPicking?
     let leaves: () -> Void
     let imports: (URL) -> Void
+    let importsCSV: (URL) -> Void
     @State private var parentFolder: URL?
     @State private var showsNamePrompt = false
     @State private var newName = ""
 
     func body(content: Content) -> some View {
         content
-            .folderPicker(for: $picking, picked: picked)
+            .folderPicker(for: $picking, types: {
+                $0 == .csvFile ? [.commaSeparatedText, .tabSeparatedText] : [.folder]
+            }, picked: picked)
             .nameBar(
                 String(localized: "Name Your Vault"), isPresented: $showsNamePrompt, name: $newName,
                 action: String(localized: "Create"), message: place
@@ -171,6 +176,8 @@ private struct VaultPicker: ViewModifier {
             }
         case .importFolder:
             imports(url)
+        case .csvFile:
+            importsCSV(url)
         }
     }
 }

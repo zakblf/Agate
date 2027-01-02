@@ -94,6 +94,7 @@
     "color": {
       "type": "string",
       "enum": [
+        "ink",
         "orange",
         "red",
         "pink",

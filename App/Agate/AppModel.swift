@@ -616,6 +616,10 @@ enum AppSheet: Identifiable {
     case versionHistory(URL)
     /// A note and the copies its conflicts left, to merge.
     case conflict(URL)
+    #if DEBUG
+    /// The CSV import page opened directly for snapshots.
+    case csvImport(CSVImportDraft)
+    #endif
 
     var id: String {
         switch self {
@@ -627,6 +631,9 @@ enum AppSheet: Identifiable {
         case .importReport: "import-report"
         case .versionHistory(let url): "history-" + url.path
         case .conflict(let url): "conflict-" + url.path
+        #if DEBUG
+        case .csvImport(let draft): "csv-import-" + draft.id.uuidString
+        #endif
         }
     }
 }

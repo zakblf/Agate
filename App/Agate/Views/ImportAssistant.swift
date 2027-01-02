@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import VaultKit
@@ -375,10 +376,15 @@ struct ImportAssistantSheet: View {
     @Environment(WindowModel.self) private var window
     /// This vault's folders to convert, when it opens at their preview.
     let candidates: [ImportCandidate]?
+    #if DEBUG
+    /// A CSV file already read, for snapshots.
+    var initialCSV: CSVImportDraft? = nil
+    #endif
 
     @State private var stage = Stage.source
     @State private var reader = PlanReader()
     @State private var isWorking = false
+    @State private var isReadingCSV = false
     @State private var isDropTargeted = false
     @State private var errorText: String?
 
@@ -389,6 +395,8 @@ struct ImportAssistantSheet: View {
         case notes(VaultConverter.Plan)
         /// This vault's folders, made bases where they are.
         case folders([ImportCandidate])
+        /// A CSV file, each line becoming a note.
+        case csv(CSVImportDraft)
     }
 
     var body: some View {
@@ -399,21 +407,28 @@ struct ImportAssistantSheet: View {
                     case .source: sourceStage
                     case .notes(let plan): notesStage(plan)
                     case .folders(let candidates): foldersStage(candidates)
+                    case .csv(let draft): csvStage(draft)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: isSource ? nil : .infinity)
-                if !isSource {
+                .frame(maxWidth: .infinity, maxHeight: isSource || isCSV ? nil : .infinity)
+                if !isSource, !isCSV {
                     footer
                 }
             }
             // The doors at their size; the preview wide enough for the
             // folders beside the bases, as tall as the window allows.
             .frame(width: sheetSize.width)
-            .frame(maxHeight: sheetSize.height)
+            .modifier(SheetHeight(most: sheetSize.height, isFitted: isCSV))
             .showsImportProgress()
             .floatingPanel(padding: isSource ? 10 : 16)
         }
         .onAppear {
+            #if DEBUG
+            if let initialCSV {
+                stage = .csv(initialCSV)
+                return
+            }
+            #endif
             if let candidates {
                 reader.chosen = Set(candidates.map(\.id))
                 stage = .folders(candidates)
@@ -427,26 +442,31 @@ struct ImportAssistantSheet: View {
     /// what they need.
     private var sheetSize: (width: CGFloat, height: CGFloat?) {
         switch stage {
-        case .source: (WelcomeDoor.wideWidth * 2 + 10, nil)
+        case .source: (WelcomeDoor.width * 3 + 20, nil)
         case .notes(let plan): (plan.depth >= 2 ? 828 : 608, 568)
         case .folders: (608, 528)
+        case .csv: (800, 540)
         }
     }
 
-    /// Two doors, as on the welcome screen: notes from elsewhere, picked or
-    /// dropped, and this vault's own folders.
+    /// Three doors: notes from elsewhere (picked or dropped), a CSV file,
+    /// and this vault's own folders.
     private var sourceStage: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 WelcomeDoor(
                     symbol: "square.and.arrow.down", title: String(localized: "Import Notes…"),
-                    subtitle: isDropTargeted ? String(localized: "Release to import this folder.") : String(localized: "From Obsidian or a folder."),
-                    width: WelcomeDoor.wideWidth, isDropZone: true, isTargeted: isDropTargeted,
-                    isWorking: isWorking, action: pickSource)
+                    subtitle: isDropTargeted ? String(localized: "Release to import.") : String(localized: "From Obsidian or a folder."),
+                    isDropZone: true, isTargeted: isDropTargeted,
+                    isWorking: isWorking && !isReadingCSV, action: pickSource)
+                WelcomeDoor(
+                    symbol: "tablecells", title: String(localized: "CSV File…"),
+                    subtitle: String(localized: "Each line becomes a note."),
+                    isWorking: isWorking && isReadingCSV, action: pickCSV)
                 WelcomeDoor(
                     symbol: "folder", title: String(localized: "Folders of This Vault"),
                     subtitle: String(localized: "Each folder of notes becomes a base."),
-                    width: WelcomeDoor.wideWidth, action: readFolders)
+                    action: readFolders)
             }
             .disabled(isWorking)
             if let errorText {
@@ -458,7 +478,12 @@ struct ImportAssistantSheet: View {
         }
         .focusEffectDisabled()
         .dropDestination(for: URL.self) { urls, _ in
-            guard !isWorking, let url = urls.first, url.isFolder else { return false }
+            guard !isWorking, let url = urls.first else { return false }
+            if url.isCSV {
+                readCSV(url)
+                return true
+            }
+            guard url.isFolder else { return false }
             read(url)
             return true
         } isTargeted: { isDropTargeted = $0 }
@@ -542,12 +567,31 @@ struct ImportAssistantSheet: View {
         if case .source = stage { true } else { false }
     }
 
+    private var isCSV: Bool {
+        if case .csv = stage { true } else { false }
+    }
+
     private var hasBases: Bool {
         switch stage {
         case .source: false
         case .notes(let plan): !plan.bases.isEmpty
         case .folders(let candidates): !candidates.isEmpty
+        case .csv: false
         }
+    }
+
+    private func csvStage(_ draft: CSVImportDraft) -> some View {
+        CSVImportPage(
+            draft: draft,
+            isWorking: isWorking,
+            errorText: errorText,
+            onBack: {
+                errorText = nil
+                draft.stop()
+                stage = .source
+            },
+            onImport: { importCSV(draft) }
+        )
     }
 
     // MARK: Actions
@@ -589,9 +633,54 @@ struct ImportAssistantSheet: View {
         }
     }
 
+    private func pickCSV() {
+        errorText = nil
+        guard let url = VaultPanels.csvFile() else { return }
+        readCSV(url)
+    }
+
+    private func readCSV(_ url: URL) {
+        errorText = nil
+        isWorking = true
+        isReadingCSV = true
+        Task {
+            defer {
+                isWorking = false
+                isReadingCSV = false
+            }
+            do {
+                let draft = try await CSVImportDraft.load(from: url)
+                stage = .csv(draft)
+            } catch is CancellationError {
+                // Back at the doors, as before.
+            } catch {
+                errorText = error.localizedDescription
+            }
+        }
+    }
+
+    private func importCSV(_ draft: CSVImportDraft) {
+        guard draft.canImport, !isWorking else { return }
+        errorText = nil
+        isWorking = true
+        Task {
+            do {
+                let report = try await model.importCSV(draft)
+                window.sheet = nil
+                model.announceCSVImport(report, isNewBase: draft.isNewBase)
+            } catch is CancellationError {
+                // Back at the columns, and nothing made.
+                isWorking = false
+            } catch {
+                errorText = error.localizedDescription
+                isWorking = false
+            }
+        }
+    }
+
     private func create() {
         switch stage {
-        case .source:
+        case .source, .csv:
             break
         case .folders(let candidates):
             let picked = candidates.filter { reader.chosen.contains($0.id) }
@@ -614,6 +703,33 @@ struct ImportAssistantSheet: View {
                 }
             }
         }
+    }
+}
+
+/// The height of an import page: all it may have, or for a CSV file no more
+/// than its columns need.
+private struct SheetHeight: ViewModifier {
+    let most: CGFloat?
+    let isFitted: Bool
+
+    func body(content: Content) -> some View {
+        if isFitted {
+            FittedHeight(most: most ?? .infinity) { content }
+        } else {
+            content.frame(maxHeight: most)
+        }
+    }
+}
+
+private struct FittedHeight: Layout {
+    let most: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: min(proposal.height ?? most, most))) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
@@ -814,8 +930,6 @@ private struct WelcomeDoor: View {
     /// The doors' size, and the height the name form takes in their place.
     static let width: CGFloat = 196
     static let height: CGFloat = 128
-    /// A door's width when two share a sheet.
-    static let wideWidth: CGFloat = 250
 
     var body: some View {
         Button(action: action) {
@@ -1457,9 +1571,32 @@ private struct ReportCard: View {
     }
 }
 
+extension VaultPanels {
+    /// Asks for a CSV or TSV file to import.
+    static func csvFile() -> URL? {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "Import CSV")
+        panel.message = String(localized: "Choose a CSV or TSV file. Each line becomes a note; the file itself is not changed.")
+        panel.prompt = String(localized: "Import")
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText]
+        panel.directoryURL = homeFolder?.appendingPathComponent("Documents", isDirectory: true)
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+}
+
 private extension URL {
     /// Whether this is a folder, as a dropped one should be.
     var isFolder: Bool {
         (try? resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+    }
+
+    /// Whether this is a CSV or TSV file, as a dropped one should be.
+    var isCSV: Bool {
+        let ext = pathExtension.lowercased()
+        return ext == "csv" || ext == "tsv"
     }
 }
