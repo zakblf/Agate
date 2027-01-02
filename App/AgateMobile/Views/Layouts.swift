@@ -408,7 +408,7 @@ struct CardsLayout: View {
             defaultAspect: view.coverAspect,
             hasScrolled: hasScrolled,
             coverURL: keepsHeights ? { CoverSource.url(for: $0, field: view.cover, base: node.url, model: model, loadsWeb: loadsWebImages) } : nil,
-            wordsHeight: keepsHeights ? { Self.estimatedWordsHeight(of: $0, fields: fields, style: style, hasCover: view.cover != nil, width: $1) } : nil
+            wordsHeight: keepsHeights ? { Self.estimatedWordsHeight(of: $0, fields: fields, style: style, hasCover: $1, width: $2) } : nil
         ) { item in
             ItemCard(
                 item: item, fields: fields,
@@ -463,7 +463,8 @@ struct CardGrid<Card: View>: View {
     var defaultAspect: Double = ViewConfig.defaultCoverRatio
     var hasScrolled = false
     var coverURL: ((BaseItem) -> URL?)? = nil
-    var wordsHeight: ((BaseItem, CGFloat) -> CGFloat)? = nil
+    /// By whether it has a cover, and its width.
+    var wordsHeight: ((BaseItem, Bool, CGFloat) -> CGFloat)? = nil
     @ViewBuilder let card: (BaseItem) -> Card
 
     private struct PlanKey: Equatable {
@@ -527,9 +528,10 @@ struct CardGrid<Card: View>: View {
         var heights = Array(repeating: CGFloat(0), count: count)
         for item in items {
             let column = heights.indices.min { heights[$0] < heights[$1] } ?? 0
-            let ratio = coverURL?(item).flatMap { CoverCache.shared.originalRatio(of: $0) } ?? defaultAspect
+            let url = coverURL?(item)
+            let ratio = url.map { CoverCache.shared.originalRatio(of: $0) ?? defaultAspect } ?? 0
             let cover = columnWidth * CGFloat(ratio)
-            let words = wordsHeight?(item, columnWidth) ?? Self.defaultWordsHeight(of: item, width: columnWidth)
+            let words = wordsHeight?(item, url != nil, columnWidth) ?? Self.defaultWordsHeight(of: item, width: columnWidth)
             columns[column].append(item.id)
             heights[column] += cover + words + Self.spacing
         }
@@ -557,10 +559,11 @@ struct CardGrid<Card: View>: View {
 /// the top from edge to edge, and under it the title on up to two lines and
 /// the view's fields, in its style (`CardFields`), the start of the text
 /// among them, on two lines with covers and four without. A note without a
-/// cover keeps its place, in gray, so every card is laid out alike. In the
-/// Cards view, a card is as tall as the tallest of its line. Compact ones,
-/// on the board, have smaller margins, their own height, and no place for a
-/// missing cover.
+/// cover has the start of its text in its place (`CardFace`), so every card
+/// is laid out alike. In the Cards view, a card is as tall as the tallest of
+/// its line. Compact ones, on the board, have smaller margins, their own
+/// height, and no place for a missing cover, nor have those whose covers are
+/// shown whole.
 struct ItemCard: View {
     @Environment(MobileModel.self) private var model
     let item: BaseItem
@@ -576,12 +579,12 @@ struct ItemCard: View {
 
     var body: some View {
         let cover = self.cover == failedCover ? nil : self.cover
-        let keepsCover = cover != nil || view.cover != nil && !compact
+        let keepsCover = cover != nil || view.cover != nil && !compact && view.coverFormat != .original
         VStack(alignment: .leading, spacing: 0) {
             if let cover {
                 CardCover(url: cover, aspect: view.coverAspect, isWhole: view.coverFormat == .original) { failedCover = cover }
             } else if keepsCover {
-                Theme.fill
+                CardFaceView(face: model.cardFace(of: item))
                     .aspectRatio(1 / view.coverAspect, contentMode: .fit)
             }
             VStack(alignment: .leading, spacing: 8) {

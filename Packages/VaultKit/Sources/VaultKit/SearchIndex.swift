@@ -146,6 +146,14 @@ public final class SearchIndex: Sendable {
         migrator.registerMigration("v8-reread-unread-notes") { db in
             try db.execute(sql: "UPDATE item SET size = -1 WHERE kind = 'note' AND excerpt = '' AND lock_id IS NULL")
         }
+        // The first lines of each note, with what they are (`NotePreview`).
+        // Until a note is read again for them its row stays as it is.
+        migrator.registerMigration("v9-previews") { db in
+            try db.execute(sql: """
+                ALTER TABLE item ADD COLUMN preview TEXT;
+                UPDATE item SET preview = '' WHERE kind != 'note' OR lock_id IS NOT NULL;
+                """)
+        }
         // A migration that changes what is read from the notes should keep
         // their rows and set `modified` to -1: they stay on screen and the
         // next refresh reads each again. Emptying the table, as v2 to v7
@@ -181,6 +189,8 @@ public final class SearchIndex: Sendable {
         var baseID: String
         var config: BaseConfig?
         var stale: [(file: VaultStore.ItemFile, path: String)]
+        /// Those read again for their preview alone.
+        var unpreviewed: Set<String>
         var removed: Set<String>
     }
 
@@ -189,26 +199,32 @@ public final class SearchIndex: Sendable {
         let files = try store.itemFiles(inBase: base)
         let config = try? store.baseConfig(at: base)
 
-        let known: [String: (modified: Double, size: Int, properties: String)] = try db.read { db in
-            var map: [String: (modified: Double, size: Int, properties: String)] = [:]
-            let rows = try Row.fetchAll(db, sql: "SELECT path, modified, size, properties FROM item WHERE base = ?", arguments: [baseID])
+        let known: [String: (modified: Double, size: Int, properties: String, hasPreview: Bool)] = try db.read { db in
+            var map: [String: (modified: Double, size: Int, properties: String, hasPreview: Bool)] = [:]
+            let rows = try Row.fetchAll(db, sql: "SELECT path, modified, size, properties, preview IS NOT NULL AS has_preview FROM item WHERE base = ?", arguments: [baseID])
             for row in rows {
                 let path: String = row["path"]
                 let modified: Double = row["modified"]
                 let size: Int = row["size"]
                 let properties: String = row["properties"]
-                map[path] = (modified: modified, size: size, properties: properties)
+                map[path] = (modified: modified, size: size, properties: properties, hasPreview: row["has_preview"])
             }
             return map
         }
 
         var stale: [(file: VaultStore.ItemFile, path: String)] = []
+        var unpreviewed = Set<String>()
         var present = Set<String>()
         for file in files {
             let path = store.relativePath(of: file.url)
             present.insert(path)
             let modified = file.modified.timeIntervalSinceReferenceDate
             if let row = known[path], row.modified == modified, row.size == file.size {
+                if !row.hasPreview, file.kind == .note, FileIO.isOnDevice(file.url) {
+                    unpreviewed.insert(path)
+                    stale.append((file, path))
+                    continue
+                }
                 // The values of a PDF or image live in `base.json`, which
                 // another device can change without touching the file.
                 guard file.kind == .pdf || file.kind == .image || file.kind == .locked else { continue }
@@ -217,7 +233,7 @@ public final class SearchIndex: Sendable {
             }
             stale.append((file, path))
         }
-        return Pending(baseID: baseID, config: config, stale: stale, removed: Set(known.keys).subtracting(present))
+        return Pending(baseID: baseID, config: config, stale: stale, unpreviewed: unpreviewed, removed: Set(known.keys).subtracting(present))
     }
 
     /// Brings the rows of one base in line with its files. Returns whether
@@ -227,6 +243,8 @@ public final class SearchIndex: Sendable {
         let removed = pending.removed
         let changed = try Self.entries(
             for: pending.stale, base: pending.baseID, store: store, config: pending.config, advanced: advanced)
+            // One that can't be read now keeps its words until it can.
+            .filter { $0.size >= 0 || !pending.unpreviewed.contains($0.path) }
 
         if !changed.isEmpty || !removed.isEmpty {
             try db.write { db in
@@ -516,6 +534,8 @@ public final class SearchIndex: Sendable {
         /// The #tags written in the text.
         var inlineTags: [String]
         var excerpt: String
+        /// Nil for a note that could not be read.
+        var preview: String?
         var body: String
         var properties: Frontmatter
         var links: [String]
@@ -545,6 +565,7 @@ public final class SearchIndex: Sendable {
         var tags: [String] = []
         var inlineTags: [String] = []
         var excerpt = ""
+        var preview: String? = ""
         var body = ""
         var properties = Frontmatter()
         var created = file.created
@@ -558,6 +579,7 @@ public final class SearchIndex: Sendable {
             // reads it again instead of keeping it empty until it changes.
             guard let note = try? store.readNoteForIndex(file) else {
                 size = -1
+                preview = nil
                 break
             }
             properties = note.frontmatter
@@ -569,6 +591,7 @@ public final class SearchIndex: Sendable {
                 inlineTags = VaultConverter.Inline.tags(in: note.body)
                 body = note.body
                 excerpt = Excerpt.make(from: note.body)
+                preview = NotePreview.make(from: note.body)
             }
             if let date = note.created { created = date }
         case .pdf, .image:
@@ -592,7 +615,7 @@ public final class SearchIndex: Sendable {
             path: path, base: base, title: store.title(of: file.url), kind: kind,
             modified: file.modified.timeIntervalSinceReferenceDate,
             created: created.timeIntervalSinceReferenceDate,
-            size: size, tags: tags, inlineTags: inlineTags, excerpt: excerpt, body: body, properties: properties,
+            size: size, tags: tags, inlineTags: inlineTags, excerpt: excerpt, preview: preview, body: body, properties: properties,
             links: WikiLinks.targets(in: body), lockID: lockID)
     }
 
@@ -602,16 +625,16 @@ public final class SearchIndex: Sendable {
         let propertiesJSON = Self.json(entry.properties)
         // An update keeps the row's rowid, which the text table goes by.
         try db.execute(sql: """
-            INSERT INTO item (path, base, title, kind, modified, created, size, tags, inline_tags, excerpt, properties, lock_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO item (path, base, title, kind, modified, created, size, tags, inline_tags, excerpt, preview, properties, lock_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(path) DO UPDATE SET
                 base = excluded.base, title = excluded.title, kind = excluded.kind,
                 modified = excluded.modified, created = excluded.created, size = excluded.size,
                 tags = excluded.tags, inline_tags = excluded.inline_tags,
-                excerpt = excluded.excerpt, properties = excluded.properties, lock_id = excluded.lock_id
+                excerpt = excluded.excerpt, preview = excluded.preview, properties = excluded.properties, lock_id = excluded.lock_id
             """, arguments: [
                 entry.path, entry.base, entry.title, entry.kind.rawValue, entry.modified,
-                entry.created, entry.size, tagsJSON, inlineTagsJSON, entry.excerpt, propertiesJSON, entry.lockID,
+                entry.created, entry.size, tagsJSON, inlineTagsJSON, entry.excerpt, entry.preview, propertiesJSON, entry.lockID,
             ])
         guard let rowid = try Int64.fetchOne(db, sql: "SELECT rowid FROM item WHERE path = ?", arguments: [entry.path]) else { return }
         try db.execute(sql: "DELETE FROM item_fts WHERE rowid = ?", arguments: [rowid])
@@ -675,6 +698,7 @@ public final class SearchIndex: Sendable {
             created: Date(timeIntervalSinceReferenceDate: row["created"]),
             tags: tags,
             excerpt: row["excerpt"],
+            preview: row["preview"],
             properties: properties,
             lockID: row["lock_id"])
     }

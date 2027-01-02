@@ -8,9 +8,10 @@ import VaultKit
 /// it, its cover across the top from edge to edge, and under it the title on
 /// up to two lines and the view's fields, in its style (`CardFields`), the
 /// start of the text among them, on two lines with covers and four without.
-/// A note without a cover keeps its place, in gray, so every card is laid
-/// out alike; compact cards, on the board, keep none and have smaller
-/// margins. As a line of a List, a card is on gray under the pointer, and on
+/// A note without a cover has the start of its text in its place
+/// (`CardFace`), so every card is laid out alike; compact cards, on the
+/// board, keep none and have smaller margins, and neither do cards whose
+/// covers are shown whole. As a line of a List, a card is on gray under the pointer, and on
 /// the accent's light fill while its note is open, its line then in the
 /// accent.
 @MainActor
@@ -82,10 +83,10 @@ enum NoteCard {
     }
 
     /// Draws a card in `rect`, in a flipped view. The place of a cover is
-    /// gray until `coverImage` is read, and without one.
+    /// gray until `coverImage` is read; without one, it shows `face`.
     static func draw(
         _ item: BaseItem, layout: Layout, in rect: NSRect, view: NSView, model: AppModel,
-        coverImage: NSImage?, isSelected: Bool, isHovered: Bool
+        coverImage: NSImage?, face: CardFace? = nil, isSelected: Bool, isHovered: Bool
     ) {
         let dark = view.effectiveAppearance.isDark
         let links = (view as? any DrawsLinks)?.links
@@ -117,6 +118,9 @@ enum NoteCard {
                     from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             } else {
                 CellDrawing.fill(coverRect, CellDrawing.quietFill)
+                if let face, let context = NSGraphicsContext.current?.cgContext {
+                    face.draw(in: coverRect, context: context, isDark: dark)
+                }
             }
             NSGraphicsContext.restoreGraphicsState()
         }
@@ -568,7 +572,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     }
 
     /// A card with the fields of the view, and the room of a cover: in a view that shows them, for a note without
-    /// one too.
+    /// one too, unless they are shown whole, each at its own height.
     private func layout(of item: BaseItem) -> NoteCard.Layout {
         let cover = coverHeight(of: item)
         return NoteCard.layout(
@@ -586,7 +590,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
 
     private func coverHeight(of item: BaseItem) -> CGFloat {
         let url = shownCover(of: item)
-        guard url != nil || content?.view.cover != nil else { return 0 }
+        guard url != nil || content?.view.cover != nil && !isMasonry else { return 0 }
         return NoteCard.coverRoom(aspect: coverAspect(url), width: cardWidth)
     }
 
@@ -799,9 +803,12 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     func drawCard(_ id: String, in rect: NSRect, view: NSView) {
         guard let item = itemByID[id] else { return }
         let card = layout(of: item)
+        let cover = shownCover(of: item)
         NoteCard.draw(
             item, layout: card, in: rect, view: view, model: model,
-            coverImage: shownCover(of: item).flatMap { images.image($0, maxPixel: coverPixels) }, isSelected: item.id == selectedItemID,
+            coverImage: cover.flatMap { images.image($0, maxPixel: coverPixels) },
+            face: cover == nil && card.cover > 0 ? CardFace(item, icon: base?.config?.icon ?? base?.lock?.icon) : nil,
+            isSelected: item.id == selectedItemID,
             isHovered: item.id == hoveredItemID)
     }
 

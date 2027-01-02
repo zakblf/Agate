@@ -25,6 +25,11 @@ extension MobileModel {
         return CoverSource.url(for: item, field: field, base: node.url, model: self, loadsWeb: loadsWeb)
     }
 
+    /// What its card shows in the place of a cover, without one.
+    func cardFace(of item: BaseItem) -> CardFace {
+        CardFace(item, icon: homeBase(of: item).flatMap(baseIcon))
+    }
+
     /// What a recent note says under its title: its base and its date, as
     /// the options show them; nil for neither.
     func noteSource(_ item: BaseItem, _ parts: NoteParts) -> NoteSource? {
@@ -124,8 +129,8 @@ struct HomeRecent: View {
     }
 }
 
-/// A recent note on Home, showing what the options say: its picture, or its
-/// place, over its title, the start of its text, its base and its date.
+/// A recent note on Home, showing what the options say: its picture, or the
+/// start of its text on a page, over its title, the start of its text, its base and its date.
 private struct HomeRecentCard: View {
     @Environment(MobileModel.self) private var model
     @Environment(Router.self) private var router
@@ -149,7 +154,8 @@ private struct HomeRecentCard: View {
                     if let cover {
                         CardCover(url: cover, aspect: format.ratio, isWhole: false) { failedCover = cover }
                     } else {
-                        Theme.fill.aspectRatio(1 / format.ratio, contentMode: .fit)
+                        CardFaceView(face: model.cardFace(of: item))
+                            .aspectRatio(1 / format.ratio, contentMode: .fit)
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
