@@ -10,8 +10,8 @@ import VaultKit
 /// of notes, and on Home the collections, by their names alone.
 ///
 /// Short of room for all of them, a pull-down button takes its place
-/// (`ViewsItems`); under Scroll, they stay tabs and scroll sideways inside
-/// a capped capsule, with the + fixed at the end.
+/// (`ViewsItems`); under Scroll, they stay tabs, take all the room there is
+/// and scroll sideways past it, with the + fixed at the end.
 ///
 /// Changing the view slides the capsule to the new one on `Theme.motion`, as
 /// the view tabs on the iPhone.

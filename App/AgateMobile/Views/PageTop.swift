@@ -2,7 +2,7 @@ import SwiftUI
 
 // The top of a page with tabs, a base's or Recent's: Back, its name and its
 // buttons on a line, its tabs under it. As the page scrolls, the tabs rise
-// to the name's place.
+// to the name's place, in the middle.
 
 /// How far a page's tabs have risen to its name's place, from 0 to 1. Read
 /// only by what moves: the page is not drawn again as it scrolls.
@@ -105,6 +105,7 @@ private struct RisingTabs: ViewModifier {
         let side = Self.ease(top.rise / 0.45), up = Self.ease((top.rise - 0.2) / 0.8)
         let trailing = Self.button + CGFloat(buttons - 1) * (Theme.buttonSize + Theme.barSpacing)
         content
+            .environment(\.tabsCentering, up)
             .padding(.leading, Self.button * side)
             .padding(.trailing, trailing * side)
             .offset(y: -PageTop.climb * up)

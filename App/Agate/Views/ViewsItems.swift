@@ -3,7 +3,7 @@ import VaultKit
 
 /// The open base's views, Recent's kinds of notes or Home's collections in
 /// the toolbar: all of them on their bar (`ViewsToolbarView`) while they fit
-/// beside the tabs (or always, scrolling within a capped width, under
+/// beside the tabs (or always, scrolling once they no longer fit, under
 /// Scroll), a pull-down button of the system's with the open one's
 /// icon and name otherwise, or when the options ask for one. Two items of the
 /// toolbar, one of them hidden.
@@ -19,9 +19,8 @@ final class ViewsItems: NSObject {
     /// first tabs for its name.
     private static let otherItems: CGFloat = 450
     private static let tabRoom: CGFloat = 120
-    /// The narrowest and widest the bar gets when its views scroll sideways.
+    /// The narrowest the bar gets when its views scroll sideways.
     private static let minScrollWidth: CGFloat = 200
-    private static let maxScrollWidth: CGFloat = 480
 
     private let windowModel: WindowModel
     private var content = ViewsToolbarView.Content()
@@ -90,7 +89,7 @@ final class ViewsItems: NSObject {
         let width = windowModel.window?.frame.width ?? 1200
         let room = width - Self.otherItems - CGFloat(min(content.tabs, 4)) * Self.tabRoom
         let isMenu = !content.scrolls && (content.isMenu || bar.fullWidth > room)
-        let limit = content.scrolls ? max(Self.minScrollWidth, min(room, Self.maxScrollWidth)) : nil
+        let limit = content.scrolls ? max(Self.minScrollWidth, room) : nil
         bar.setWidthLimit(limit)
         if barItem.isHidden != (!isShown || isMenu) { barItem.isHidden = !isShown || isMenu }
         if popUpItem.isHidden != (!isShown || !isMenu) { popUpItem.isHidden = !isShown || !isMenu }

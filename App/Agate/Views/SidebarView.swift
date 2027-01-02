@@ -460,14 +460,8 @@ private struct SidebarRowChrome: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .rowPill(isOn: isSelected)
-            .background {
-                // A note held over the row lights it, as a folder in Finder.
-                Capsule()
-                    .fill(isDropTarget ? Theme.accentFill : .clear)
-                    .padding(.horizontal, -6)
-                    .animation(Theme.quick, value: isDropTarget)
-            }
+            // A note held over the row lights it, as a folder in Finder.
+            .rowPill(isOn: isSelected, isDropTarget: isDropTarget)
             .onDrop(of: BaseDrag.shared.isOn ? [] : [.plainText, .fileURL], delegate: NoteDrop(base: base, model: model, isTargeted: $isDropTarget))
     }
 }
@@ -570,8 +564,11 @@ private struct SidebarFooter: View {
 
 extension View {
     /// The capsule behind a row, selected or under the pointer, in place of
-    /// the system's highlight, which the list draws no more.
-    func rowPill(isOn: Bool) -> some View { modifier(RowPill(isOn: isOn)) }
+    /// the system's highlight, which the list draws no more; over it, the
+    /// light accent of a row a dragged note would land in.
+    func rowPill(isOn: Bool, isDropTarget: Bool = false) -> some View {
+        modifier(RowPill(isOn: isOn, isDropTarget: isDropTarget))
+    }
 }
 
 /// Selected, a capsule of Liquid Glass in dark mode and, in light mode, where
@@ -580,6 +577,7 @@ extension View {
 private struct RowPill: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     let isOn: Bool
+    let isDropTarget: Bool
     @State private var isHovered = false
 
     func body(content: Content) -> some View {
@@ -597,6 +595,9 @@ private struct RowPill: ViewModifier {
                     } else if isHovered {
                         Capsule().fill(Theme.hover)
                     }
+                    Capsule()
+                        .fill(isDropTarget ? Theme.accentFill : .clear)
+                        .animation(Theme.quick, value: isDropTarget)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 1))
