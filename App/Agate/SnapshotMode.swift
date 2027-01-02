@@ -131,6 +131,13 @@ enum SnapshotMode {
             model.selectedItemID = item.id
         }
         try? await Task.sleep(for: .seconds(2))
+        #if DEBUG
+        // The CSV import page, in light and dark mode, when asked.
+        if let csvPath = env["AGATE_CSV"], !csvPath.isEmpty {
+            await captureCSV(csvPath, window, model: model, output: output)
+            exit(0)
+        }
+        #endif
         // Real questions to the apps named, when asked.
         if let apps = env["AGATE_TRY_CHAT"] {
             await tryChat(apps, window, windowModel: windowModel, model: model, output: output)
@@ -488,6 +495,39 @@ enum SnapshotMode {
             capture(window, to: url)
         }
     }
+
+    #if DEBUG
+    /// Captures the CSV import page for a new base and an existing base, in
+    /// light and dark mode, without activating the app.
+    private static func captureCSV(
+        _ path: String, _ window: NSWindow, model: AppModel, output: URL
+    ) async {
+        guard let draft = try? await CSVImportDraft.load(from: URL(fileURLWithPath: path)) else {
+            print("snapshot: couldn't read CSV at \(path)")
+            return
+        }
+        await draft.waitForAnalysis()
+        model.sheet = .csvImport(draft)
+        for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            try? await Task.sleep(for: .seconds(1.5))
+            captureSheet(of: window, to: output.appendingPathComponent("csv-\(suffix).png"))
+        }
+        let bases = CSVImportDraft.unlockedBases(from: model.sidebar)
+        let wanted = env["AGATE_CSV_BASE"] ?? "Reads"
+        if let base = bases.first(where: { $0.id == wanted || $0.name == wanted }) ?? bases.first {
+            draft.setDestination(.base(base))
+            await draft.waitForAnalysis()
+            for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+                NSApp.appearance = NSAppearance(named: appearance)
+                try? await Task.sleep(for: .seconds(1.5))
+                captureSheet(of: window, to: output.appendingPathComponent("csv-existing-\(suffix).png"))
+            }
+        }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        model.sheet = nil
+    }
+    #endif
 
     /// Asks the window server for the window as it is on screen, Liquid
     /// Glass included; falls back to drawing the views when that fails.

@@ -182,6 +182,8 @@ enum SnapshotMode {
             }
         case let name where name.hasPrefix("chat") || name.hasPrefix("settings-ai"):
             await showChat(name, model)
+        case "csv", "csv-existing", "csv-preview":
+            await showCSV(screen, model)
         #endif
         default:
             break
@@ -263,6 +265,27 @@ enum SnapshotMode {
             try? await Task.sleep(for: .milliseconds(500))
         }
         print("snapshot: the chat's field did not keep “\(text)”")
+    }
+
+    /// Opens the CSV import sheet from `AGATE_CSV`, optionally on an existing
+    /// base (`AGATE_CSV_BASE`, default "Reads") or pushed to the preview page.
+    @MainActor
+    private static func showCSV(_ screen: String, _ model: MobileModel) async {
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["AGATE_CSV"], !path.isEmpty else { return }
+        guard let draft = try? await CSVImportDraft.load(from: URL(fileURLWithPath: path)) else {
+            print("snapshot: couldn't read CSV at \(path)")
+            return
+        }
+        if screen == "csv-existing" {
+            let bases = CSVImportDraft.unlockedBases(from: model.sidebar)
+            let wanted = env["AGATE_CSV_BASE"] ?? "Reads"
+            if let base = bases.first(where: { $0.id == wanted || $0.name == wanted }) ?? bases.first {
+                draft.setDestination(.base(base))
+            }
+        }
+        await draft.waitForAnalysis()
+        model.snapshotCSV = CSVImportPresentation(draft: draft, startsOnPreview: screen == "csv-preview")
     }
     #endif
 }

@@ -61,6 +61,51 @@ extension MobileModel {
         return true
     }
 
+    /// Reads a CSV file picked in Files, waiting on iCloud first when needed.
+    /// Returns nil once cancelled or on error.
+    func loadCSV(from source: URL) async -> CSVImportDraft? {
+        do {
+            return try await CSVImportDraft.load(from: source)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            show(error)
+            return nil
+        }
+    }
+
+    /// Imports a CSV file's rows into the open vault, as a new base or into
+    /// an existing one. Returns false once cancelled or on error.
+    func importCSV(_ draft: CSVImportDraft) async -> Bool {
+        guard let store else { return true }
+        let file = draft.file
+        let columns = draft.columns
+        let destination = draft.importerDestination
+        let skipsExisting = draft.skipsExisting
+        let isNewBase = draft.isNewBase
+        do {
+            let report = try await ImportProgress.shared.run(.copying) { progress in
+                try CSVImporter.importFile(
+                    file, columns: columns, into: store, destination: destination,
+                    skipsExisting: skipsExisting, progress: progress)
+            }
+            await reloadSidebar()
+            await refreshAll()
+            let notes = Counts.notes(report.notes)
+            if isNewBase {
+                say(String(localized: "\(report.base) imported: \(notes)."))
+            } else {
+                say(String(localized: "\(notes) added to \(report.base)."))
+            }
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            show(error)
+            return false
+        }
+    }
+
     /// Makes a vault named `name` in the picked folder, inside a "Agate"
     /// folder unless it is one, from the chosen folders of `source`, then
     /// opens it. Returns false once cancelled.

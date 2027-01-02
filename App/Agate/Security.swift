@@ -470,6 +470,33 @@ extension AppModel {
         return report
     }
 
+    /// Imports a CSV file's rows as notes in a new or existing base.
+    func importCSV(_ draft: CSVImportDraft) async throws -> CSVImporter.Report {
+        guard let store else { throw VaultError.notADirectory(draft.fileName) }
+        let file = draft.file
+        let columns = draft.columns
+        let destination = draft.importerDestination
+        let skipsExisting = draft.skipsExisting
+        let report = try await ImportProgress.shared.run(.copying) { progress in
+            try CSVImporter.importFile(
+                file, columns: columns, into: store, destination: destination,
+                skipsExisting: skipsExisting, progress: progress)
+        }
+        reloadSidebar()
+        Task { await refreshAll() }
+        return report
+    }
+
+    /// Says in a toast what a CSV import made.
+    func announceCSVImport(_ report: CSVImporter.Report, isNewBase: Bool) {
+        let notes = Counts.notes(report.notes)
+        if isNewBase {
+            showToast(String(localized: "\(report.base) imported: \(notes)."))
+        } else {
+            showToast(String(localized: "\(notes) added to \(report.base)."))
+        }
+    }
+
     func applyImport(_ candidates: [ImportCandidate]) {
         guard let store else { return }
         do {

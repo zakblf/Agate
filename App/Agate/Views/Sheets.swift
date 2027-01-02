@@ -23,6 +23,10 @@ struct AppSheetView: View {
             VersionHistorySheet(url: url)
         case .conflict(let url):
             ConflictSheet(url: url)
+        #if DEBUG
+        case .csvImport(let draft):
+            ImportAssistantSheet(candidates: nil, initialCSV: draft)
+        #endif
         }
     }
 }
