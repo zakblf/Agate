@@ -2,7 +2,7 @@ import SwiftUI
 
 // The top of a page with tabs, a base's or Recent's: Back, its name and its
 // buttons on a line, its tabs under it. As the page scrolls, the tabs rise
-// to the name's place.
+// to the name's place, in the middle.
 
 /// How far a page's tabs have risen to its name's place, from 0 to 1. Read
 /// only by what moves: the page is not drawn again as it scrolls.
@@ -16,6 +16,29 @@ final class PageTop {
     /// From the tabs' place to the line: the strip's glass is as high as a
     /// button, with 4 points over it.
     static let climb: CGFloat = Theme.buttonSize + gap + 4
+    /// A round button of the line, and the space beside it.
+    static let buttonRoom: CGFloat = Theme.buttonSize + 8
+    /// A `TabStrip` or `TabMenu`: its glass, with 4 points above and below.
+    static let stripHeight: CGFloat = Theme.buttonSize + 8
+
+    /// Trailing space needed for `buttons` round buttons, less any extra
+    /// inset the tabs already carry past `Theme.barMargin`.
+    static func trailingRoom(buttons: Int, inset: CGFloat = Theme.margin) -> CGFloat {
+        let room = buttonRoom + CGFloat(max(buttons - 1, 0)) * (Theme.buttonSize + Theme.barSpacing)
+        return max(0, room - (inset - Theme.barMargin))
+    }
+
+    /// Smoothstep on `0...1`.
+    static func ease(_ value: CGFloat) -> CGFloat {
+        let x = min(max(value, 0), 1)
+        return x * x * (3 - 2 * x)
+    }
+
+    /// Narrowing over the first part of a climb, so tabs clear the buttons
+    /// before reaching their line.
+    static func sideEase(_ rise: CGFloat) -> CGFloat {
+        ease(rise / 0.45)
+    }
 
     /// Another tab's notes start at their top, the tabs where they are.
     func startOver(in model: MobileModel, isBoard: Bool = false) async {
@@ -98,21 +121,13 @@ private struct RisingTabs: ViewModifier {
     let top: PageTop
     let buttons: Int
 
-    /// A round button of the line, and the space beside it.
-    private static let button: CGFloat = Theme.buttonSize + 8
-
     func body(content: Content) -> some View {
-        let side = Self.ease(top.rise / 0.45), up = Self.ease((top.rise - 0.2) / 0.8)
-        let trailing = Self.button + CGFloat(buttons - 1) * (Theme.buttonSize + Theme.barSpacing)
+        let side = PageTop.sideEase(top.rise), up = PageTop.ease((top.rise - 0.2) / 0.8)
         content
-            .padding(.leading, Self.button * side)
-            .padding(.trailing, trailing * side)
+            .environment(\.tabsCentering, up)
+            .padding(.leading, PageTop.buttonRoom * side)
+            .padding(.trailing, PageTop.trailingRoom(buttons: buttons) * side)
             .offset(y: -PageTop.climb * up)
-    }
-
-    private static func ease(_ value: CGFloat) -> CGFloat {
-        let x = min(max(value, 0), 1)
-        return x * x * (3 - 2 * x)
     }
 }
 

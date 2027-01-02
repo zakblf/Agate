@@ -99,13 +99,17 @@ private struct RecentNotes: View {
 
     private func cards(_ items: [BaseItem]) -> some View {
         let parts = prefs.cardParts
+        let keepsHeights = parts.cover && prefs.coverFormat == .original
         let view = ViewConfig(
             id: "recent", name: "", type: .cards, cover: parts.cover ? "cover" : nil, coverFormat: prefs.coverFormat)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 ForEach(prefs.days(of: items)) { day in
                     if !day.title.isEmpty { SectionTitle(day.title).padding(.top, 10) }
-                    CardGrid(items: day.items, columns: prefs.cardColumns) { item in
+                    CardGrid(
+                        items: day.items, columns: prefs.cardColumns, keepsHeights: keepsHeights,
+                        coverURL: keepsHeights ? { model.homeCoverURL($0, loadsWeb: loadsWebImages) } : nil
+                    ) { item in
                         ItemCard(
                             item: item, fields: parts.content ? [ShownFields.content] : [], cover: parts.cover ? model.homeCoverURL(item, loadsWeb: loadsWebImages) : nil,
                             view: view, source: model.noteSource(item, parts))

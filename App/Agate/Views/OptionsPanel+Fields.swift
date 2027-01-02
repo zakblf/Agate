@@ -24,8 +24,9 @@ struct FieldsPage: View {
                 } label: {
                     Label("Title", systemImage: "textformat")
                 }
-                ForEach(shown) { line($0, isShown: true) }
-                    .movable { ids in change { $0.setShown(ids) } }
+                MovableRows(shown, save: { ids in change { $0.setShown(ids) } }) {
+                    line($0, isShown: true)
+                }
             }
             if !hidden.isEmpty {
                 OptionsSection(title: String(localized: "Hidden")) {
@@ -119,10 +120,9 @@ struct FieldPage: View {
                     title: String(localized: "Options"),
                     hint: options.count > 1 ? String(localized: "Drag an option to move it.") : nil
                 ) {
-                    ForEach(options.map(Option.init)) { option in
+                    MovableRows(options.map(Option.init), save: { options in update { $0.options = options } }) { option in
                         OptionLine(option: option.id) { update { $0.options?.removeAll { $0 == option.id } } }
                     }
-                    .movable { options in update { $0.options = options } }
                     TypeLine(placeholder: String(localized: "Add Option"), text: $newOption, submit: addOption)
                 }
             }

@@ -199,13 +199,17 @@ final class CardView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// Shows a note's card at `frame`; another note's, it is at rest.
-    func show(_ id: String, frame: NSRect) {
-        if id != self.id {
+    /// When `redraw` is false, a card that keeps its note and frame is not
+    /// drawn again.
+    func show(_ id: String, frame: NSRect, redraw: Bool = true) {
+        let changedID = id != self.id
+        if changedID {
             self.id = id
             layer?.removeAllAnimations()
             isPressed = false
         }
-        if !self.frame.equalTo(frame) {
+        let changedFrame = !self.frame.equalTo(frame)
+        if changedFrame {
             // Moved again while it glides, as the page is laid out twice:
             // it glides on from where it is drawn now.
             let shown = isMoving ? shownFrame : nil
@@ -216,7 +220,9 @@ final class CardView: NSView {
                     size: frame.width > 0 ? shown.width / frame.width : 1)
             }
         }
-        face.needsDisplay = true
+        if redraw || changedID || changedFrame {
+            face.needsDisplay = true
+        }
     }
 
     override func setFrameSize(_ newSize: NSSize) {

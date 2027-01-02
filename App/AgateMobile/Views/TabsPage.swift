@@ -480,14 +480,14 @@ private struct NotePageArt: View {
                 KindMark(item: item)
             }
             Group {
-                if let rows = Self.checklist(item.excerpt) {
+                if let rows = Self.checklist(item) {
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach(Array(rows.prefix(4).enumerated()), id: \.offset) { _, row in
                             HStack(spacing: 8) {
-                                Image(systemName: row.done ? "checkmark.circle.fill" : "circle")
+                                Image(systemName: row.kind == .done ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(Theme.tertiaryText)
                                 Text(row.text)
-                                    .strikethrough(row.done)
+                                    .strikethrough(row.kind == .done)
                                     .lineLimit(1)
                             }
                         }
@@ -507,18 +507,9 @@ private struct NotePageArt: View {
         .background(Theme.card)
     }
 
-    /// The text's checklist, when it holds two items or more.
-    private static func checklist(_ text: String) -> [(text: String, done: Bool)]? {
-        var rows: [(text: String, done: Bool)] = []
-        for line in text.split(separator: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            let lower = trimmed.lowercased()
-            if trimmed.hasPrefix("- [ ] ") || trimmed.hasPrefix("* [ ] ") {
-                rows.append((String(trimmed.dropFirst(6)), false))
-            } else if lower.hasPrefix("- [x] ") || lower.hasPrefix("* [x] ") {
-                rows.append((String(trimmed.dropFirst(6)), true))
-            }
-        }
+    /// The text's checklist, when it starts with two items or more.
+    private static func checklist(_ item: BaseItem) -> [NotePreview.Line]? {
+        let rows = NotePreview.lines(of: item.preview ?? "").filter { $0.kind == .todo || $0.kind == .done }
         return rows.count >= 2 ? rows : nil
     }
 }

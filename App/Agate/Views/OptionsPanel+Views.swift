@@ -12,16 +12,15 @@ struct ViewsPage: View {
         let views = base.config?.views ?? [.defaultList]
         OptionsForm {
             OptionsSection(hint: views.count > 1 ? String(localized: "Drag a view to move it.") : nil) {
-                ForEach(views) { view in
+                MovableRows(views) { ids in
+                    model.updateConfig(of: base) { config in
+                        config.views.sort { (ids.firstIndex(of: $0.id) ?? 0) < (ids.firstIndex(of: $1.id) ?? 0) }
+                    }
+                } content: { view in
                     PageLine(title: view.name, value: view.type.defaultName, page: .view, willOpen: { window.selectView(view.id) }) {
                         IconImage(icon: view.iconChoice, style: AnyShapeStyle(.primary), size: 14)
                     }
                     .contextMenu { MenuEntriesView(entries: model.viewMenu(for: view, views: views)) }
-                }
-                .movable { ids in
-                    model.updateConfig(of: base) { config in
-                        config.views.sort { (ids.firstIndex(of: $0.id) ?? 0) < (ids.firstIndex(of: $1.id) ?? 0) }
-                    }
                 }
                 PageLine(String(localized: "New View"), symbol: "plus", page: .choice(.newView))
             }

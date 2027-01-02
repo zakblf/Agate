@@ -62,22 +62,46 @@ struct RecentPage: View {
     private func cards(_ items: [BaseItem], _ prefs: HomePrefs) -> some View {
         let spacing = CardsController.spacing
         let fit = Int((width + spacing) / (CardsController.minCardWidth + spacing))
+        let count = max(1, min(prefs.cardColumns, fit))
         let column = GridItem(.flexible(), spacing: spacing, alignment: .top)
-        return LazyVGrid(columns: Array(repeating: column, count: max(1, min(prefs.cardColumns, fit))), spacing: spacing) {
-            ForEach(prefs.days(of: items)) { day in
-                let cards = ForEach(day.items) { item in
-                    RecentCard(item: item, parts: prefs.cardParts, sort: prefs.sort, format: prefs.coverFormat)
+        return Group {
+            // Pictures shown whole leave each card its own height: the cards
+            // go column by column, each right under the one above.
+            if prefs.cardParts.cover, prefs.coverFormat == .original {
+                LazyVStack(spacing: spacing) {
+                    ForEach(prefs.days(of: items)) { day in
+                        if !day.title.isEmpty { RecentDay(title: day.title) }
+                        HStack(alignment: .top, spacing: spacing) {
+                            ForEach(0..<count, id: \.self) { column in
+                                LazyVStack(spacing: spacing) {
+                                    let places = stride(from: column, to: day.items.count, by: count)
+                                    ForEach(places.map { day.items[$0] }) { card($0, prefs) }
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
                 }
-                if day.title.isEmpty {
-                    cards
-                } else {
-                    Section { cards } header: { RecentDay(title: day.title) }
+            } else {
+                LazyVGrid(columns: Array(repeating: column, count: count), spacing: spacing) {
+                    ForEach(prefs.days(of: items)) { day in
+                        let cards = ForEach(day.items) { card($0, prefs) }
+                        if day.title.isEmpty {
+                            cards
+                        } else {
+                            Section { cards } header: { RecentDay(title: day.title) }
+                        }
+                    }
                 }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.top, Theme.wellPadding)
         .animation(Theme.motion, value: prefs)
+    }
+
+    private func card(_ item: BaseItem, _ prefs: HomePrefs) -> some View {
+        RecentCard(item: item, parts: prefs.cardParts, sort: prefs.sort, format: prefs.coverFormat)
     }
 
     private func table(_ items: [BaseItem], _ prefs: HomePrefs) -> some View {

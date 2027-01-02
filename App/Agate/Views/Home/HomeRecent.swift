@@ -67,7 +67,7 @@ struct HomeRecent: View {
 }
 
 /// A recent note as a card, drawn as the views' (`NoteCard`): in a thin
-/// line, its picture, or its place in gray, across the top, then its title,
+/// line, its picture, or the start of its text on a page (`NoteFace`), across the top, then its title,
 /// the start of its text, its base and its date.
 struct RecentCard: View {
     @Environment(AppModel.self) private var model
@@ -80,13 +80,19 @@ struct RecentCard: View {
 
     var body: some View {
         let cover = parts.cover ? model.homeCoverURL(item, loadsWeb: loadsWebImages) : nil
+        // Shown whole, each picture has its own height: no room is kept for none.
+        let keepsCover = cover != nil || parts.cover && format != .original
         let excerpt = parts.content ? item.plainExcerpt : ""
         let padding = NoteCard.padding(compact: false)
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
         RecentNoteButton(item: item) { isHovered in
             VStack(alignment: .leading, spacing: 0) {
-                if parts.cover {
+                if let cover {
                     RecentPicture(url: cover, radius: 0, format: format, isInCard: true)
+                } else if keepsCover {
+                    let base = model.base(of: item)
+                    NoteFaceView(face: NoteFace(item, icon: base?.config?.icon ?? base?.lock?.icon))
+                        .aspectRatio(1 / format.ratio, contentMode: .fit)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     RecentTitle(item: item, lines: 2)
@@ -95,7 +101,7 @@ struct RecentCard: View {
                             .font(Theme.small)
                             .foregroundStyle(Theme.secondaryText)
                             .multilineTextAlignment(.leading)
-                            .lineLimit(parts.cover ? 2 : 4)
+                            .lineLimit(keepsCover ? 2 : 4)
                     }
                     RecentSource(item: item, parts: parts, sort: sort)
                 }

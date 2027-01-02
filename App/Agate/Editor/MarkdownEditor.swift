@@ -1048,12 +1048,14 @@ final class MarkdownTextView: NSTextView {
         #endif
         placeTables()
         placeDiagrams()
+        redrawMovedMarks()
     }
     #else
     override func layout() {
         super.layout()
         placeTables()
         placeDiagrams()
+        redrawMovedMarks()
     }
     #endif
 
@@ -1175,13 +1177,54 @@ final class MarkdownTextView: NSTextView {
     /// drawn over their Markdown, which keeps its place in the text.
     /// True while drawing, when the layout is done already.
     private var isDrawing = false
+    /// Where the text was when its marks were last drawn, and when TextKit
+    /// last put the page on screen.
+    private var drawnPlaces, shownPlaces: MarkdownDecorator.DrawnPlaces?
+
+    /// Draws the marks and the cards behind code again where the text has
+    /// moved since, as TextKit lays out what is above it.
+    private func redrawMovedMarks() {
+        guard !isDrawing, let storage = textStorage, let drawn = drawnPlaces else { return }
+        guard NSMaxRange(drawn.range) <= storage.length else { return drawnPlaces = nil }
+        let places = decorator(storage).places(of: drawn.range)
+        shownPlaces = places
+        guard places != drawn else { return }
+        drawnPlaces = nil
+        setNeedsDisplay(visibleRect)
+    }
+
+    /// Finding the marks' places can have TextKit lay out text it had only
+    /// estimated, and move the lines on screen: it puts them in place again,
+    /// or they would stay where they were, off their marks.
+    private func showMovedText(_ decorator: MarkdownDecorator) {
+        guard let shown = shownPlaces, NSMaxRange(shown.range) <= decorator.storage.length,
+              decorator.places(of: shown.range) != shown else { return }
+        shownPlaces = nil
+        DispatchQueue.main.async { [weak self] in
+            self?.textLayoutManager?.textViewportLayoutController.layoutViewport()
+        }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
+        let area = NSGraphicsContext.current?.isDrawingToScreen == false || visibleRect.isEmpty
+            ? dirtyRect : dirtyRect.union(visibleRect)
+        let visible = textStorage.flatMap { $0.length > 0 ? characterRange(in: area) : nil }
+        if let storage = textStorage, let visible {
+            isDrawing = true
+            let scan = MarkdownScan.of(storage)
+            if scan.contains(.backticks) || scan.contains(.tildes) {
+                decorator(storage).drawCodeBlocks(in: visible, clip: area)
+            }
+            isDrawing = false
+        }
         super.draw(dirtyRect)
+        guard let storage = textStorage, let visible else { return }
         isDrawing = true
         defer { isDrawing = false }
-        guard let storage = textStorage, storage.length > 0 else { return }
-        decorator(storage).draw(in: visibleCharacterRange())
+        let decorator = decorator(storage)
+        decorator.draw(in: visible)
+        drawnPlaces = decorator.places(of: visible)
+        showMovedText(decorator)
     }
 
     private func decorator(_ storage: NSTextStorage) -> MarkdownDecorator {
@@ -1191,6 +1234,9 @@ final class MarkdownTextView: NSTextView {
         let text = storage.string as NSString
         return MarkdownDecorator(
             storage: storage, rect: { [unowned self] in rect(for: $0) },
+            laidOutLineRect: { [unowned self] in
+                MarkdownDecorator.laidOutLineRect(at: $0, in: textLayoutManager, origin: textContainerOrigin)
+            },
             left: textContainerOrigin.x + padding, right: textContainerOrigin.x + width - padding,
             imageSize: { location in MarkdownStyler.sourceOfImage(at: location, in: text).flatMap { layout?($0)?.size } },
             drawBox: { box, done in CellDrawing.box(isOn: done, in: box) },
@@ -1198,12 +1244,12 @@ final class MarkdownTextView: NSTextView {
     }
 
     /// The characters on screen, with a margin.
-    private func visibleCharacterRange() -> NSRange {
+    private func characterRange(in area: NSRect) -> NSRange {
         let length = (string as NSString).length
         guard let tlm = textLayoutManager, let tcm = tlm.textContentManager else {
             return NSRange(location: 0, length: length)
         }
-        let rect = visibleRect.insetBy(dx: 0, dy: -400)
+        let rect = area.insetBy(dx: 0, dy: -400)
         let top = tlm.textLayoutFragment(for: NSPoint(x: 0, y: max(0, rect.minY - textContainerOrigin.y)))
         let bottom = tlm.textLayoutFragment(for: NSPoint(x: 0, y: rect.maxY - textContainerOrigin.y))
         let start = top.map { tcm.offset(from: tcm.documentRange.location, to: $0.rangeInElement.location) } ?? 0

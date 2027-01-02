@@ -84,6 +84,9 @@ public struct BaseItem: Sendable, Hashable, Identifiable {
     public var created: Date
     public var tags: [String]
     public var excerpt: String
+    /// Its first lines, for `NotePreview.lines(of:)`: empty for a locked
+    /// note and one without text, nil until they are read.
+    public var preview: String?
     public var properties: Frontmatter
     /// The id of the key a locked note or file is sealed with, its own or
     /// its locked base's; nil when it is in clear, or locked by the first
@@ -133,7 +136,7 @@ public struct BaseItem: Sendable, Hashable, Identifiable {
 
     public init(
         id: String, url: URL, title: String, kind: ItemKind, modified: Date, created: Date,
-        tags: [String], excerpt: String, properties: Frontmatter, lockID: String? = nil, isUnlocked: Bool = false
+        tags: [String], excerpt: String, preview: String? = nil, properties: Frontmatter, lockID: String? = nil, isUnlocked: Bool = false
     ) {
         self.id = id
         self.url = url
@@ -143,6 +146,7 @@ public struct BaseItem: Sendable, Hashable, Identifiable {
         self.created = created
         self.tags = tags
         self.excerpt = excerpt
+        self.preview = preview
         self.properties = properties
         self.lockID = lockID
         self.isUnlocked = isUnlocked

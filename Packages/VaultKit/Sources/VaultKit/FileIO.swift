@@ -4,6 +4,14 @@ import Foundation
 /// write goes through `NSFileCoordinator`, and writes are atomic (temporary
 /// file, then rename) so a crash or a sync never leaves half a note.
 enum FileIO {
+    /// Whether a file's bytes are on this device: reading one that iCloud
+    /// has evicted would bring it down again.
+    static func isOnDevice(_ url: URL) -> Bool {
+        var info = stat()
+        // SF_DATALESS, in <sys/stat.h>.
+        return lstat(url.path, &info) == 0 && info.st_flags & 0x4000_0000 == 0
+    }
+
     static func read(_ url: URL) throws -> Data {
         var result: Result<Data, Error> = .failure(CocoaError(.fileReadUnknown))
         var coordinationError: NSError?
