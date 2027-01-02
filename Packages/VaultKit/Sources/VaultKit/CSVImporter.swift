@@ -256,6 +256,10 @@ public enum CSVImporter {
         progress: (@Sendable (_ done: Int, _ total: Int) -> Void)?
     ) throws -> [RowOutcome] {
         let total = planned.count
+        // Written side by side, the notes would come in any order in a list
+        // sorted by date: each is a thousandth of a second older than the
+        // one before, so the file's first line comes first.
+        let start = Date()
         let step = max(1, total / 200)
         var done = 0
         progress?(0, total)
@@ -279,6 +283,8 @@ public enum CSVImporter {
                 throw error
             }
             written?.append(item.url)
+            try? FileManager.default.setAttributes(
+                [.modificationDate: start.addingTimeInterval(-Double(index) / 1000)], ofItemAtPath: item.url.path)
 
             var choices: [ChoiceValues] = []
             if !choiceFields.isEmpty {

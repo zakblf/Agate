@@ -234,15 +234,25 @@ public struct CSVWriting: Sendable, Hashable {
     }
 
     /// Whether the texts are lists of a few short words that come back. As
-    /// many words in each would rather be “Paris, France”, and longer ones
-    /// a sentence.
+    /// many words in each would rather be “Paris, France”, longer ones a
+    /// sentence, and words found nowhere else a name as “O’Brien, Flann”.
     private static func isList(_ texts: [String], mark: Character) -> Bool {
         guard texts.contains(where: { $0.contains(mark) }) else { return false }
         let lists = texts.map { $0.split(separator: mark).map { $0.trimmingCharacters(in: .whitespaces) } }
         let words = lists.flatMap(\.self)
         return words.allSatisfy { !$0.isEmpty && $0.count <= 30 }
-            && (mark != "," || Set(lists.map(\.count)).count > 1 && Set(words).count < words.count
+            && (mark != "," || Set(lists.map(\.count)).count > 1 && comeBack(lists)
                 && words.reduce(0) { $0 + $1.split(separator: " ").count } <= words.count * 2)
+    }
+
+    /// Whether at least half of the different lists of several words share
+    /// one with another list.
+    private static func comeBack(_ lists: [[String]]) -> Bool {
+        let different = Set(lists)
+        var uses: [String: Int] = [:]
+        for word in different.lazy.flatMap({ Set($0) }) { uses[word, default: 0] += 1 }
+        let several = different.filter { $0.count > 1 }
+        return several.count { $0.contains { uses[$0, default: 0] > 1 } } * 2 >= several.count
     }
 
     // MARK: Numbers

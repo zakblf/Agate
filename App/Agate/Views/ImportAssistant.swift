@@ -418,7 +418,7 @@ struct ImportAssistantSheet: View {
             // The doors at their size; the preview wide enough for the
             // folders beside the bases, as tall as the window allows.
             .frame(width: sheetSize.width)
-            .frame(maxHeight: sheetSize.height)
+            .modifier(SheetHeight(most: sheetSize.height, isFitted: isCSV))
             .showsImportProgress()
             .floatingPanel(padding: isSource ? 10 : 16)
         }
@@ -703,6 +703,33 @@ struct ImportAssistantSheet: View {
                 }
             }
         }
+    }
+}
+
+/// The height of an import page: all it may have, or for a CSV file no more
+/// than its columns need.
+private struct SheetHeight: ViewModifier {
+    let most: CGFloat?
+    let isFitted: Bool
+
+    func body(content: Content) -> some View {
+        if isFitted {
+            FittedHeight(most: most ?? .infinity) { content }
+        } else {
+            content.frame(maxHeight: most)
+        }
+    }
+}
+
+private struct FittedHeight: Layout {
+    let most: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: min(proposal.height ?? most, most))) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

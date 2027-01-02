@@ -154,6 +154,9 @@ import Testing
         #expect(writing(["SF, Classic", "SF"]).value(of: "SF, Classic", as: .multiSelect) == .list(["SF", "Classic"]))
         // As many words in each: places, not lists.
         #expect(writing(["Paris, France", "Lyon, France"]).listMark == nil)
+        // A name written backwards among others, one of them twice.
+        #expect(writing(["Emily Brontë", "O'Brien, Flann", "Jane Austen", "Emily Brontë"]).listMark == nil)
+        #expect(writing(["O'Brien, Flann", "O'Brien, Flann", "Emma"]).listMark == nil)
         #expect(writing(["A long text, with a comma, about this", "A long text"]).listMark == nil)
 
         let boxes = writing(["x"])

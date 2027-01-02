@@ -70,6 +70,23 @@ import Testing
         #expect(try store.vaultConfig().baseOrder == ["Books", "books 2", "Reads-2026"])
     }
 
+    @Test func keepsTheOrderOfTheLines() throws {
+        let folder = try TemporaryFolder()
+        let store = try VaultStore.create(at: folder.url.appendingPathComponent("Vault"))
+        let titles = (0..<300).map { "Note \($0 * 7919 % 300)" }
+        let file = try csv("Title,Status\n" + titles.map { "\($0),Read" }.joined(separator: "\n"))
+        _ = try CSVImporter.importFile(
+            file, columns: CSVColumn.columns(of: file), into: store,
+            destination: .newBase(name: "Books"), skipsExisting: false)
+
+        let base = store.root.appendingPathComponent("Books")
+        let dates = try titles.map { title in
+            let path = base.appendingPathComponent("\(title).md").path
+            return try #require(FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)
+        }
+        #expect(zip(dates, dates.dropFirst()).allSatisfy { $0 > $1 })
+    }
+
     // MARK: Existing base
 
     @Test func importsIntoAnExistingBaseWithoutTouchingExistingData() throws {
