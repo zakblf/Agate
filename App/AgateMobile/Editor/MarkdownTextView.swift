@@ -468,8 +468,10 @@ final class PastingTextView: UITextView {
     /// note styled again when the system's text size changes, its code
     /// blocks once their colors are ready.
     func setUpAccessibility() {
-        guard accessibilityCustomRotors?.isEmpty != false else { return }
-        accessibilityCustomRotors = MarkdownSpeech.Rotor.allCases.map(rotor(for:))
+        guard !isSetUp else { return }
+        isSetUp = true
+        // After the system's own: a text view comes with some.
+        accessibilityCustomRotors = (accessibilityCustomRotors ?? []) + MarkdownSpeech.Rotor.allCases.map(rotor(for:))
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self], action: #selector(textSizeChanged))
         NotificationCenter.default.addObserver(self, selector: #selector(codeHighlighted), name: CodeHighlighter.didHighlight, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(codeHighlighted), name: MermaidDiagrams.didRender, object: nil)
@@ -489,6 +491,7 @@ final class PastingTextView: UITextView {
         }
     }
 
+    private var isSetUp = false
     private var isCodeStylePending = false
 
     @objc private func textSizeChanged() {

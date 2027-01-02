@@ -69,6 +69,10 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
 
     /// Width of the fade at an edge that still has tabs out of sight.
     private static var fadeWidth: CGFloat { 18 }
+    /// Kept between the glass's top and the scroll view: one that touches
+    /// the status bar's area, as Home's does once up, takes its height for
+    /// an inset and pushes its tabs out of the glass.
+    private static var clearance: CGFloat { 1 }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -86,7 +90,8 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
                     }
                     accessory
                 }
-                .padding(4)
+                .padding([.horizontal, .bottom], 4)
+                .padding(.top, 4 - Self.clearance)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
                     // The glass follows the name that opens.
                     withAnimation(natural == .infinity ? nil : Theme.motion) { natural = width }
@@ -106,6 +111,7 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
                 fade = next
             }
             .frame(maxWidth: natural)
+            .padding(.top, Self.clearance)
             // Narrowed, it keeps the open tab in sight.
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { _ in proxy.scrollTo(selection) }
             // An edge with tabs still out of sight fades inside the glass.

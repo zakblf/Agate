@@ -40,12 +40,21 @@ private extension MobileModel {
 struct HomeBases: View {
     @Environment(MobileModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let columns: Int
     let width: CGFloat
     /// Not when its title is the page's.
     let showsTitle: Bool
+    /// The collections' tabs; none when all there is to pick is All.
+    let filters: [HomeFilter]
+    let top: HomeTop
+    let pick: (HomeFilter) -> Void
+    /// Minimum height below the tabs so a shorter collection keeps the scroll position.
+    let reserve: CGFloat
     @Binding var filter: HomeFilter
-    @State private var dragged: BaseDrag?
+    @Binding var dragged: BaseDrag?
+    /// Reports the tabs slot's top edge in `HomeLook.scrollSpace`.
+    let onSlotChange: (CGFloat) -> Void
 
     var body: some View {
         let bases = model.homeBases(filter)
@@ -57,39 +66,41 @@ struct HomeBases: View {
                     .font(HomeLook.title)
                     .padding(.bottom, 8)
             }
-            if hasFavorites || !names.isEmpty {
-                let all: [HomeFilter] = [.all] + (hasFavorites ? [.favorites] : []) + names.map(HomeFilter.collection)
-                TabsOrMenu(
-                    items: all.map { TabItem(id: $0, title: $0.title) }, inset: HomeLook.inset, selection: filter,
-                    style: model.homePrefs.collectionTabs
-                ) {
-                    tabs(all)
-                } menu: {
-                    menu(all)
-                }
-            }
-            if model.allBases.isEmpty {
-                // Not said while the vault is still being read.
-                if !model.isIndexing {
-                    EmptyState(
-                        systemImage: "square.stack",
-                        message: String(localized: "No bases yet."),
-                        actionTitle: String(localized: "New Base")
-                    ) {
-                        model.basePrompt = .newBase()
+            if !filters.isEmpty {
+                // Here while they scroll with the page, so a swipe that
+                // starts on them moves it; `HomePage` lays them over its top
+                // as they near it.
+                HomeCollectionTabs(
+                    filters: filters, filter: filter, top: top, isOverPage: false, dragged: $dragged, pick: pick)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(HomeLook.scrollSpace)).minY } action: {
+                        onSlotChange($0)
                     }
-                    .padding(.top, 60)
-                }
-            } else if bases.isEmpty {
-                EmptyState(systemImage: "square.stack", message: String(localized: "No bases in this collection."))
-                    .padding(.top, 60)
-            } else {
-                grid(bases)
-                    .padding(.horizontal, HomeLook.inset)
-                    .padding(.top, 18)
             }
+            Group {
+                if model.allBases.isEmpty {
+                    // Not said while the vault is still being read.
+                    if !model.isIndexing {
+                        EmptyState(
+                            systemImage: "square.stack",
+                            message: String(localized: "No bases yet."),
+                            actionTitle: String(localized: "New Base")
+                        ) {
+                            model.basePrompt = .newBase()
+                        }
+                        .padding(.top, 60)
+                    }
+                } else if bases.isEmpty {
+                    EmptyState(systemImage: "square.stack", message: String(localized: "No bases in this collection."))
+                        .padding(.top, 60)
+                } else {
+                    grid(bases)
+                        .padding(.horizontal, HomeLook.inset)
+                        .padding(.top, 18)
+                }
+            }
+            .animation(reduceMotion ? nil : Theme.motion, value: bases.map(\.id))
+            .frame(minHeight: reserve, alignment: .top)
         }
-        .animation(Theme.motion, value: bases.map(\.id))
         .onChange(of: names) { old, new in
             guard case .collection(let picked) = filter, !new.contains(picked) else { return }
             // Under its new name, if it only changed that.
@@ -99,38 +110,6 @@ struct HomeBases: View {
         // Its last one is no longer a favorite: its tab goes.
         .onChange(of: hasFavorites) {
             if !hasFavorites, filter == .favorites { filter = .all }
-        }
-    }
-
-    // MARK: Collections
-
-    /// All of them under the chosen one's name, for a vault with many; then
-    /// what the chosen collection's tab has when held.
-    private func menu(_ filters: [HomeFilter]) -> some View {
-        TabMenu(label: "Collections", title: filter.title, inset: HomeLook.inset) {
-            Picker("Collections", selection: $filter) {
-                ForEach(filters, id: \.self) { Text($0.title) }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-            if case .collection(let name) = filter { CollectionButtons(name: name) }
-        }
-    }
-
-    private func tabs(_ filters: [HomeFilter]) -> some View {
-        TabStrip(
-            items: filters.map { TabItem(id: $0, title: $0.title) }, selection: filter, inset: HomeLook.inset, pick: { filter = $0 }
-        ) { id, tab in
-            if case .collection(let name) = id {
-                tab
-                    .contentShape([.contextMenuPreview, .dragPreview], .capsule)
-                    .modifier(CollectionDrag(name: name, dragged: $dragged))
-                    .contextMenu { CollectionButtons(name: name) }
-            } else {
-                tab
-            }
-        } accessory: {
-            EmptyView()
         }
     }
 
@@ -149,6 +128,93 @@ struct HomeBases: View {
             }
         }
         .animation(Theme.motion, value: count)
+    }
+}
+
+/// The favorites and collections tabs (or menu) over Home's bases: one
+/// instance, moving with the page and stopping beside the header buttons.
+struct HomeCollectionTabs: View {
+    @Environment(MobileModel.self) private var model
+    let filters: [HomeFilter]
+    let filter: HomeFilter
+    let top: HomeTop
+    /// Over the page, near its top or there; otherwise in it.
+    let isOverPage: Bool
+    @Binding var dragged: BaseDrag?
+    let pick: (HomeFilter) -> Void
+
+    var body: some View {
+        TabsOrMenu(
+            items: filters.map { TabItem(id: $0, title: $0.title) }, inset: HomeLook.inset, selection: filter,
+            style: model.homePrefs.collectionTabs
+        ) {
+            tabs(filters)
+                .modifier(HomeTabsNarrow(top: top, isOverPage: isOverPage))
+        } menu: {
+            menu(filters)
+                .modifier(HomeTabsNarrow(top: top, isOverPage: isOverPage))
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !isOverPage { top.setTabsHeight($0) } }
+        .modifier(HomeTabsPlace(top: top, isOverPage: isOverPage))
+    }
+
+    /// All of them under the chosen one's name, for a vault with many; then
+    /// what the chosen collection's tab has when held.
+    private func menu(_ filters: [HomeFilter]) -> some View {
+        TabMenu(label: "Collections", title: filter.title, inset: HomeLook.inset) {
+            Picker("Collections", selection: Binding(get: { filter }, set: pick)) {
+                ForEach(filters, id: \.self) { Text($0.title) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            if case .collection(let name) = filter { CollectionButtons(name: name) }
+        }
+    }
+
+    private func tabs(_ filters: [HomeFilter]) -> some View {
+        TabStrip(
+            items: filters.map { TabItem(id: $0, title: $0.title) }, selection: filter, inset: HomeLook.inset, pick: pick
+        ) { id, tab in
+            if case .collection(let name) = id {
+                tab
+                    .contentShape([.contextMenuPreview, .dragPreview], .capsule)
+                    .modifier(CollectionDrag(name: name, dragged: $dragged))
+                    .contextMenu { CollectionButtons(name: name) }
+            } else {
+                tab
+            }
+        } accessory: {
+            EmptyView()
+        }
+    }
+}
+
+/// Shows the tabs in the page or over it, never both: they change over where
+/// the two are at the same place, as wide.
+private struct HomeTabsPlace: ViewModifier {
+    let top: HomeTop
+    let isOverPage: Bool
+
+    func body(content: Content) -> some View {
+        let isShown = (top.hasSlot && top.rise > 0) == isOverPage
+        content
+            .offset(y: isOverPage ? top.tabsY : 0)
+            .opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
+    }
+}
+
+/// Narrows the collection tabs on the right over the last `PageTop.climb`
+/// points so they never pass under Options and VaultSwitcher.
+private struct HomeTabsNarrow: ViewModifier {
+    let top: HomeTop
+    let isOverPage: Bool
+
+    func body(content: Content) -> some View {
+        let trailing = PageTop.trailingRoom(buttons: 2, inset: HomeLook.inset) * (isOverPage ? PageTop.sideEase(top.rise) : 0)
+        content
+            .padding(.trailing, trailing)
     }
 }
 
