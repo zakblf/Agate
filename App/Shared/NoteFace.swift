@@ -5,7 +5,7 @@ import VaultKit
 /// start of the note on a sheet, as those standing in Home's folders; its
 /// base's icon for a note without text; a padlock for a locked one, whose
 /// text never shows, even open for now.
-enum NoteFace: Equatable {
+enum NoteFace: Hashable {
     case page([NotePreview.Line])
     case icon(IconChoice)
     case locked
@@ -105,6 +105,81 @@ extension NoteFace {
         #endif
     }
 }
+
+#if os(macOS)
+/// The faces drawn of late, as pictures: the cards on screen are drawn
+/// again as the page scrolls, and setting a dozen texts each time showed.
+@MainActor
+enum NoteFaceCache {
+    private final class Key: NSObject {
+        let face: NoteFace
+        let width: Int
+        let height: Int
+        let isDark: Bool
+
+        init(face: NoteFace, width: Int, height: Int, isDark: Bool) {
+            self.face = face
+            self.width = width
+            self.height = height
+            self.isDark = isDark
+        }
+
+        override var hash: Int {
+            var hasher = Hasher()
+            hasher.combine(face)
+            hasher.combine(width)
+            hasher.combine(height)
+            hasher.combine(isDark)
+            return hasher.finalize()
+        }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? Key else { return false }
+            return width == other.width && height == other.height && isDark == other.isDark && face == other.face
+        }
+    }
+
+    /// A few screens of cards.
+    private static let images: NSCache<Key, NSImage> = {
+        let cache = NSCache<Key, NSImage>()
+        cache.totalCostLimit = 48_000_000
+        return cache
+    }()
+
+    static func draw(_ face: NoteFace, in rect: CGRect, context: CGContext, isDark: Bool) {
+        let scale = max(abs(context.convertToDeviceSpace(CGSize(width: 1, height: 1)).width), 1)
+        let width = Int((rect.width * scale).rounded(.up)), height = Int((rect.height * scale).rounded(.up))
+        let key = Key(face: face, width: width, height: height, isDark: isDark)
+        guard let image = images.object(forKey: key) ?? picture(key, scale: scale) else {
+            return face.draw(in: rect, context: context, isDark: isDark)
+        }
+        image.draw(
+            in: CGRect(origin: rect.origin, size: image.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+            hints: nil)
+    }
+
+    /// Lets them go, when the vault locks.
+    static func removeAll() { images.removeAllObjects() }
+
+    private static func picture(_ key: Key, scale: CGFloat) -> NSImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+            data: nil, width: key.width, height: key.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        let size = CGSize(width: CGFloat(key.width) / scale, height: CGFloat(key.height) / scale)
+        context.translateBy(x: 0, y: CGFloat(key.height))
+        context.scaleBy(x: scale, y: -scale)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        key.face.draw(in: CGRect(origin: .zero, size: size), context: context, isDark: key.isDark)
+        NSGraphicsContext.restoreGraphicsState()
+        guard let drawn = context.makeImage() else { return nil }
+        let image = NSImage(cgImage: drawn, size: size)
+        images.setObject(image, forKey: key, cost: key.width * key.height * 4)
+        return image
+    }
+}
+#endif
 
 /// The start of a note on a sheet that goes on under the cover's place,
 /// which cuts it.

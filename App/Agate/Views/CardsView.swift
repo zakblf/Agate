@@ -119,7 +119,7 @@ enum NoteCard {
             } else {
                 CellDrawing.fill(coverRect, CellDrawing.quietFill)
                 if let face, let context = NSGraphicsContext.current?.cgContext {
-                    face.draw(in: coverRect, context: context, isDark: dark)
+                    NoteFaceCache.draw(face, in: coverRect, context: context, isDark: dark)
                 }
             }
             NSGraphicsContext.restoreGraphicsState()
