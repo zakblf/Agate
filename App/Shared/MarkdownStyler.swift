@@ -265,8 +265,9 @@ enum MarkdownStyler {
 
     /// The ranges that must be styled together with `lines`: a code block
     /// or a table is styled as a whole, so restyling a line of one
-    /// restyles all of it. The whole text when a code block starts or ends
-    /// elsewhere than it did: what follows a fence changes with it.
+    /// restyles all of it. Down to the text's end when a code block starts
+    /// or ends elsewhere than it did: what follows a fence changes with it,
+    /// what is above does not, and keeps its layout, so the page stays still.
     static func targets(for lines: [NSRange]?, in storage: NSTextStorage) -> [NSRange] {
         let text = storage.string as NSString
         let full = NSRange(location: 0, length: text.length)
@@ -274,9 +275,9 @@ enum MarkdownStyler {
         let scan = MarkdownScan.of(storage)
         let hasFence = scan.contains(.backticks) || scan.contains(.tildes)
         let fences = hasFence ? scan.fences { fenceMarker.numberOfMatches(in: text as String, range: full) } : 0
-        let fencesBefore = fenceCounts.object(forKey: storage)?.intValue ?? 0
+        let fencesBefore = fenceCounts.object(forKey: storage)?.intValue
         fenceCounts.setObject(NSNumber(value: fences), forKey: storage)
-        guard let lines, fences == fencesBefore else { return [full] }
+        guard let lines else { return [full] }
         let blocks = scan.blocks {
             var blocks: [NSRange] = []
             if fences > 0 {
@@ -287,14 +288,28 @@ enum MarkdownStyler {
             }
             return blocks
         }
+        /// From the first of `lines`, or the block it is in, to the end.
+        func rest() -> [NSRange] {
+            guard let first = lines.map(\.location).filter({ $0 <= text.length }).min() else { return [full] }
+            var start = text.lineRange(for: NSRange(location: first, length: 0)).location
+            // A closing fence taken away leaves its opening one above.
+            let above = fenceMarker.matches(in: text as String, range: NSRange(location: 0, length: start)).map(\.range.location)
+            if let open = above.first(where: { fence in !blocks.contains { NSLocationInRange(fence, $0) } }) { start = open }
+            // One block may overlap another, as `$$` in code.
+            while let block = blocks.first(where: { $0.location < start && NSMaxRange($0) > start }) { start = block.location }
+            return [NSRange(location: start, length: text.length - start)]
+        }
+        if fences != fencesBefore { return fencesBefore == nil ? [full] : rest() }
         var targets: [NSRange] = []
         let hasTable = scan.contains(.pipe)
         for line in lines {
             guard line.location <= text.length else { continue }
-            let clamped = NSIntersectionRange(line, full)
-            var range = text.lineRange(for: NSRange(location: clamped.location, length: clamped.length))
+            // Not NSIntersectionRange: of an empty range, as a deletion
+            // leaves, it makes {0, 0}, and the first line would be styled
+            // in its place, which laid the note out again from its top.
+            var range = text.lineRange(for: NSRange(location: line.location, length: min(line.length, text.length - line.location)))
             // A fence's own line opens or closes a block: everything after it may change.
-            if fences > 0, fenceMarker.firstMatch(in: text as String, range: range) != nil { return [full] }
+            if fences > 0, fenceMarker.firstMatch(in: text as String, range: range) != nil { return rest() }
             for block in blocks + (hasTable ? tableBlocks(around: range, in: text) : []) where NSIntersectionRange(block, range).length > 0 || block.location == range.location {
                 range = NSUnionRange(range, block)
             }

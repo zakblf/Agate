@@ -261,6 +261,22 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     private var isRefreshPending = false
     /// Whether a cover failed since the cards were last measured.
     private var needsRefit = false
+    private var itemByID: [String: BaseItem] = [:]
+    /// Cached card frames in masonry mode (row 0), parallel to `lines[0].items`.
+    private var masonryFrames: [NSRect] = []
+    /// Column assigned to each masonry item, parallel to `masonryFrames`.
+    private var masonryColumns: [Int] = []
+    /// Total height of the masonry cards inside row 0, between its margins.
+    private var masonryCardsHeight: CGFloat = 0
+    /// Last measured words height (card height minus cover), reused off-screen during live resize.
+    private var masonryWordHeights: [String: CGFloat] = [:]
+    /// Highest item index shown on screen since the last full masonry layout.
+    private var masonryLockedThrough = -1
+    /// Card IDs currently placed in row 0 in masonry, so scroll updates only on change.
+    private var masonryVisibleIDs: [String] = []
+    private var masonryNeedsFullMeasure = false
+    private var isUpdatingHeights = false
+    private var isAdjustingScroll = false
 
     init(model: AppModel, window: WindowModel) {
         self.model = model
@@ -299,13 +315,21 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             let reorders = !isNewPlace && old.map { $0.view != content.view || $0.items.map(\.id) != content.items.map(\.id) } == true
             if reorders { moves.glide(from: shownCards()) }
             self.content = content
+            masonryWordHeights = [:]
+            if isNewPlace {
+                isAdjustingScroll = true
+                scrollView.scrollToTop()
+                isAdjustingScroll = false
+            }
             if isNewPlace || reorders { hoveredItemID = nil }
             rebuild()
         } else if oldSelection != selectedItemID {
             redraw([oldSelection, selectedItemID])
         }
         if isNewPlace {
+            isAdjustingScroll = true
             scrollView.scrollToTop()
+            isAdjustingScroll = false
         }
         if moves.isPending { table.needsLayout = true }
     }
@@ -333,36 +357,55 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     /// Splits the notes into lines of cards.
     private func rebuild() {
         guard let content else { return }
+        heightsTask?.cancel()
         needsRebuild = table.bounds.width == 0
         columnCount = columns(for: availableWidth)
+        masonryFrames = []
+        masonryColumns = []
+        masonryCardsHeight = 0
+        masonryLockedThrough = -1
+        masonryVisibleIDs = []
+        masonryNeedsFullMeasure = false
         var lines: [Line] = []
-        // Cards shown whole stack in columns, a few lines' worth at a time,
-        // so the table still makes only the rows on screen.
-        let perLine = isMasonry ? columnCount * Self.masonryRows : columnCount
         // Nothing to measure yet without a width: the cards come with it.
-        for start in stride(from: 0, to: needsRebuild ? 0 : content.items.count, by: perLine) {
-            // The space between lines is shared above and below, so a card
-            // grown under the pointer has room.
-            lines.append(Line(
-                items: Array(content.items[start..<min(start + perLine, content.items.count)]),
-                top: Self.spacing / 2, bottom: Self.spacing / 2))
-        }
-        if !lines.isEmpty {
-            lines[0].top = Self.margin
-            lines[lines.count - 1].bottom = Self.margin
+        if !needsRebuild, !content.items.isEmpty {
+            if isMasonry {
+                // One row holds all cards so columns run continuously without
+                // block boundaries; only cards near the screen exist.
+                lines = [Line(items: content.items, top: Self.margin, bottom: Self.margin)]
+            } else {
+                for start in stride(from: 0, to: content.items.count, by: columnCount) {
+                    // The space between lines is shared above and below, so a card
+                    // grown under the pointer has room.
+                    lines.append(Line(
+                        items: Array(content.items[start..<min(start + columnCount, content.items.count)]),
+                        top: Self.spacing / 2, bottom: Self.spacing / 2))
+                }
+                lines[0].top = Self.margin
+                lines[lines.count - 1].bottom = Self.margin
+            }
         }
         self.lines = lines
         laidWidth = table.bounds.width
         lineOfItem = [:]
+        itemByID = [:]
+        itemByID.reserveCapacity(content.items.count)
         for (index, line) in lines.enumerated() {
-            for item in line.items { lineOfItem[item.id] = index }
+            for item in line.items {
+                lineOfItem[item.id] = index
+                itemByID[item.id] = item
+            }
         }
+        isUpdatingHeights = true
         table.reloadData()
+        isUpdatingHeights = false
+        if table.bounds.width != laidWidth { table.needsLayout = true }
     }
 
     /// Lays the cards out again when the table no longer has the width they
     /// were laid out for, however it came by its new one.
     func fitWidth() {
+        guard !isUpdatingHeights else { return }
         if table.bounds.width != laidWidth { widthChanged() }
     }
 
@@ -389,15 +432,34 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             if !table.inLiveResize, abs(laidWidth - oldWidth) > 100 { moves.glide(from: shownCards()) }
             noteVisibleHeights()
             if !table.inLiveResize { scheduleHeights() }
-            placeCards()
+            if !isMasonry { placeCards() }
             // Laid out again as they glide, they set off again.
             if moves.isPending { table.needsLayout = true }
+        }
+    }
+
+    /// Live resize ended: measures every card at the final width.
+    func endLiveResize() {
+        guard content != nil else { return }
+        if table.bounds.width != laidWidth { widthChanged() }
+        heightsTask?.cancel()
+        if isMasonry {
+            if masonryNeedsFullMeasure {
+                refitMasonry(keepColumns: false, fastOffscreen: false)
+            }
+        } else if !lines.isEmpty {
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<lines.count))
+            placeCards()
         }
     }
 
     /// The lines on screen measured again: few, so it keeps up with a
     /// window being resized.
     private func noteVisibleHeights() {
+        if isMasonry {
+            refitMasonry(keepColumns: false, fastOffscreen: true)
+            return
+        }
         let visible = table.rows(in: table.visibleRect)
         guard visible.length > 0 else { return }
         let rows = visible.location..<min(lines.count, visible.location + visible.length)
@@ -414,15 +476,25 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         heightsTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(120))
             guard let self, !Task.isCancelled, !self.table.inLiveResize, !self.lines.isEmpty else { return }
-            self.table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<self.lines.count))
-            self.placeCards()
+            if self.isMasonry {
+                self.refitMasonry(keepColumns: false, fastOffscreen: false)
+            } else {
+                self.table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<self.lines.count))
+                self.placeCards()
+            }
         }
     }
 
     /// The cards of the lines on screen, at their places again.
     private func placeCards() {
         table.enumerateAvailableRowViews { rowView, row in
-            (rowView as? CardRowView)?.showCards(self.cards(ofRow: row))
+            guard let cardRow = rowView as? CardRowView else { return }
+            let places = self.cards(ofRow: row)
+            cardRow.showCards(places, redraw: true)
+            if self.isMasonry, row == 0 {
+                self.masonryVisibleIDs = places.map(\.id)
+                self.speakMasonry(cardRow, places: places)
+            }
         }
     }
 
@@ -441,9 +513,11 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
 
     /// The card under the button, which gives a little, as Home's do.
     private weak var pressedCard: CardView?
+    private var pressedItemID: String?
 
     private func press(_ item: BaseItem) {
         release(animated: false)
+        pressedItemID = item.id
         pressedCard = cardView(item.id)
         pressedCard?.setPressed(true)
     }
@@ -451,8 +525,13 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     /// The card comes back to its size on `Theme.settle`; at once when it
     /// is dragged away.
     private func release(animated: Bool) {
-        pressedCard?.setPressed(false, animated: animated)
+        if let card = pressedCard, card.id == pressedItemID {
+            card.setPressed(false, animated: animated)
+        } else if let id = pressedItemID {
+            cardView(id)?.setPressed(false, animated: animated)
+        }
         pressedCard = nil
+        pressedItemID = nil
     }
 
     /// Covers and pictures arrived: the rows on screen draw them, and a
@@ -470,8 +549,12 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
             let refits = self.needsRefit
             self.needsRefit = false
             if refits, !self.lines.isEmpty {
-                self.table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<self.lines.count))
-                self.placeCards()
+                if self.isMasonry {
+                    self.refitMasonry(keepColumns: true, fastOffscreen: self.table.inLiveResize)
+                } else {
+                    self.table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<self.lines.count))
+                    self.placeCards()
+                }
             }
             self.redrawCards()
         }
@@ -487,11 +570,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     /// A card with the fields of the view, and the room of a cover: in a view that shows them, for a note without
     /// one too.
     private func layout(of item: BaseItem) -> NoteCard.Layout {
-        let url = shownCover(of: item)
-        var cover: CGFloat = 0
-        if url != nil || content?.view.cover != nil {
-            cover = NoteCard.coverRoom(aspect: coverAspect(url), width: cardWidth)
-        }
+        let cover = coverHeight(of: item)
         return NoteCard.layout(
             item, fields: content?.fields ?? [], fieldStyle: content?.view.shownFieldStyle ?? .detailed, width: cardWidth,
             cover: cover, compact: false, measures: measures)
@@ -503,6 +582,12 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         guard let view = content?.view else { return ViewConfig.defaultCoverRatio }
         if view.coverFormat == .original, let url, let ratio = CoverCache.shared.originalRatio(of: url) { return ratio }
         return view.coverAspect
+    }
+
+    private func coverHeight(of item: BaseItem) -> CGFloat {
+        let url = shownCover(of: item)
+        guard url != nil || content?.view.cover != nil else { return 0 }
+        return NoteCard.coverRoom(aspect: coverAspect(url), width: cardWidth)
     }
 
     /// The height of the tallest card of a line, which each of its cards
@@ -519,29 +604,164 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         return view.cover != nil && view.coverFormat == .original
     }
 
-    /// How many lines of cards one row of the table holds, stacked.
-    private static let masonryRows = 6
-
-    /// Where the cards of a line go, below `top`: side by side at the
-    /// tallest one's height, or stacked in columns at their own.
-    private func frames(of items: [BaseItem], top: CGFloat) -> [NSRect] {
-        guard isMasonry else {
-            let height = cardsHeight(items)
-            return items.indices.map { cardRect($0, height: height, top: top) }
+    /// Computes and caches the frame of every card in masonry mode (row 0).
+    /// When `keepColumns` is true, cards up through `masonryLockedThrough` keep
+    /// their column so decoded covers never make seen cards jump sideways. When
+    /// `fastOffscreen` is true, off-screen cards reuse their last measured text
+    /// height plus the cover at the new width.
+    private func computeMasonryFrames(keepColumns: Bool, fastOffscreen: Bool) {
+        guard isMasonry, let line = lines.first else {
+            masonryFrames = []
+            masonryColumns = []
+            masonryCardsHeight = 0
+            masonryNeedsFullMeasure = false
+            return
         }
-        var bottoms = Array(repeating: top, count: max(1, columnCount))
-        return items.map { item in
-            let column = bottoms.indices.min { bottoms[$0] < bottoms[$1] } ?? 0
-            let rect = cardRect(column, height: layout(of: item).height, top: bottoms[column])
+        let columns = max(1, columnCount)
+        let oldFrames = masonryFrames
+        let oldColumns = masonryColumns
+        let visible = fastOffscreen ? table.visibleRect : .null
+        var bottoms = Array(repeating: line.top, count: columns)
+        var frames: [NSRect] = []
+        var cols: [Int] = []
+        frames.reserveCapacity(line.items.count)
+        cols.reserveCapacity(line.items.count)
+        var usedEstimate = false
+        for (index, item) in line.items.enumerated() {
+            let column: Int
+            if keepColumns, index <= masonryLockedThrough, index < oldColumns.count, oldColumns[index] < columns {
+                column = oldColumns[index]
+            } else {
+                column = bottoms.indices.min { bottoms[$0] < bottoms[$1] } ?? 0
+            }
+            let top = bottoms[column]
+            let height: CGFloat
+            if fastOffscreen, let words = masonryWordHeights[item.id] {
+                let estimated = coverHeight(of: item) + words
+                let candidate = cardRect(column, height: estimated, top: top)
+                let wasVisible = index < oldFrames.count && oldFrames[index].intersects(visible)
+                if candidate.intersects(visible) || wasVisible {
+                    let measured = layout(of: item)
+                    masonryWordHeights[item.id] = measured.height - measured.cover
+                    height = measured.height
+                } else {
+                    height = estimated
+                    usedEstimate = true
+                }
+            } else {
+                let measured = layout(of: item)
+                masonryWordHeights[item.id] = measured.height - measured.cover
+                height = measured.height
+            }
+            let rect = cardRect(column, height: height, top: top)
+            frames.append(rect)
+            cols.append(column)
             bottoms[column] = rect.maxY + Self.spacing
-            return rect
         }
+        masonryFrames = frames
+        masonryColumns = cols
+        let lowest = frames.map(\.maxY).max() ?? line.top
+        masonryCardsHeight = max(0, lowest - line.top)
+        masonryNeedsFullMeasure = usedEstimate
+    }
+
+    private func ensureMasonryFrames(fastOffscreen: Bool = false) {
+        guard isMasonry, let line = lines.first, masonryFrames.count != line.items.count else { return }
+        computeMasonryFrames(keepColumns: false, fastOffscreen: fastOffscreen)
+    }
+
+    /// First visible masonry card to keep stationary when cards above change
+    /// height; nil at the top of the page.
+    private func masonryAnchor() -> (index: Int, minY: CGFloat)? {
+        let topOffset = -scrollView.contentInsets.top
+        guard scrollView.contentView.bounds.minY > topOffset + 0.5, !masonryFrames.isEmpty else { return nil }
+        let visible = table.visibleRect
+        guard !visible.isEmpty else { return nil }
+        let top = max(visible.minY, scrollView.contentView.bounds.minY + scrollView.contentInsets.top)
+        let area = visible.maxY > top ? NSRect(x: visible.minX, y: top, width: visible.width, height: visible.maxY - top) : visible
+        var best: (index: Int, frame: NSRect)?
+        for index in masonryFrames.indices {
+            let frame = masonryFrames[index]
+            guard frame.maxY > area.minY, frame.minY < area.maxY else { continue }
+            if let current = best {
+                if frame.minY < current.frame.minY || (frame.minY == current.frame.minY && frame.minX < current.frame.minX) {
+                    best = (index, frame)
+                }
+            } else {
+                best = (index, frame)
+            }
+        }
+        return best.map { ($0.index, $0.frame.minY) }
+    }
+
+    private func refitMasonry(keepColumns: Bool, fastOffscreen: Bool) {
+        guard isMasonry, !lines.isEmpty else { return }
+        let anchor = masonryAnchor()
+        let oldFrames = masonryFrames
+        let oldHeight = masonryCardsHeight
+        computeMasonryFrames(keepColumns: keepColumns, fastOffscreen: fastOffscreen)
+        guard masonryFrames != oldFrames || masonryCardsHeight != oldHeight else { return }
+        if masonryCardsHeight != oldHeight {
+            isUpdatingHeights = true
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: 0))
+            }
+            isUpdatingHeights = false
+            if table.bounds.width != laidWidth { table.needsLayout = true }
+        }
+        if let anchor, anchor.index < masonryFrames.count {
+            let delta = masonryFrames[anchor.index].minY - anchor.minY
+            if abs(delta) > 0.5 {
+                let clip = scrollView.contentView
+                let topOffset = -scrollView.contentInsets.top
+                let maxY = max(topOffset, table.bounds.height - clip.bounds.height + scrollView.contentInsets.bottom)
+                let nextY = min(max(clip.bounds.minY + delta, topOffset), maxY)
+                if abs(nextY - clip.bounds.minY) > 0.5 {
+                    isAdjustingScroll = true
+                    clip.scroll(to: NSPoint(x: clip.bounds.minX, y: nextY))
+                    scrollView.reflectScrolledClipView(clip)
+                    isAdjustingScroll = false
+                }
+            }
+        }
+        placeCards()
+    }
+
+    /// Visible rect expanded by one screen height above and below, for masonry
+    /// card virtualization.
+    private var masonryWindow: NSRect {
+        var visible = table.visibleRect
+        if visible.isEmpty {
+            let clip = scrollView.contentView.bounds
+            visible = NSRect(x: 0, y: max(0, clip.minY), width: max(table.bounds.width, clip.width), height: clip.height)
+        }
+        guard visible.height > 0 else { return .zero }
+        return visible.insetBy(dx: 0, dy: -visible.height)
+    }
+
+    private func updateMasonryCards(redraw: Bool) {
+        guard isMasonry, !lines.isEmpty,
+              let rowView = table.rowView(atRow: 0, makeIfNecessary: false) as? CardRowView
+        else { return }
+        let places = cards(ofRow: 0)
+        let ids = places.map(\.id)
+        guard redraw || ids != masonryVisibleIDs else { return }
+        masonryVisibleIDs = ids
+        rowView.showCards(places, redraw: redraw)
+        speakMasonry(rowView, places: places)
+    }
+
+    private func speakMasonry(_ rowView: CardRowView, places: [(id: String, frame: NSRect)]) {
+        let label = places.compactMap { itemByID[$0.id]?.spokenLabel }.joined(separator: "; ")
+        rowView.speak(label, role: .row)
     }
 
     /// The height a line's cards take.
     private func linesHeight(_ items: [BaseItem]) -> CGFloat {
         guard isMasonry else { return cardsHeight(items) }
-        return frames(of: items, top: 0).map(\.maxY).max() ?? 0
+        ensureMasonryFrames(fastOffscreen: table.inLiveResize)
+        return masonryCardsHeight
     }
 
     private func cardRect(_ index: Int, height: CGFloat, top: CGFloat) -> NSRect {
@@ -554,13 +774,30 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     private func cards(ofRow row: Int) -> [(id: String, frame: NSRect)] {
         guard row < lines.count else { return [] }
         let line = lines[row]
-        return zip(line.items, frames(of: line.items, top: line.top)).map { item, frame in (item.id, frame) }
+        guard isMasonry else {
+            let height = cardsHeight(line.items)
+            return line.items.enumerated().map { index, item in (item.id, cardRect(index, height: height, top: line.top)) }
+        }
+        ensureMasonryFrames(fastOffscreen: table.inLiveResize)
+        let window = masonryWindow
+        guard !window.isEmpty else { return [] }
+        let visible = table.visibleRect
+        var result: [(id: String, frame: NSRect)] = []
+        for index in masonryFrames.indices {
+            let frame = masonryFrames[index]
+            if frame.maxY > window.minY, frame.minY < window.maxY {
+                result.append((line.items[index].id, frame))
+                if !visible.isEmpty, frame.maxY > visible.minY, frame.minY < visible.maxY, index > masonryLockedThrough {
+                    masonryLockedThrough = index
+                }
+            }
+        }
+        return result
     }
 
     /// A note's card in its `CardView`.
     func drawCard(_ id: String, in rect: NSRect, view: NSView) {
-        guard let row = lineOfItem[id], row < lines.count, let item = lines[row].items.first(where: { $0.id == id })
-        else { return }
+        guard let item = itemByID[id] else { return }
         let card = layout(of: item)
         NoteCard.draw(
             item, layout: card, in: rect, view: view, model: model,
@@ -584,11 +821,18 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     /// The cards on screen, as laid out.
     private func shownCards() -> [CardView] {
         guard table.window != nil, !lines.isEmpty else { return [] }
-        let visible = table.rows(in: table.visibleRect)
+        let rect = table.visibleRect
+        let visible = table.rows(in: rect)
         guard visible.length > 0 else { return [] }
         var cards: [CardView] = []
         for row in visible.location..<(visible.location + visible.length) where row < lines.count {
-            if let rowView = table.rowView(atRow: row, makeIfNecessary: true) as? CardRowView { cards += rowView.cards }
+            guard let rowView = table.rowView(atRow: row, makeIfNecessary: true) as? CardRowView else { continue }
+            if isMasonry {
+                let local = rowView.convert(rect, from: table)
+                cards += rowView.cards.filter { $0.frame.intersects(local) }
+            } else {
+                cards += rowView.cards
+            }
         }
         return cards
     }
@@ -599,7 +843,7 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         guard row >= 0, row < lines.count, let rowView = table.rowView(atRow: row, makeIfNecessary: false) as? CardRowView,
               let card = rowView.card(at: rowView.convert(point, from: table))
         else { return nil }
-        return lines[row].items.first { $0.id == card.id }
+        return itemByID[card.id]
     }
 
     // MARK: Data source
@@ -633,8 +877,12 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
         let rowView = tableView.makeView(withIdentifier: CardRowView.identifier, owner: nil) as? CardRowView ?? CardRowView()
         rowView.identifier = CardRowView.identifier
         rowView.controller = self
-        rowView.showCards(cards(ofRow: row))
-        if row < lines.count {
+        let places = cards(ofRow: row)
+        rowView.showCards(places, redraw: true)
+        if isMasonry {
+            masonryVisibleIDs = places.map(\.id)
+            speakMasonry(rowView, places: places)
+        } else if row < lines.count {
             rowView.speak(lines[row].items.map(\.spokenLabel).joined(separator: "; "), role: .row)
         }
         return rowView
@@ -647,6 +895,9 @@ final class CardsController: NSObject, NoteTablePointer, NSTableViewDataSource, 
     // MARK: Pointer
 
     @objc private func clipViewScrolled(_ notification: Notification) {
+        if isMasonry, !isUpdatingHeights, !isAdjustingScroll {
+            updateMasonryCards(redraw: false)
+        }
         table.hoverUnderPointer()
     }
 
@@ -758,7 +1009,7 @@ final class CardTableView: DropTableView {
 
     override func viewDidEndLiveResize() {
         super.viewDidEndLiveResize()
-        controller?.widthChanged()
+        controller?.endLiveResize()
     }
 
     override func layout() {
@@ -788,7 +1039,7 @@ final class CardRowView: NSTableRowView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layerContentsRedrawPolicy = .duringViewResize
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
         // The color behind a card goes past the line.
         clipsToBounds = false
     }
@@ -797,22 +1048,54 @@ final class CardRowView: NSTableRowView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
+    // A masonry row can be 100,000 points tall: its background is a layer's
+    // color, kept by AppKit, and never a backing store.
+    override var wantsUpdateLayer: Bool { true }
 
     /// The line's cards, at their places in the row.
-    func showCards(_ places: [(id: String, frame: NSRect)]) {
-        while cards.count < places.count {
-            let card = CardView()
-            card.face.drawing = { [weak self, weak card] rect, face in
-                guard let self, let card else { return }
-                self.controller?.drawCard(card.id, in: rect, view: face)
+    func showCards(_ places: [(id: String, frame: NSRect)], redraw: Bool = true) {
+        var byID: [String: CardView] = [:]
+        byID.reserveCapacity(cards.count)
+        var pool: [CardView] = []
+        for card in cards {
+            if !card.id.isEmpty, byID[card.id] == nil {
+                byID[card.id] = card
+            } else {
+                pool.append(card)
             }
-            addSubview(card)
-            cards.append(card)
         }
-        while cards.count > places.count { cards.removeLast().removeFromSuperview() }
-        for (card, place) in zip(cards, places) {
-            card.show(place.id, frame: place.frame)
+        var kept: [CardView?] = Array(repeating: nil, count: places.count)
+        var missing: [Int] = []
+        for (index, place) in places.enumerated() {
+            if let card = byID.removeValue(forKey: place.id) {
+                card.show(place.id, frame: place.frame, redraw: redraw)
+                kept[index] = card
+            } else {
+                missing.append(index)
+            }
         }
+        pool += byID.values
+        for index in missing {
+            let place = places[index]
+            let card: CardView
+            if let reused = pool.popLast() {
+                card = reused
+            } else {
+                card = CardView()
+                card.face.drawing = { [weak self, weak card] rect, face in
+                    guard let self, let card else { return }
+                    self.controller?.drawCard(card.id, in: rect, view: face)
+                }
+                addSubview(card)
+            }
+            card.show(place.id, frame: place.frame, redraw: true)
+            kept[index] = card
+        }
+        for unused in pool {
+            unused.layer?.removeAllAnimations()
+            unused.removeFromSuperview()
+        }
+        cards = kept.compactMap { $0 }
     }
 
     func card(at point: NSPoint) -> CardView? { cards.first { $0.frame.contains(point) } }
@@ -836,6 +1119,9 @@ extension CardsController: CardsPage {
     /// The table laid out its rows: the cards move as asked, each from
     /// the row it is in now.
     func didLayout() {
+        if isMasonry, !isUpdatingHeights, !isAdjustingScroll {
+            updateMasonryCards(redraw: false)
+        }
         guard moves.isPending, !needsRebuild, table.window != nil, !scrollView.isHiddenOrHasHiddenAncestor else { return }
         moves.apply(to: shownCards())
     }

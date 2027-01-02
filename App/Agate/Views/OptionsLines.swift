@@ -47,7 +47,7 @@ struct OptionsForm<Top: View, Content: View>: View {
                     .clipped()
                     // Lines come and go at once, the bubble alone moving to
                     // its new height.
-                    .transaction { $0.animation = nil }
+                    .transaction { if !$0.isRowReorder { $0.animation = nil } }
             }
         }
         .frame(width: OptionsPanel.width)
