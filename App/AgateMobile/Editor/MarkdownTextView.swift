@@ -468,8 +468,10 @@ final class PastingTextView: UITextView {
     /// note styled again when the system's text size changes, its code
     /// blocks once their colors are ready.
     func setUpAccessibility() {
-        guard accessibilityCustomRotors?.isEmpty != false else { return }
-        accessibilityCustomRotors = MarkdownSpeech.Rotor.allCases.map(rotor(for:))
+        guard !isSetUp else { return }
+        isSetUp = true
+        // After the system's own: a text view comes with some.
+        accessibilityCustomRotors = (accessibilityCustomRotors ?? []) + MarkdownSpeech.Rotor.allCases.map(rotor(for:))
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self], action: #selector(textSizeChanged))
         NotificationCenter.default.addObserver(self, selector: #selector(codeHighlighted), name: CodeHighlighter.didHighlight, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(codeHighlighted), name: MermaidDiagrams.didRender, object: nil)
@@ -489,6 +491,7 @@ final class PastingTextView: UITextView {
         }
     }
 
+    private var isSetUp = false
     private var isCodeStylePending = false
 
     @objc private func textSizeChanged() {
@@ -651,7 +654,19 @@ final class PastingTextView: UITextView {
         return view
     }()
     private var drawnArea = CGRect.null
+    /// Where the text was when its marks were last drawn.
+    private var drawnPlaces: MarkdownDecorator.DrawnPlaces?
     private var isDrawing = false
+    /// Plain rounded views behind the text and selection, one per visible
+    /// code block: solid color layers keep no bitmap backing store.
+    private lazy var codeBackdrop: UIView = {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        view.accessibilityElementsHidden = true
+        return view
+    }()
+    private var codeBlockViews: [UIView] = []
 
     /// Draws the marks again, after the text was styled.
     func decorationsChanged() {
@@ -661,8 +676,15 @@ final class PastingTextView: UITextView {
     }
 
     private func placeDecorations() {
+        if codeBackdrop.superview !== self {
+            insertSubview(codeBackdrop, at: 0)
+        } else if subviews.first !== codeBackdrop {
+            sendSubviewToBack(codeBackdrop)
+        }
         if decorations.superview !== self { addSubview(decorations) }
-        guard !drawnArea.contains(bounds) || drawnArea.width != bounds.width else { return }
+        // Drawn already, and the text has not moved since.
+        if drawnArea.contains(bounds), drawnArea.width == bounds.width, let drawnPlaces,
+           NSMaxRange(drawnPlaces.range) <= textStorage.length, decorator.places(of: drawnPlaces.range) == drawnPlaces { return }
         let area = CGRect(x: 0, y: max(0, bounds.minY - bounds.height / 2), width: bounds.width, height: bounds.height * 2)
         // The text under the area laid out. Its characters run to the
         // note's end where TextKit has not laid out yet, so a long note
@@ -674,8 +696,34 @@ final class PastingTextView: UITextView {
             tlm.ensureLayout(for: textRange)
         }
         drawnArea = area
+        let drawn = characterRange(in: area)
+        placeCodeBlocks(in: drawn, clip: area)
+        drawnPlaces = decorator.places(of: drawn)
         decorations.frame = area
         decorations.setNeedsDisplay()
+    }
+
+    private func placeCodeBlocks(in range: NSRange, clip: CGRect) {
+        let scan = MarkdownScan.of(textStorage)
+        let cards = textStorage.length > 0 && (scan.contains(.backticks) || scan.contains(.tildes))
+            ? decorator.codeBlockCards(in: range, clip: clip) : []
+        while codeBlockViews.count > cards.count {
+            codeBlockViews.removeLast().removeFromSuperview()
+        }
+        for (index, card) in cards.enumerated() {
+            if index >= codeBlockViews.count {
+                let view = UIView()
+                view.isUserInteractionEnabled = false
+                view.backgroundColor = Palette.card
+                view.layer.cornerRadius = Theme.cardRadius
+                view.layer.cornerCurve = .continuous
+                codeBackdrop.addSubview(view)
+                codeBlockViews.append(view)
+            }
+            if codeBlockViews[index].frame != card {
+                codeBlockViews[index].frame = card
+            }
+        }
     }
 
     private func drawDecorations() {
@@ -692,6 +740,10 @@ final class PastingTextView: UITextView {
         let padding = textContainer.lineFragmentPadding
         return MarkdownDecorator(
             storage: textStorage, rect: { [unowned self] in rect(for: $0) },
+            laidOutLineRect: { [unowned self] in
+                MarkdownDecorator.laidOutLineRect(
+                    at: $0, in: textLayoutManager, origin: CGPoint(x: textContainerInset.left, y: textContainerInset.top))
+            },
             left: textContainerInset.left + padding, right: bounds.width - textContainerInset.right - padding,
             imageSize: { location in MarkdownStyler.sourceOfImage(at: location, in: text).flatMap { layout?($0)?.size } },
             drawBox: { box, done in Self.drawBox(in: box, done: done) })

@@ -104,6 +104,7 @@ final class AppModel {
             session?.setKeyring(keyring)
             if !oldValue.ids.isSubset(of: keyring.ids) {
                 CoverCache.shared.removeAll()
+                NoteFaceCache.removeAll()
                 FolderPictures.shared.removeAll()
             }
         }

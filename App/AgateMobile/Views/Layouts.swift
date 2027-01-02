@@ -371,6 +371,7 @@ struct CardsLayout: View {
     let config: BaseConfig?
     let items: [BaseItem]
     @AppStorage(WebImageStore.enabledKey) private var loadsWebImages = false
+    @State private var hasScrolled = false
 
     var body: some View {
         let fields = ShownFields.fields(for: view, config: config)
@@ -390,12 +391,24 @@ struct CardsLayout: View {
             .padding(.horizontal, Theme.margin)
             .padding(.vertical, 10)
         }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > 2
+        } action: { _, scrolled in
+            if scrolled { hasScrolled = true }
+        }
+        .onChange(of: "\(node.id)|\(view.id)") { hasScrolled = false }
     }
 
     private func grid(_ items: [BaseItem], fields: [FieldDefinition]) -> some View {
-        CardGrid(
+        let keepsHeights = view.cover != nil && view.coverFormat == .original
+        let style = view.shownFieldStyle
+        return CardGrid(
             items: items, columns: model.cardsPerRow(view.id, in: node),
-            keepsHeights: view.cover != nil && view.coverFormat == .original
+            keepsHeights: keepsHeights,
+            defaultAspect: view.coverAspect,
+            hasScrolled: hasScrolled,
+            coverURL: keepsHeights ? { CoverSource.url(for: $0, field: view.cover, base: node.url, model: model, loadsWeb: loadsWebImages) } : nil,
+            wordsHeight: keepsHeights ? { Self.estimatedWordsHeight(of: $0, fields: fields, style: style, hasCover: $1, width: $2) } : nil
         ) { item in
             ItemCard(
                 item: item, fields: fields,
@@ -403,28 +416,101 @@ struct CardsLayout: View {
                 view: view)
         }
     }
+
+    /// Rough height of a card's title, fields and padding at `width`, used to
+    /// place cards under the shortest column before they are laid out.
+    private static func estimatedWordsHeight(
+        of item: BaseItem, fields: [FieldDefinition], style: FieldStyle, hasCover: Bool, width: CGFloat
+    ) -> CGFloat {
+        let textWidth = max(width - 28, 40)
+        let titleLines = item.title.count > max(1, Int(textWidth / 8)) ? 2 : 1
+        var height: CGFloat = 24 + CGFloat(titleLines) * 20
+        let shown = CardFields.shown(item, fields)
+        guard !shown.isEmpty else { return height }
+        height += 8
+        let hasText = shown.contains { $0.id == ShownFields.content.id }
+        let regularCount = shown.count - (hasText ? 1 : 0)
+        var textHeight: CGFloat = 0
+        if hasText {
+            let limit = hasCover ? 2 : 4
+            let perLine = max(1, Int(textWidth / 7))
+            let lines = min(limit, max(1, (item.plainExcerpt.count + perLine - 1) / perLine))
+            textHeight = CGFloat(lines) * 18 + CGFloat(max(0, lines - 1)) * 3
+        }
+        switch style {
+        case .detailed:
+            height += textHeight + CGFloat(regularCount) * 42 + CGFloat(max(0, shown.count - 1)) * 10
+        case .inline:
+            height += textHeight + CGFloat(regularCount) * 20 + CGFloat(max(0, shown.count - 1)) * 6
+        case .compact:
+            let rows = regularCount > 0 ? (regularCount + 1) / 2 : 0
+            height += textHeight + CGFloat(rows) * 24 + CGFloat(max(0, rows - 1)) * 6 + (hasText && rows > 0 ? 6 : 0)
+        }
+        return height
+    }
 }
 
 /// Notes as cards side by side, a tap opening one: one to a row at the
 /// largest text sizes. Pictures shown whole keep each card its own height:
-/// the columns then follow their cards, as on the Mac, rather than lines.
+/// each card goes under the shortest column, as on the Mac, inside lazy
+/// stacks so only cards on screen exist.
 struct CardGrid<Card: View>: View {
     @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var typeSize
     let items: [BaseItem]
     let columns: Int
     var keepsHeights = false
+    var defaultAspect: Double = ViewConfig.defaultCoverRatio
+    var hasScrolled = false
+    var coverURL: ((BaseItem) -> URL?)? = nil
+    /// By whether it has a cover, and its width.
+    var wordsHeight: ((BaseItem, Bool, CGFloat) -> CGFloat)? = nil
     @ViewBuilder let card: (BaseItem) -> Card
+
+    private struct PlanKey: Equatable {
+        let ids: [String]
+        let count: Int
+    }
+
+    private struct Plan: Equatable {
+        let key: PlanKey
+        let columns: [[String]]
+    }
+
+    /// Kept so a cover ratio decoded later never moves a card to another column.
+    @State private var plan: Plan?
+    @State private var width: CGFloat = 0
+    /// Live copy of `hasScrolled` readable after an async preload.
+    @State private var scrolled = false
+
+    private static var spacing: CGFloat { 12 }
 
     var body: some View {
         let count = typeSize.isAccessibilitySize ? 1 : columns
         if keepsHeights, count > 1 {
-            HStack(alignment: .top, spacing: 12) {
+            let key = PlanKey(ids: items.map(\.id), count: count)
+            let active = plan?.key == key ? (plan?.columns ?? []) : distribute(count: count)
+            let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            HStack(alignment: .top, spacing: Self.spacing) {
                 ForEach(0..<count, id: \.self) { column in
-                    LazyVStack(spacing: 12) {
-                        ForEach(items.enumerated().filter { $0.offset % count == column }.map(\.element)) { cell($0) }
+                    let columnItems = column < active.count ? active[column].compactMap { byID[$0] } : []
+                    LazyVStack(spacing: Self.spacing) {
+                        ForEach(columnItems) { cell($0) }
                     }
+                    .frame(maxWidth: .infinity)
                 }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+            .onChange(of: hasScrolled, initial: true) { _, value in scrolled = value }
+            .task(id: key) {
+                if plan?.key != key {
+                    plan = Plan(key: key, columns: distribute(count: count))
+                }
+                guard let coverURL else { return }
+                let urls = items.compactMap(coverURL)
+                let added = await CoverCache.shared.preloadRatios(for: urls)
+                guard !Task.isCancelled, added, !scrolled, plan?.key == key else { return }
+                plan = Plan(key: key, columns: distribute(count: count))
             }
         } else {
             let column = GridItem(.flexible(), spacing: 12, alignment: .top)
@@ -432,6 +518,30 @@ struct CardGrid<Card: View>: View {
                 ForEach(items) { cell($0) }
             }
         }
+    }
+
+    /// Places each note under the shortest column from its estimated height.
+    private func distribute(count: Int) -> [[String]] {
+        let total = width > 0 ? width : 360
+        let columnWidth = max((total - Self.spacing * CGFloat(count - 1)) / CGFloat(count), 1)
+        var columns = Array(repeating: [String](), count: count)
+        var heights = Array(repeating: CGFloat(0), count: count)
+        for item in items {
+            let column = heights.indices.min { heights[$0] < heights[$1] } ?? 0
+            let url = coverURL?(item)
+            let ratio = url.map { CoverCache.shared.originalRatio(of: $0) ?? defaultAspect } ?? 0
+            let cover = columnWidth * CGFloat(ratio)
+            let words = wordsHeight?(item, url != nil, columnWidth) ?? Self.defaultWordsHeight(of: item, width: columnWidth)
+            columns[column].append(item.id)
+            heights[column] += cover + words + Self.spacing
+        }
+        return columns
+    }
+
+    private static func defaultWordsHeight(of item: BaseItem, width: CGFloat) -> CGFloat {
+        let textWidth = max(width - 28, 40)
+        let titleLines = item.title.count > max(1, Int(textWidth / 8)) ? 2 : 1
+        return 24 + CGFloat(titleLines) * 20
     }
 
     private func cell(_ item: BaseItem) -> some View {
@@ -449,10 +559,11 @@ struct CardGrid<Card: View>: View {
 /// the top from edge to edge, and under it the title on up to two lines and
 /// the view's fields, in its style (`CardFields`), the start of the text
 /// among them, on two lines with covers and four without. A note without a
-/// cover keeps its place, in gray, so every card is laid out alike. In the
-/// Cards view, a card is as tall as the tallest of its line. Compact ones,
-/// on the board, have smaller margins, their own height, and no place for a
-/// missing cover.
+/// cover has the start of its text in its place (`NoteFace`), so every card
+/// is laid out alike. In the Cards view, a card is as tall as the tallest of
+/// its line. Compact ones, on the board, have smaller margins, their own
+/// height, and no place for a missing cover, nor have those whose covers are
+/// shown whole.
 struct ItemCard: View {
     @Environment(MobileModel.self) private var model
     let item: BaseItem
@@ -468,12 +579,12 @@ struct ItemCard: View {
 
     var body: some View {
         let cover = self.cover == failedCover ? nil : self.cover
-        let keepsCover = cover != nil || view.cover != nil && !compact
+        let keepsCover = cover != nil || view.cover != nil && !compact && view.coverFormat != .original
         VStack(alignment: .leading, spacing: 0) {
             if let cover {
                 CardCover(url: cover, aspect: view.coverAspect, isWhole: view.coverFormat == .original) { failedCover = cover }
             } else if keepsCover {
-                Theme.fill
+                NoteFaceView(face: model.cardFace(of: item))
                     .aspectRatio(1 / view.coverAspect, contentMode: .fit)
             }
             VStack(alignment: .leading, spacing: 8) {

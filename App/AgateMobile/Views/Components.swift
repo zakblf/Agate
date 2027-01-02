@@ -69,6 +69,10 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
 
     /// Width of the fade at an edge that still has tabs out of sight.
     private static var fadeWidth: CGFloat { 18 }
+    /// Kept between the glass's top and the scroll view: one that touches
+    /// the status bar's area, as Home's does once up, takes its height for
+    /// an inset and pushes its tabs out of the glass.
+    private static var clearance: CGFloat { 1 }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -86,7 +90,8 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
                     }
                     accessory
                 }
-                .padding(4)
+                .padding([.horizontal, .bottom], 4)
+                .padding(.top, 4 - Self.clearance)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width in
                     // The glass follows the name that opens.
                     withAnimation(natural == .infinity ? nil : Theme.motion) { natural = width }
@@ -106,6 +111,7 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
                 fade = next
             }
             .frame(maxWidth: natural)
+            .padding(.top, Self.clearance)
             // Narrowed, it keeps the open tab in sight.
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { _ in proxy.scrollTo(selection) }
             // An edge with tabs still out of sight fades inside the glass.
@@ -127,7 +133,7 @@ struct TabStrip<ID: Hashable, Tab: View, Accessory: View>: View {
             // The tabs scroll within the glass, which keeps its place.
             .clipShape(.capsule)
             .glassEffect(.regular, in: .capsule)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(TabsPlace())
             .padding(.horizontal, inset)
             .padding(.vertical, 4)
             .onChange(of: selection) { _, id in
@@ -143,6 +149,45 @@ extension TabStrip where Tab == CapsuleTab, Accessory == EmptyView {
         self.init(
             items: items, selection: selection.wrappedValue, inset: inset, pick: { selection.wrappedValue = $0 },
             tab: { _, tab in tab }, accessory: { EmptyView() })
+    }
+}
+
+extension EnvironmentValues {
+    /// How far a page's tabs have gone from the left of the page, under its
+    /// name, to the middle, between Back and its buttons: from 0 to 1.
+    @Entry var tabsCentering: CGFloat = 0
+}
+
+/// Where a `TabStrip` or a `TabMenu` narrower than its room stands. Alone in
+/// reading it, so the tabs are not made again as they move.
+private struct TabsPlace: ViewModifier {
+    @Environment(\.tabsCentering) private var centering
+
+    func body(content: Content) -> some View {
+        LeadingToCenter(progress: centering) { content }
+    }
+}
+
+/// Its one view from the leading edge, at 0, to the middle, at 1.
+private struct LeadingToCenter: Layout {
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(proposal) ?? .zero
+        guard let width = proposal.width, width.isFinite else { return size }
+        return CGSize(width: max(width, size.width), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let view = subviews.first else { return }
+        let size = view.sizeThatFits(ProposedViewSize(bounds.size))
+        let room = max(0, bounds.width - size.width)
+        view.place(at: CGPoint(x: bounds.minX + room / 2 * progress, y: bounds.minY), proposal: ProposedViewSize(size))
     }
 }
 
@@ -218,7 +263,7 @@ struct TabMenu<Choices: View>: View {
             .accessibilityLabel(label)
             .accessibilityValue(title)
             // At the tabs' place.
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(TabsPlace())
             .padding(.horizontal, inset)
             .padding(.vertical, 4)
             .dynamicTypeSize(...Theme.controlTypeLimit)
