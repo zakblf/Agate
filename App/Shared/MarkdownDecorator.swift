@@ -13,6 +13,9 @@ struct MarkdownDecorator {
     let storage: NSTextStorage
     /// Where the characters of a range are drawn, in the view.
     let rect: (NSRange) -> CGRect?
+    /// The visual rect of the line at a location, once TextKit has laid
+    /// it out (never triggering layout).
+    let laidOutLineRect: (Int) -> CGRect?
     /// The left and right edges of the text column.
     let left: CGFloat
     let right: CGFloat
@@ -49,6 +52,80 @@ struct MarkdownDecorator {
             guard value != nil, let chevron = chevron(at: range.location) else { return }
             drawChevron(in: chevron.rect, folded: chevron.folded)
         }
+    }
+
+    // MARK: Code blocks
+
+    /// The rounded cards behind the code blocks meeting `range`. A tall
+    /// block's goes past `clip`, its corners off screen, where its start or
+    /// its end is far or not laid out yet.
+    func codeBlockCards(in range: NSRange, clip: CGRect) -> [CGRect] {
+        guard range.length > 0, right > left else { return [] }
+        let full = NSRange(location: 0, length: storage.length)
+        let bleed = Theme.cardRadius * 2
+        var cards: [CGRect] = []
+        storage.enumerateAttribute(.markdownCodeBlock, in: range) { value, run, _ in
+            guard let block = value as? MarkdownCodeBlock else { return }
+            var whole = NSRange()
+            guard storage.attribute(.markdownCodeBlock, at: run.location, longestEffectiveRange: &whole, in: full) != nil,
+                  whole.length > 0,
+                  storage.attribute(.markdownFoldedAway, at: whole.location, effectiveRange: nil) == nil else { return }
+            let startRect = laidOutLineRect(whole.location)
+            let endRect = laidOutLineRect(NSMaxRange(whole) - 1)
+            let endBottom = endRect.map { min($0.maxY, $0.minY + MarkdownStyler.codeFenceHeight) }
+            if let startRect, startRect.minY >= clip.maxY { return }
+            if let endBottom, endBottom <= clip.minY { return }
+            if startRect == nil, endBottom == nil {
+                let probes = [run.location + run.length / 2, run.location, max(run.location, NSMaxRange(run) - 1)]
+                guard probes.contains(where: { laidOutLineRect($0).map { $0.maxY > clip.minY && $0.minY < clip.maxY } == true })
+                else { return }
+            }
+            let top = max(startRect?.minY ?? (clip.minY - bleed), clip.minY - bleed)
+            let bottom = min(endBottom ?? (clip.maxY + bleed), clip.maxY + bleed)
+            let x = left + block.leadingInset
+            guard bottom > top, right > x else { return }
+            cards.append(CGRect(x: x, y: top, width: right - x, height: bottom - top))
+        }
+        return cards
+    }
+
+    /// Draws the rounded card behind each code block in `range`, under text
+    /// and selection.
+    func drawCodeBlocks(in range: NSRange, clip: CGRect) {
+        Palette.card.setFill()
+        for card in codeBlockCards(in: range, clip: clip) {
+            Self.roundedPath(card, radius: Theme.cardRadius).fill()
+        }
+    }
+
+    /// Where the first and last lines of `range` are, to tell later whether
+    /// TextKit has moved the text since the marks were drawn: it replaces
+    /// its estimates as it lays out more.
+    func places(of range: NSRange) -> DrawnPlaces {
+        DrawnPlaces(
+            range: range, top: range.length > 0 ? laidOutLineRect(range.location)?.minY : nil,
+            bottom: range.length > 0 ? laidOutLineRect(NSMaxRange(range) - 1)?.minY : nil)
+    }
+
+    struct DrawnPlaces: Equatable {
+        let range: NSRange
+        let top, bottom: CGFloat?
+    }
+
+    /// The visual rect of the line holding `location`, offset by `origin`,
+    /// once TextKit has laid it out; nil while its place is only estimated.
+    static func laidOutLineRect(at location: Int, in manager: NSTextLayoutManager?, origin: CGPoint) -> CGRect? {
+        guard let manager, let content = manager.textContentManager,
+              let start = content.location(content.documentRange.location, offsetBy: location),
+              let fragment = manager.textLayoutFragment(for: start),
+              fragment.state == .layoutAvailable, fragment.rangeInElement.contains(start) else { return nil }
+        let top = fragment.layoutFragmentFrame.origin
+        let offset = content.offset(from: fragment.rangeInElement.location, to: start)
+        let line = fragment.textLineFragments.first { NSLocationInRange(offset, $0.characterRange) }
+            ?? fragment.textLineFragments.last
+        let frame = line.map { $0.typographicBounds.offsetBy(dx: top.x, dy: top.y) }
+            ?? fragment.layoutFragmentFrame
+        return frame.offsetBy(dx: origin.x, dy: origin.y)
     }
 
     // MARK: Folds
@@ -154,7 +231,9 @@ struct MarkdownDecorator {
             bottom = below.minY
         } else {
             let lastRow = end > NSMaxRange(range) ? self.rect(NSRange(location: end - 1, length: 1)) : nil
-            let pitch = MarkdownStyler.bodyLineHeight + MarkdownStyler.paragraphStyle.lineSpacing + MarkdownStyler.paragraphStyle.paragraphSpacing
+            let style = storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
+            let pitch = style.flatMap { $0.maximumLineHeight > 0 ? $0.maximumLineHeight : nil }
+                ?? (MarkdownStyler.bodyLineHeight + MarkdownStyler.paragraphStyle.lineSpacing + MarkdownStyler.paragraphStyle.paragraphSpacing)
             bottom = max(rect.minY, lastRow?.minY ?? rect.minY) + pitch
         }
         // A table's lines are as tall as its rows: the bar goes down

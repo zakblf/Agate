@@ -24,7 +24,7 @@ enum MarkdownStyler {
     /// The Mac's fonts, made once for the text size chosen (`EditorTextSize`)
     /// and again only when it changes, never as the text is styled.
     @MainActor private struct Fonts {
-        let body, mono, marker, callout: NSFont
+        let body, mono, fence, marker, callout: NSFont
         let headings: [NSFont]
         let base: [NSAttributedString.Key: Any]
         /// The note as plain Markdown (`MarkdownSource`).
@@ -33,6 +33,7 @@ enum MarkdownStyler {
         init(size: CGFloat) {
             body = .systemFont(ofSize: size)
             mono = .monospacedSystemFont(ofSize: size - 1, weight: .regular)
+            fence = .monospacedSystemFont(ofSize: min(11, size - 2), weight: .regular)
             marker = .systemFont(ofSize: size, weight: .bold)
             callout = .systemFont(ofSize: size - 2, weight: .semibold)
             // 24, 19.5, 17 and 15 points at the usual 15.
@@ -54,6 +55,7 @@ enum MarkdownStyler {
 
     static var bodyFont: PlatformFont { fonts.body }
     static var monoFont: PlatformFont { fonts.mono }
+    private static var fenceFont: PlatformFont { fonts.fence }
     private static var markerFont: PlatformFont { fonts.marker }
     private static var calloutFont: PlatformFont { fonts.callout }
     private static let lineSpacing: CGFloat = 4.5
@@ -66,6 +68,9 @@ enum MarkdownStyler {
     static var bodyFont: PlatformFont { .preferredFont(forTextStyle: .body) }
     static var monoFont: PlatformFont {
         .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
+    }
+    private static var fenceFont: PlatformFont {
+        .monospacedSystemFont(ofSize: min(11, monoFont.pointSize), weight: .regular)
     }
     private static var markerFont: PlatformFont { adding(bold: true, to: bodyFont) }
     private static var calloutFont: PlatformFont { adding(bold: true, to: .preferredFont(forTextStyle: .subheadline)) }
@@ -144,6 +149,47 @@ enum MarkdownStyler {
         style.setParagraphStyle(paragraphStyle)
         style.headIndent = width ?? self.width(of: marker)
         style.paragraphSpacing = 4
+        return style
+    }
+
+    /// Inner left and right margin of a fenced code block.
+    private static let codeBlockInset: CGFloat = 12
+    /// Fixed height of a code block's opening and closing ``` lines: they
+    /// serve as the card's top and bottom padding, so entering or leaving
+    /// the block moves nothing on the page.
+    static let codeFenceHeight: CGFloat = 16
+    /// Vertical room above and below a code block's card.
+    private static let codeBlockSpacingBefore: CGFloat = 4
+    private static let codeBlockSpacingAfter: CGFloat = 6
+
+    private static let codeBodyStyle = makeCodeBodyStyle(firstLineHeadIndent: codeBlockInset, headIndent: codeBlockInset)
+    private static let codeOpenFenceStyle = makeCodeFenceStyle(
+        firstLineHeadIndent: codeBlockInset, headIndent: codeBlockInset, before: codeBlockSpacingBefore, after: 0)
+    private static let codeCloseFenceStyle = makeCodeFenceStyle(
+        firstLineHeadIndent: codeBlockInset, headIndent: codeBlockInset, before: 0, after: codeBlockSpacingAfter)
+
+    private static func makeCodeBodyStyle(firstLineHeadIndent: CGFloat, headIndent: CGFloat) -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = lineSpacing
+        style.paragraphSpacing = 0
+        style.firstLineHeadIndent = firstLineHeadIndent
+        style.headIndent = headIndent
+        style.tailIndent = -codeBlockInset
+        return style
+    }
+
+    private static func makeCodeFenceStyle(
+        firstLineHeadIndent: CGFloat, headIndent: CGFloat, before: CGFloat, after: CGFloat
+    ) -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = codeFenceHeight
+        style.maximumLineHeight = codeFenceHeight
+        style.lineSpacing = 0
+        style.paragraphSpacingBefore = before
+        style.paragraphSpacing = after
+        style.firstLineHeadIndent = firstLineHeadIndent
+        style.headIndent = headIndent
+        style.tailIndent = -codeBlockInset
         return style
     }
 
@@ -410,7 +456,6 @@ enum MarkdownStyler {
         func highlightCode(in block: NSRange) {
             guard let (_, info, body) = fenced(block), let language = CodeHighlighter.shared.language(info),
                   let runs = CodeHighlighter.shared.runs(for: ns.substring(with: body), language: language) else { return }
-            storage.addAttribute(.foregroundColor, value: Palette.text, range: body)
             for run in runs where run.location + run.length <= body.length {
                 let range = NSRange(location: body.location + run.location, length: run.length)
                 if let color = run.color { storage.addAttribute(.foregroundColor, value: CodeHighlighter.shared.color(color), range: range) }
@@ -421,11 +466,10 @@ enum MarkdownStyler {
         /// A ```mermaid block off the line edited: its diagram under its
         /// first line (`MermaidDiagrams`), its code folded away
         /// (`MarkdownFolds`), "Diagram" for VoiceOver.
-        func styleDiagram(in block: NSRange) {
-            guard let diagrams, !isActive(block), let (first, info, body) = fenced(block), info.lowercased() == "mermaid" else { return }
+        func styleDiagram(in block: NSRange) -> Bool {
+            guard let diagrams, !isActive(block), let (first, info, body) = fenced(block), info.lowercased() == "mermaid" else { return false }
             let source = ns.substring(with: body)
-            guard let size = diagrams(source) else { return }
-            storage.removeAttribute(.backgroundColor, range: block)
+            guard let size = diagrams(source) else { return false }
             storage.addAttributes(hiddenAttributes, range: first)
             let style = NSMutableParagraphStyle()
             style.setParagraphStyle(paragraphStyle)
@@ -434,6 +478,58 @@ enum MarkdownStyler {
             storage.addAttribute(.markdownDiagram, value: source, range: block)
             storage.addAttribute(.markdownFoldable, value: MarkdownFolds.Kind.diagram.rawValue, range: NSRange(location: block.location, length: 1))
             speak(Spoken.diagram, over: block)
+            return true
+        }
+
+        /// A fenced code block: one rounded card drawn behind it
+        /// (`MarkdownDecorator`), 12 pt side margins, code in `Palette.text`,
+        /// and fixed-height fence lines hidden until the caret enters.
+        func styleCodeBlock(in block: NSRange) {
+            let first = ns.lineRange(for: NSRange(location: block.location, length: 0))
+            let last = ns.lineRange(for: NSRange(location: NSMaxRange(block) - 1, length: 0))
+            guard first.location < last.location else { return }
+            var firstEnd = 0, lastEnd = 0
+            ns.getLineStart(nil, end: nil, contentsEnd: &firstEnd, for: first)
+            ns.getLineStart(nil, end: nil, contentsEnd: &lastEnd, for: last)
+            let firstContent = NSRange(location: first.location, length: max(0, firstEnd - first.location))
+            let lastContent = NSRange(location: last.location, length: max(0, lastEnd - last.location))
+            let body = NSRange(location: NSMaxRange(first), length: max(0, last.location - NSMaxRange(first)))
+            let isQuoted = ns.character(at: first.location) == 62 /* > */
+            let cardInset: CGFloat
+            let bodyStyle, openStyle, closeStyle: NSParagraphStyle
+            if isQuoted {
+                let markWidth = (">" as NSString).size(withAttributes: [.font: monoFont]).width.rounded(.down)
+                cardInset = min(8, max(5, markWidth))
+                let prefix = quote.firstMatch(in: string, options: .anchored, range: first).map { ns.substring(with: $0.range(at: 1)) } ?? "> "
+                let indent = max(cardInset, (prefix as NSString).size(withAttributes: [.font: monoFont]).width)
+                bodyStyle = Self.makeCodeBodyStyle(firstLineHeadIndent: 0, headIndent: indent)
+                openStyle = Self.makeCodeFenceStyle(firstLineHeadIndent: 0, headIndent: cardInset, before: Self.codeBlockSpacingBefore, after: 0)
+                closeStyle = Self.makeCodeFenceStyle(firstLineHeadIndent: 0, headIndent: cardInset, before: 0, after: Self.codeBlockSpacingAfter)
+            } else {
+                cardInset = 0
+                bodyStyle = Self.codeBodyStyle
+                openStyle = Self.codeOpenFenceStyle
+                closeStyle = Self.codeCloseFenceStyle
+            }
+            storage.addAttributes([
+                .font: monoFont, .foregroundColor: Palette.text,
+                .markdownCodeBlock: MarkdownCodeBlock(leadingInset: cardInset),
+            ], range: block)
+            if body.length > 0 {
+                storage.addAttribute(.paragraphStyle, value: bodyStyle, range: body)
+                highlightCode(in: block)
+            }
+            storage.addAttribute(.paragraphStyle, value: openStyle, range: first)
+            storage.addAttribute(.paragraphStyle, value: closeStyle, range: last)
+            storage.addAttribute(.font, value: fenceFont, range: last)
+            if isActive(block) {
+                storage.addAttributes([.font: fenceFont, .foregroundColor: Palette.tertiaryText], range: first)
+                storage.addAttribute(.foregroundColor, value: Palette.tertiaryText, range: lastContent)
+            } else {
+                storage.addAttributes([.font: fenceFont, .markdownHidden: true], range: first)
+                storage.addAttributes(hiddenAttributes, range: firstContent)
+                storage.addAttributes(hiddenAttributes, range: lastContent)
+            }
         }
 
         /// Whether the range styled holds `mark`: searched in place, as the
@@ -446,11 +542,7 @@ enum MarkdownStyler {
             fence.enumerateMatches(in: string, range: full) { match, _, _ in
                 guard let range = match?.range else { return }
                 codeBlocks.append(range)
-                storage.addAttributes([
-                    .font: monoFont, .foregroundColor: Palette.secondaryText, .backgroundColor: codeBackground,
-                ], range: range)
-                highlightCode(in: range)
-                styleDiagram(in: range)
+                if !styleDiagram(in: range) { styleCodeBlock(in: range) }
             }
         }
         func inFence(_ range: NSRange) -> Bool {
@@ -1252,6 +1344,17 @@ final class MarkdownTable: NSObject {
     }
 }
 
+/// Marks one fenced code block, all of it: object identity keeps two
+/// neighboring blocks separate, and `leadingInset` leaves room for a quote
+/// bar on its left.
+final class MarkdownCodeBlock: NSObject {
+    let leadingInset: CGFloat
+
+    init(leadingInset: CGFloat) {
+        self.leadingInset = leadingInset
+    }
+}
+
 extension NSAttributedString.Key {
     /// What the text view draws over a list marker or a `---` line:
     /// "bullet", "todo", "done", "quote" or "rule".
@@ -1277,4 +1380,7 @@ extension NSAttributedString.Key {
     static let markdownFoldedAway = NSAttributedString.Key("AgateMarkdownFoldedAway")
     /// A ```mermaid block showing its diagram, over all of it: its source.
     static let markdownDiagram = NSAttributedString.Key("AgateMarkdownDiagram")
+    /// A fenced code block drawn on a rounded card, over all of it
+    /// (`MarkdownCodeBlock`).
+    static let markdownCodeBlock = NSAttributedString.Key("AgateMarkdownCodeBlock")
 }
